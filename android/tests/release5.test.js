@@ -26,7 +26,8 @@ test('private original-certificate release signing remains mandatory',()=>{
  A.match(build,/a9e9cd47ef90edc5771ef9ec75046e1ff9033ad043f00325f286173b96837382/);
  A.match(build,/apksigner["']?\s+verify --verbose --print-certs/);
  A.match(build,/HAL_UNSIGNED_ONLY/);
- A.match(build,/HAL-Atlas-v5\.2\.0-signed\.apk/);
+ A.match(build,/HAL-Atlas-v\$\{version\}-signed\.apk/);
+ A.match(build,/HAL-Atlas-v\$\{version\}-unsigned\.apk/);
 });
 test('existing offline data, cleartext and order-routing restrictions remain explicit',()=>{
  const manifest=read('app/src/main/AndroidManifest.xml');
@@ -62,4 +63,20 @@ test('free Windows local verifier defaults to unsigned, requires full checks bef
  A.match(script,/a9e9cd47ef90edc5771ef9ec75046e1ff9033ad043f00325f286173b96837382/);
  A.match(script,/Remove-Item -LiteralPath \$signed/);
  A.doesNotMatch(script,/adb\s+uninstall|pm\s+clear|gh\s+workflow\s+run/);
+});
+
+test('build script resolves actual Gradle version and rejects invalid arguments', {skip:process.platform==='win32'},()=>{
+ const cp=require('node:child_process');
+ const version=read('app/build.gradle').match(/^\s*versionName\s+['"](\d+\.\d+\.\d+)['"]\s*$/m)[1];
+ A.equal(cp.execFileSync('bash',['build.sh','--version'],{cwd:root,encoding:'utf8'}).trim(),version);
+ const bad=cp.spawnSync('bash',['build.sh','--invalid'],{cwd:root,encoding:'utf8'});
+ A.equal(bad.status,2);
+});
+test('workflow uploads the exact versioned unsigned APK and installs browser before packaging',()=>{
+ const workflow=read('../.github/workflows/test.yml');
+ A.ok(workflow.includes('HAL-Atlas-v'+'${{ steps.release.outputs.version }}-unsigned.apk'));
+ A.ok(workflow.includes('test -s "android/build/HAL-Atlas-v'));
+ A.ok(workflow.indexOf('Install Chromium for Android browser tests')>=0);
+ A.ok(workflow.indexOf('Install Chromium for Android browser tests')<workflow.indexOf('Native tests, lint and unsigned APK'));
+ A.match(workflow,/HAL_UNSIGNED_ONLY=1/);
 });
