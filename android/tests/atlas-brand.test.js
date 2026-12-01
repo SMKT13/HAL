@@ -58,8 +58,10 @@ test('existing accounts, local book history, signing secrets and migrations rema
 test('local build and signing scripts align and never change the original certificate',()=>{
  const bash=read('build.sh');
  const windows=read('scripts/local-windows-release.ps1');
+ A.match(bash,/HAL-Atlas-v\$\{version\}-signed\.apk/);
+ A.match(bash,/HAL-Atlas-v\$\{version\}-unsigned\.apk/);
+ A.match(windows,/HAL-Atlas-v5\.2\.0-signed\.apk/);
  for(const s of [bash,windows]){
-  A.match(s,/HAL-Atlas-v5\.2\.0-signed\.apk/);
   A.match(s,/HAL_SIGNING_KEY_FILE/);
   A.match(s,/HAL_SIGNING_PASSWORD_FILE/);
   A.match(s,/hal-personal/);
