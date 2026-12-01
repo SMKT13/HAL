@@ -60,7 +60,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - run: python3 android/tests/check_release_identity.py
+      - name: Validate release script and source identity
+        id: release
+        run: |
+          bash -n android/build.sh
+          python3 android/tests/check_release_identity.py
+          version=$(bash android/build.sh --version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: npm ci
         working-directory: android
       - name: Rebuild Android UI bundle
@@ -79,28 +85,35 @@ jobs:
         working-directory: android
       - name: Ensure compiled WebView files are not tracked
         run: |
-          ! git ls-files --error-unmatch android/app/src/main/assets/desk4.js >/dev/null 2>&1
-          ! git ls-files --error-unmatch android/web-assets-sha256.json >/dev/null 2>&1
+          for file in android/app/src/main/assets/desk4.js android/web-assets-sha256.json; do
+            if git ls-files --error-unmatch "$file" >/dev/null 2>&1; then
+              echo "Generated asset must not be tracked: $file" >&2
+              exit 1
+            fi
+          done
       - name: Verify regenerated Android asset hashes
         run: node -e "const fs=require('fs'),c=require('crypto'),p=JSON.parse(fs.readFileSync('web-assets-sha256.json'));for(const [f,h] of Object.entries(p)){if(c.createHash('sha256').update(fs.readFileSync('app/src/main/assets/'+f)).digest('hex')!==h)process.exit(1)}console.log('All regenerated assets match SHA256 manifest')"
         working-directory: android
       - run: bash android/tests/test-native-ai.sh
       - name: Install Android SDK 35
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - name: Install Chromium for Android browser tests
+        run: npx playwright install --with-deps chromium
+        working-directory: android
       - name: Native tests, lint and unsigned APK
-        run: HAL_UNSIGNED_ONLY=1 ANDROID_SDK_ROOT="$ANDROID_HOME" bash android/build.sh
+        run: |
+          HAL_UNSIGNED_ONLY=1 ANDROID_SDK_ROOT="$ANDROID_HOME" bash android/build.sh
+          test -s "android/build/HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned.apk"
       - name: Upload unsigned candidate and test reports
         uses: actions/upload-artifact@v4
         with:
-          name: HAL-Desk-v5.0.0-unsigned-and-reports
+          name: HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned-and-reports
           path: |
-            android/build/HAL-Desk-v5.0.0-unsigned.apk
+            android/build/HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned.apk
             android/app/build/reports/tests/testReleaseUnitTest/
             android/app/build/reports/lint-results-release.html
           retention-days: 7
           if-no-files-found: error
-      - run: npx playwright install --with-deps chromium
-        working-directory: android
       - run: npm run test:ui
         working-directory: android
       - name: Upload Android UI previews

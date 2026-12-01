@@ -7,7 +7,9 @@ cd "$(dirname "$0")/.."
 : "${ANDROID_SDK_ROOT:?SDK 35 and build-tools 35.0.0 required}"
 : "${HAL_BASELINE_APK:?Path to the original signed 5.3.0 APK required}"
 tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
-out="build/atlas-5.4"
+version=$(bash build.sh --version)
+python3 -E tests/check_release_identity.py
+out="build/atlas-${version%.*}"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.candidate.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
@@ -16,8 +18,8 @@ baseline=04e2920b5c7924ae142ac6d84618cd34d2eae7d73d5098b70392cc228204e4c1
 verify() {
   python3 -E scripts/verify-apk.py "$@" --previous "$HAL_BASELINE_APK" --build-tools "$tools"
 }
-unsigned="$out/HAL-Atlas-5.4.0-unsigned.apk"
-signed="$out/HAL-Atlas-5.4.0-signed.apk"
+unsigned="$out/HAL-Atlas-${version}-unsigned.apk"
+signed="$out/HAL-Atlas-${version}-signed.apk"
 case "${1:-build}" in
 build)
   python3 -E tests/check_release_identity.py
