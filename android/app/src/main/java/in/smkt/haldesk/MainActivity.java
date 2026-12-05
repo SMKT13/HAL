@@ -501,6 +501,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String loadBook(){try{return books.load(false).toString();}catch(Exception e){return storeFailure(e);}}
         @JavascriptInterface public String restorePreviousBook(long revision){try{JSONObject out=books.restorePrevious(revision);invalidateAi("AI settings or the saved book changed. Review updated evidence before retrying.");return out.toString();}catch(Exception e){return storeFailure(e);}}
         @JavascriptInterface public String previousBook(){try{return books.load(true).toString();}catch(Exception e){return storeFailure(e);}}
+        @JavascriptInterface public String roomNativeArchive(){
+            try{if(!foreground)throw new Exception("storage_unavailable");return books.nativeArchive().toString();}
+            catch(Exception e){return storeFailure(e);}
+        }
         @JavascriptInterface public String recoveryCopies(){try{return books.recoveryCopies().toString();}catch(Exception e){return storeFailure(e);}}
         @JavascriptInterface public String recoveryCopy(long selected,long expected){try{return books.recoveryCopy(selected,expected).toString();}catch(Exception e){return storeFailure(e);}}
         @JavascriptInterface public String restoreRecoveryCopy(long selected,String digest,long expected){

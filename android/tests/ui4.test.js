@@ -958,5 +958,30 @@ await check('encrypted AI archive is separate from book backup and restored only
   A.equal(await p.evaluate(()=>rev),0);A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('Room archive encrypts native-only records and opens in inspection-only mode',async()=>{
+ const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
+ try{
+  const p=x.page,password='synthetic-room-password';
+  await p.evaluate(()=>{HALNative.roomNativeArchive=()=>JSON.stringify({ok:true,supported:true,archive:{schema:1,roomSchema:2,positions:[{id:'PRIVATE_NATIVE_SHORT',payload:'{"side":"SELL","type":"CE"}'}],ledger:[{id:'native-ledger',payload:'{}',grossPaise:'9007199254740993',feesPaise:'15'}],alerts:[]}});});
+  await p.locator('#settings').click();await p.getByText('Backup and restore',{exact:true}).click();await click(p,'room-archive');
+  await p.locator('#room-password').fill(password);await p.locator('#room-repeat').fill(password);await save(p);
+  let envelope=null;const deadline=Date.now()+15000;
+  do{
+   envelope=await p.evaluate(()=>{const c=calls.find(c=>c[0]==='exportBackup');return c?JSON.parse(c[1]):null;});
+   if(envelope)break;
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }while(Date.now()<deadline);
+  A.ok(envelope);A.equal(envelope.format,'HAL Atlas encrypted Room archive');
+  A.ok(!JSON.stringify(envelope).includes('PRIVATE_NATIVE_SHORT'));
+  const doc=await p.evaluate(({envelope,password})=>HALPortable.unlockRoom(envelope,password),{envelope,password});
+  A.equal(doc.ledger[0].grossPaise,'9007199254740993');
+  await emit(p,'import_preview',envelope);await p.locator('#room-password').fill(password);await save(p);
+  await p.getByText('Room archive verified · no restore',{exact:true}).waitFor({state:'visible',timeout:15000});
+  A.equal(await p.locator('#modal-save').isVisible(),false);
+  A.equal(await p.evaluate(()=>rev),0);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

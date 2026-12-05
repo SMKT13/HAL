@@ -106,4 +106,34 @@ public class RoomReadOnlyPreviewTest {
   SQLiteDatabase db=context.openOrCreateDatabase("haldesk_book.db",Context.MODE_PRIVATE,null);db.setVersion(1);db.close();
   assertNull(RoomReadOnlyPreview.read(context));
  }
+
+ @Test public void nativeArchivePreservesShortAndExactPaiseWithoutRewritingRows()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.execSQL("UPDATE TradeLedgerEntity SET gross=?",new Object[]{9007199254740993L});
+   db.execSQL("INSERT INTO PriceAlertEntity VALUES('a','above',5000,1)");
+   db.beginTransaction();
+   try{
+    JSONObject a=RoomNativeArchive.read(db);
+    assertEquals(2,a.getInt("roomSchema"));
+    assertEquals("SELL",new JSONObject(a.getJSONArray("positions").getJSONObject(0).getString("payload")).getString("side"));
+    assertEquals("9007199254740993",a.getJSONArray("ledger").getJSONObject(0).getString("grossPaise"));
+    assertEquals("15",a.getJSONArray("ledger").getJSONObject(0).getString("feesPaise"));
+    assertTrue(a.getJSONArray("alerts").getJSONObject(0).getBoolean("enabled"));
+    assertFalse(a.has("cache"));assertFalse(a.has("book"));
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+   assertEquals(2,db.getVersion());
+   try(android.database.Cursor c=db.rawQuery("SELECT gross FROM TradeLedgerEntity",null)){assertTrue(c.moveToFirst());assertEquals(9007199254740993L,c.getLong(0));}
+  }
+ }
+ @Test public void nativeArchiveRejectsCredentialFieldsAndNegativeFees()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.execSQL("UPDATE TradeLedgerEntity SET fees=-1");
+   db.beginTransaction();
+   try{assertThrows(Exception.class,()->RoomNativeArchive.read(db));}finally{db.endTransaction();}
+   db.execSQL("UPDATE TradeLedgerEntity SET fees=0,payload=?",new Object[]{new JSONObject().put("apiKey","synthetic").toString()});
+   db.beginTransaction();
+   try{assertThrows(Exception.class,()->RoomNativeArchive.read(db));}finally{db.endTransaction();}
+  }
+ }
 }
