@@ -187,4 +187,33 @@ class AtlasCompatTest {
         // Version downgrade is only legal in a separate legacy-only DB.
         assertEquals(1,BookStore(c).use { it.readableDatabase.version })
     }
+    @Test fun legacyPreviousRestoreCannotRewritePopulatedRoomMirrorEvenAfterSuccessfulLoad(){
+        val c=setup()
+        c.openOrCreateDatabase("haldesk_book.db",Context.MODE_PRIVATE,null).use { db ->
+            removeUnsupportedRows(db)
+            val raw="""{"version":4,"legs":[],"journal":[]}"""
+            val hash=MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString(""){"%02x".format(it)}
+            db.execSQL("INSERT INTO recovery VALUES(1,7,?,?,1)",arrayOf(raw,hash))
+            db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",arrayOf<Any>("closed/NSE_FO|123","{}",1L))
+        }
+        BookStore(c).use { store ->
+            assertEquals(8L,store.load(false).getLong("revision"))
+            val before=store.nativeArchive().getJSONObject("archive")
+            val copies=store.recoveryCopies()
+            assertTrue(copies.getBoolean("nativeRecoveryRequired"))
+            assertFalse(copies.getBoolean("supported"))
+            val failure=assertThrows(Exception::class.java){store.restorePrevious(8)}
+            assertEquals("room_v2_recovery_requires_native_review",failure.message)
+            assertEquals(8L,store.currentRevision())
+            val after=store.nativeArchive().getJSONObject("archive")
+            val diff=RoomArchiveReview.compare(before.toString(),after)
+            assertEquals(0L,diff.getLong("conflicts"))
+            assertEquals(0L,diff.getLong("archiveOnly"))
+            assertEquals(0L,diff.getLong("localOnly"))
+            store.readableDatabase.rawQuery("SELECT COUNT(*) FROM sqlite_master WHERE name='quarantine'",null).use{
+                assertTrue(it.moveToFirst());assertEquals(0,it.getInt(0))
+            }
+        }
+    }
+
 }

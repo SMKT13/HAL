@@ -135,7 +135,8 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
   try{JSONObject out=RoomEncryptedCopies.read(db,id);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
  }
  synchronized JSONObject recoveryCopies()throws Exception{
-  if(schemaAtOpen!=1)return new JSONObject().put("ok",true).put("supported",false);
+  if(schemaAtOpen==2)return new JSONObject().put("ok",true).put("supported",false).put("nativeRecoveryRequired",true);
+  if(schemaAtOpen!=1)throw new Exception("database_unreadable_or_unsupported");
   SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
   try{
    if(db.getVersion()!=1)throw new Exception("revision_conflict_reload_required");
@@ -203,12 +204,16 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
  boolean requiresReopen(Context context){return schemaAtOpen!=schemaOf(context);}
  synchronized long currentRevision(){try(Cursor c=getReadableDatabase().rawQuery("SELECT revision FROM book WHERE id=1",null)){return c.moveToFirst()?c.getLong(0):0;}catch(Exception e){return -1;}}
  synchronized JSONObject restorePrevious(long expected)throws Exception{
+  // A legacy recovery row is not a complete Room recovery point.
+  // Replacing its mirror can resurrect closed positions and discard later ledger entries.
+  if(schemaAtOpen==2)throw new Exception("room_v2_recovery_requires_native_review");
+  if(schemaAtOpen!=1)throw new Exception("database_unreadable_or_unsupported");
   SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
   try{if(db.getVersion()!=schemaAtOpen)throw new Exception("revision_conflict_reload_required");long current=currentRevision();if(current<0||current!=expected)throw new Exception("revision_conflict_reload_required");JSONObject old=read(db,"recovery");if(old.isNull("book"))throw new Exception("no_recovery_copy");JSONObject valid=BookValidator.parse(old.getJSONObject("book").toString());
    db.execSQL("CREATE TABLE IF NOT EXISTS quarantine (id INTEGER PRIMARY KEY AUTOINCREMENT,revision INTEGER NOT NULL,payload TEXT NOT NULL,digest TEXT NOT NULL,updated_at INTEGER NOT NULL)");
    db.execSQL("INSERT INTO quarantine(revision,payload,digest,updated_at) SELECT revision,payload,digest,updated_at FROM book WHERE id=1");
    JSONObject risk=valid.optJSONObject("riskProfile");if(risk!=null){risk.put("confirmedAt",JSONObject.NULL);risk.put("confirmedBook",JSONObject.NULL);}
-   long next=current+1,now=System.currentTimeMillis();valid.put("revision",next);String encoded=valid.toString();ContentValues v=new ContentValues();v.put("id",1);v.put("revision",next);v.put("payload",encoded);v.put("digest",digest(encoded));v.put("updated_at",now);if(db.insertWithOnConflict("book",null,v,SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new Exception("book_save_failed");if(schemaAtOpen==2){if(seen<0 || seen!=AtlasCompat.serial(db))throw new Exception("revision_conflict_reload_required");AtlasCompat.write(db,valid);seen=AtlasCompat.serial(db);}db.setTransactionSuccessful();return new JSONObject().put("ok",true).put("revision",next).put("book",valid).put("updatedAt",now);
+   long next=current+1,now=System.currentTimeMillis();valid.put("revision",next);String encoded=valid.toString();ContentValues v=new ContentValues();v.put("id",1);v.put("revision",next);v.put("payload",encoded);v.put("digest",digest(encoded));v.put("updated_at",now);if(db.insertWithOnConflict("book",null,v,SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new Exception("book_save_failed");db.setTransactionSuccessful();return new JSONObject().put("ok",true).put("revision",next).put("book",valid).put("updatedAt",now);
   }finally{db.endTransaction();}
  }
  synchronized JSONObject cacheGet(String key)throws Exception{key(key);try(Cursor c=getReadableDatabase().query("cache",new String[]{"payload","digest","updated_at"},"key=?",new String[]{key},null,null,null)){if(!c.moveToFirst())return new JSONObject().put("ok",true).put("data",JSONObject.NULL);String p=c.getString(0);if(!digest(p).equals(c.getString(1)))throw new Exception("cache_corrupted");return new JSONObject().put("ok",true).put("data",new JSONObject(p)).put("storedAt",c.getLong(2)).put("cached",true);}}

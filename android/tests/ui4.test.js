@@ -907,6 +907,24 @@ await check('three-copy recovery requires exact reviewed snapshot, current revis
  }finally{await x.context.close();}
 });
 await browser.close();browser=await launch();
+await check('Room recovery redirects to encrypted copies and never offers legacy replacement',async()=>{
+ const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
+ try{
+  const p=x.page;
+  await p.evaluate(()=>{
+   HALNative.recoveryCopies=()=>JSON.stringify({ok:true,supported:false,nativeRecoveryRequired:true});
+   HALNative.roomEncryptedCopies=()=>JSON.stringify({ok:true,supported:true,items:[]});
+   HALNative.previousBook=()=>{calls.push(['unexpectedPrevious']);return JSON.stringify({ok:false});};
+   HALNative.restorePreviousBook=()=>{calls.push(['unexpectedRestore']);return JSON.stringify({ok:false});};
+  });
+  await p.locator('#settings').click();await p.getByText('Backup and restore',{exact:true}).click();await click(p,'recovery');
+  await p.getByText('Encrypted native recovery copies',{exact:true}).waitFor({state:'visible'});
+  A.equal(await p.locator('#modal-save').isVisible(),false);
+  A.equal(await p.evaluate(()=>calls.filter(c=>c[0].startsWith('unexpected')).length),0);
+  A.equal(await p.evaluate(()=>rev),0);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 await check('linked futures and put rollover comparison is read-only and recording requires actual confirmed executions',async()=>{
  const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
  try{

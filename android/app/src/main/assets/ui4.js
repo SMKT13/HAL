@@ -909,6 +909,7 @@ function recovery(){
  if(typeof N?.recoveryCopies==='function'){
   const copies=JSON.parse(N.recoveryCopies());
   if(!copies.ok)throw Error(copies.message||'Recovery copies unavailable.');
+  if(copies.nativeRecoveryRequired){roomEncryptedCopies();return;}
   if(copies.supported){
    if(!storageError&&copies.revision!==revision)throw Error('The saved book changed. Reload before recovery.');
    const items=Array.isArray(copies.items)?copies.items:[];
