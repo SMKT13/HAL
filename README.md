@@ -37,6 +37,8 @@ Data quality is explicit: retrieval time is not a trade time; incomplete chains 
 
 ### Android source
 
+**Canonical build:** open `android/` in Android Studio. The repository-root `gradlew` and `gradlew.bat` delegate to the pinned wrapper in `android/`; APK outputs are under `android/app/build/outputs/`. There is no independent root Android build or asset generator. Run `npm --prefix android ci` before invoking Gradle directly. See [build consolidation](docs/BUILD-CONSOLIDATION.md).
+
 Requires **JDK 17**, Android **SDK 35** and Build Tools **35.0.0**, Gradle wrapper **8.10.2**, Node **22** and pinned npm packages.
 
 ```sh
