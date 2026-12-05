@@ -135,3 +135,17 @@ test('fully closed same-day put with explicit zero overnight lots needs no live 
  const review=P.prepareSession(b,{priorDate:priorDay,confirmed:true,charges:10,rows:[{id:'p',openingLots:0,priorMark:null}]},sessionNow);
  const v=P.sessionPnl(b,{},review,sessionNow);A.equal(v.complete,true,v.reason);near(v.net,(50-38.9)*150-10);
 });
+
+test('recorded opening dates prefill carried lots and prevent contradictory session inventory',()=>{
+ const {b,market,input}=sessionFixture();
+ b.legs.find(l=>l.id==='f').openedDate='2026-11-10';
+ b.journal.find(j=>j.id==='session-close').leg.openedDate='2026-11-10';
+ b.legs.find(l=>l.id==='p').openedDate=sessionDay;
+ const inv=P.sessionInventory(b,sessionNow);
+ A.deepEqual(inv.rows.map(r=>r.suggestedOpeningLots),[2,0]);
+ const review=P.prepareSession(b,input,sessionNow);
+ A.equal(P.sessionPnl(b,market,review,sessionNow).complete,true);
+ A.throws(()=>P.prepareSession(b,{...input,rows:[{id:'f',openingLots:1,priorMark:5000},input.rows[1]]},sessionNow),/contradict/);
+ A.throws(()=>E.closeLeg(b,'p',1,25,10,'2026-11-13',{now:sessionNow}),/precedes/);
+ A.throws(()=>E.validateBook({...b,legs:b.legs.map(l=>({...l,openedDate:'2027-01-01'}))}),/opening date/);
+});

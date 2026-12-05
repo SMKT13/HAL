@@ -78,11 +78,11 @@ function audit(book,valuation){
 function sessionInventory(book,now=Date.now()){
  const b=E.validateBook(book),day=E.istDate(now),groups=new Map(),errors=[];
  const excluded=new Set(b.history?.excludedJournalIds||[]);
- const identity=l=>JSON.stringify([l.type,l.expiry,l.strike??null,l.lotSize,l.entry,l.instrumentKey||null]);
+ const identity=l=>JSON.stringify([l.type,l.expiry,l.strike??null,l.lotSize,l.entry,l.instrumentKey||null,l.openedDate||null]);
  const add=(l,closed,j)=>{
   const signature=identity(l),prior=groups.get(l.id);
   if(prior&&prior.identity!==signature){errors.push('Entry or contract identity changed for '+l.id+'. Reconcile the executions separately.');return;}
-  const g=prior||{id:l.id,identity:signature,type:l.type,expiry:l.expiry,strike:l.strike,entry:l.entry,lotSize:l.lotSize,instrumentKey:l.instrumentKey,openLots:0,closedLots:0,closes:[]};
+  const g=prior||{id:l.id,identity:signature,type:l.type,expiry:l.expiry,strike:l.strike,entry:l.entry,lotSize:l.lotSize,instrumentKey:l.instrumentKey,openedDate:l.openedDate||null,openLots:0,closedLots:0,closes:[]};
   if(closed){g.closedLots+=l.lots;g.closes.push({id:j.id,lots:l.lots,exit:j.exit,fees:j.fees});}
   else g.openLots+=l.lots;
   groups.set(l.id,g);
@@ -98,6 +98,10 @@ function sessionInventory(book,now=Date.now()){
  const fees=b.journal.filter(j=>j.date===day&&['close','fee'].includes(j.kind));
  const recordedFees=rupees(fees.reduce((n,j)=>n+cents(j.kind==='close'?j.fees:j.amount),0));
  const rows=[...groups.values()].sort((a,b)=>a.id.localeCompare(b.id));
+ for(const g of rows){
+  if(g.openedDate>day)errors.push('A recorded opening date is in the future.');
+  g.suggestedOpeningLots=g.openedDate?g.openedDate===day?0:g.openLots+g.closedLots:null;
+ }
  // Exact data binding, rather than a short hash. Exclude live/manual marks and
  // unrelated funding, but invalidate review on economic changes to saved legs,
  // today's fees/executions, or imported/legacy history.
@@ -116,6 +120,8 @@ function prepareSession(book,input,now=Date.now()){
  const rows=inventory.rows.map(g=>{
   const x=input.rows.find(r=>r.id===g.id);
   if(!x||!Number.isInteger(x.openingLots)||x.openingLots<0||x.openingLots>g.openLots+g.closedLots)throw Error('Opening lots must be a whole number within the reconciled inventory.');
+  if(g.suggestedOpeningLots!==null&&x.openingLots!==g.suggestedOpeningLots)throw Error('Opening lots contradict the recorded execution date. Correct the saved leg before reconciliation.');
+  if(g.openedDate&&g.openedDate<inventory.day&&g.openedDate>prior)throw Error('Recorded opening date lies between the supplied prior session and today. Check the trading-session date.');
   if(x.openingLots&&(!finite(x.priorMark)||x.priorMark<0||x.priorMark>1e7||g.type==='FUT'&&x.priorMark===0||g.expiry<=prior))throw Error('Enter the exact prior-session close/settlement for every overnight lot; reconcile expired contracts.');
   return {id:g.id,openingLots:x.openingLots,priorMark:x.openingLots?x.priorMark:null};
  });

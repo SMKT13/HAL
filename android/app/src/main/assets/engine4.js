@@ -44,6 +44,7 @@ function validateLeg(input, index=0) {
   // must withhold their valuation. New zero futures marks are blocked in the editor.
   if (l.manual != null && (!finite(l.manual) || l.manual < 0 || l.manual > 1e7)) fail('Manual mark must be non-negative; zero is allowed for puts only.');
   if (l.manualAt != null && !Number.isFinite(time(l.manualAt))) fail('Invalid manual mark timestamp.');
+  if(l.openedDate!=null&&(!validDate(l.openedDate)||l.openedDate>l.expiry))fail('Invalid recorded opening date.');
   l.id = safeText(l.id,100) || 'leg-'+index;
   l.strike = l.type === 'PE' ? l.strike : null;
   l.manual = l.manual == null ? null : l.manual;
@@ -67,6 +68,7 @@ function validateBook(input) {
   const r = {id:safeText(j.id,100)||'journal-'+i,kind:j.kind,date:j.date,note:safeText(j.note,10000)};
   if (j.kind === 'close') {
    r.leg = validateLeg(j.leg,i); if (!finite(j.exit) || j.exit < 0 || (r.leg.type === 'FUT' && j.exit === 0) || !finite(j.fees) || j.fees < 0) fail('Invalid close price or charges.');
+   if(r.leg.openedDate&&j.date<r.leg.openedDate)fail('Close date precedes recorded opening date.');
    Object.assign(r,{exit:j.exit,fees:j.fees,gross:(j.exit-r.leg.entry)*units(r.leg)});
   } else { if (!finite(j.amount) || (j.kind === 'fee' && j.amount < 0)) fail('Invalid journal cash amount.'); r.amount=j.amount; }
   return r;
@@ -195,6 +197,7 @@ function ledger(book,input={},opts={}) {
 function closeLeg(book, idOrIndex, lots, exit, fees, date, options={}) {
  const b=validateBook(book),index=typeof idOrIndex==='number'?idOrIndex:b.legs.findIndex(l=>l.id===idOrIndex),leg=b.legs[index],now=options.now==null?Date.now():time(options.now);
  if(!leg||!Number.isInteger(lots)||lots<1||lots>leg.lots||!finite(exit)||exit<0||leg?.type==='FUT'&&exit===0||!finite(fees)||fees<0||!validDate(date)||date>istDate(now))fail('Check closed lots, actual exit price, charges and completed trade date.');
+ if(leg.openedDate&&date<leg.openedDate)fail('Close date precedes recorded opening date.');
  const id=options.id||'close-'+now+'-'+b.journal.length;if(b.journal.some(j=>j.id===id))fail('Duplicate close transaction identifier.');
  const record={id,kind:'close',date,note:safeText(options.note,10000),leg:{...leg,lots},exit,fees,gross:(exit-leg.entry)*lots*leg.lotSize};
  b.journal.push(record);if(lots===leg.lots)b.legs.splice(index,1);else b.legs[index].lots-=lots;

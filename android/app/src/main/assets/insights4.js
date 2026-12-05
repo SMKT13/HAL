@@ -17,7 +17,7 @@ function canonical(value){
  return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
 }
 function fingerprint(value){let h=2166136261;const s=canonical(value);for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return 'rev-'+(h>>>0).toString(16).padStart(8,'0');}
-function contract(leg){return select(leg,['id','type','expiry','strike','lots','lotSize','entry','manual','manualAt','instrumentKey']);}
+function contract(leg){const out=select(leg,['id','type','expiry','strike','lots','lotSize','entry','manual','manualAt','instrumentKey']);if(leg?.openedDate)out.openedDate=leg.openedDate;return out;}
 function confirmationFingerprint(book){
  return fingerprint({legs:array(book?.legs).map(contract),journal:array(book?.journal).map(j=>({id:j.id,kind:j.kind,date:j.date,leg:j.leg?contract(j.leg):null,exit:number(j.exit),fees:number(j.fees),amount:number(j.amount)})),legacy:select(book?.legacy,['realized','costs']),funding:select(book?.funding,['margin','free','at']),markMode:book?.preferences?.markMode||'ltp',riskProfile:select(book?.riskProfile,['capital','maxLoss','hedgeBudget','reserve','minCoverage','maxMarginUsage','reviewBelow','reviewAbove','expiryWarningDays'])});
 }
