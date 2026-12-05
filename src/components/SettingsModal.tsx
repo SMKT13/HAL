@@ -41,8 +41,8 @@ export function SettingsModal({
         <h3>Connection</h3>
         <p className="muted small">
           Use the server’s HAL viewer key. Upstox and Gemini keys stay on the
-          server. The viewer key is kept only for this browser session and
-          excluded from backups.
+          server. The viewer key is kept in memory for this tab only, clears on
+          refresh, and is excluded from backups.
         </p>
         <Field label="Viewer key">
           <input

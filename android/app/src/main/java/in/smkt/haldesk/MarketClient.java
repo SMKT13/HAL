@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.TreeSet;
 
 final class MarketClient {
-    static final String SERVER="https://hal-dashboard.onrender.com";
     private static final String API="https://api.upstox.com/v2";
     private String underlying="";
     private JSONArray contracts=new JSONArray(), options=new JSONArray();
@@ -65,30 +64,26 @@ final class MarketClient {
         if(Thread.currentThread().isInterrupted())throw new Failure("cancelled");
         URL url=new URL(target);
         if(!"https".equals(url.getProtocol()) || url.getUserInfo()!=null || url.getPort()!=-1) throw new Failure("invalid_destination");
-        if(server) {
-            if(!"hal-dashboard.onrender.com".equals(url.getHost()) || !("/api/upstox/hal".equals(url.getPath()) || "/api/upstox/research".equals(url.getPath()))) throw new Failure("invalid_destination");
-        } else {
-            String path=url.getPath();
-            boolean research=path.equals("/v2/news") || path.equals("/v2/market/status/NSE") || path.matches("/v2/fundamentals/[A-Z0-9]{12}/(profile|income-statement|balance-sheet|cash-flow|share-holdings|key-ratios|corporate-actions|competitors)") || path.matches("/v3/historical-candle/(intraday/)?NSE_(EQ|INDEX)[^/]+/(days|minutes|hours)/(1|15)(/\\d{4}-\\d{2}-\\d{2}/\\d{4}-\\d{2}-\\d{2})?");
-            if(!"api.upstox.com".equals(url.getHost()) || !(research || path.equals("/v2/instruments/search") || path.equals("/v2/market-quote/quotes") || path.equals("/v3/market-quote/quotes") || path.equals("/v3/market-quote/option-greek") || path.equals("/v3/feed/market-data-feed/authorize") || path.equals("/v2/option/chain") || path.equals("/v2/option/contract"))) throw new Failure("invalid_destination");
-        }
+        String path=url.getPath();
+        boolean research=path.equals("/v2/news") || path.equals("/v2/market/status/NSE") || path.matches("/v2/fundamentals/[A-Z0-9]{12}/(profile|income-statement|balance-sheet|cash-flow|share-holdings|key-ratios|corporate-actions|competitors)") || path.matches("/v3/historical-candle/(intraday/)?NSE_(EQ|INDEX)[^/]+/(days|minutes|hours)/(1|15)(/\\d{4}-\\d{2}-\\d{2}/\\d{4}-\\d{2}-\\d{2})?");
+        if(!"api.upstox.com".equals(url.getHost()) || !(research || path.equals("/v2/instruments/search") || path.equals("/v2/market-quote/quotes") || path.equals("/v3/market-quote/quotes") || path.equals("/v3/market-quote/option-greek") || path.equals("/v3/feed/market-data-feed/authorize") || path.equals("/v2/option/chain") || path.equals("/v2/option/contract"))) throw new Failure("invalid_destination");
         if(secret==null||secret.isEmpty()) throw new Failure("credential_missing");
         if(secret.indexOf('\r')>=0||secret.indexOf('\n')>=0)throw new Failure("invalid_credential");
         long generation=cancelled.get();
         HttpsURLConnection connection=(HttpsURLConnection)url.openConnection();active.add(connection);
         try {
             connection.setRequestMethod("GET"); connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(20000); connection.setReadTimeout(server&&url.getPath().equals("/api/upstox/research")?90000:30000); connection.setUseCaches(false);
+            connection.setConnectTimeout(20000); connection.setReadTimeout(30000); connection.setUseCaches(false);
             connection.setRequestProperty("Accept","application/json");
             connection.setRequestProperty("User-Agent","HAL-Desk-Android/4.0");
-            connection.setRequestProperty(server?"X-HAL-Viewer-Key":"Authorization",server?secret:"Bearer "+secret);
+            connection.setRequestProperty("Authorization","Bearer "+secret);
             int status=connection.getResponseCode();
             if(status==401) throw new Failure("token_expired_or_unauthorized");
-            if(status==403) throw new Failure(server?"viewer_unauthorized":"upstox_permission_denied");
+            if(status==403) throw new Failure("upstox_permission_denied");
             if(status==429) throw new Failure("upstox_rate_limited");
             if(status>=300 && status<400) throw new Failure("redirect_blocked");
             InputStream input=status>=400?connection.getErrorStream():connection.getInputStream();
-            if(input==null) throw new Failure(server?"server_unavailable":"upstox_request_failed");
+            if(input==null) throw new Failure("upstox_request_failed");
             ByteArrayOutputStream output=new ByteArrayOutputStream();
             try(InputStream stream=input) {
                 byte[] buffer=new byte[8192];int count;
@@ -100,12 +95,8 @@ final class MarketClient {
             }
             JSONObject body;
             try { body=new JSONObject(new String(output.toByteArray(),StandardCharsets.UTF_8)); }
-            catch(Exception error) { throw new Failure(server?"server_unavailable":"bad_response"); }
-            if(status>=400) {
-                String code=body.optString("error");
-                if(server && (code.equals("token_missing") || code.equals("token_expired_or_unauthorized") || code.equals("expiry_not_listed") || code.equals("upstox_permission_denied") || code.equals("upstox_rate_limited"))) throw new Failure(code);
-                throw new Failure(server?"server_unavailable":"upstox_request_failed");
-            }
+            catch(Exception error) { throw new Failure("bad_response"); }
+            if(status>=400) throw new Failure("upstox_request_failed");
             if(generation!=cancelled.get()||Thread.currentThread().isInterrupted())throw new Failure("cancelled");
             return body;
         } catch(Failure e){throw e;} catch(Exception e){if(generation!=cancelled.get()||Thread.currentThread().isInterrupted())throw new Failure("cancelled");throw new Failure("network_unavailable");}
@@ -209,11 +200,6 @@ final class MarketClient {
     JSONObject load(String mode,String secret,String expiry) throws Exception {
         if(!expiry.isEmpty()) { try { LocalDate.parse(expiry); }catch(Exception e){throw new Failure("invalid_expiry");} }
         if(!"direct".equals(mode))throw new Failure("direct_analytics_only");
-        if("server".equals(mode)) {
-            JSONObject data=request(SERVER+"/api/upstox/hal"+(expiry.isEmpty()?"":"?expiry="+enc(expiry)),secret,true);
-            if(data.optJSONObject("spot")==null || data.optJSONArray("futures")==null)throw new Failure("bad_response");
-            data.put("connection_mode","server");return data;
-        }
         discover(secret);
         TreeSet<String> dates=new TreeSet<>();String today=LocalDate.now(ZoneId.of("Asia/Kolkata")).toString();
         for(int i=0;i<options.length();i++) {

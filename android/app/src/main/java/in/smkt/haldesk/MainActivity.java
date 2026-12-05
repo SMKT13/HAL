@@ -4,12 +4,17 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -71,14 +76,41 @@ public final class MainActivity extends Activity {
     private boolean pageReady=false;
     private boolean settingsShowing=false;
     private boolean aiSettingsShowing=false;
+    private Object backCallback;
+    private void secureWindow(android.view.Window window) {
+        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        if (!debuggable && window != null) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        }
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        secureWindow(getWindow());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            OnBackInvokedCallback callback = this::handleBackNavigation;
+            backCallback = callback;
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                callback
+            );
+        }
         books=new BookStore(this);secrets=new SecretStore(this);prefs=getSharedPreferences("connection",MODE_PRIVATE);
         offlineFinbert=new FinbertClassifier(getNoBackupFilesDir());
         stream=new MarketStream(data->{final int ticket=streamGeneration.get();sendIf("stream",data,()->ticket==streamGeneration.get()&&(foreground||"stopped".equals(data.optString("state"))));});
         FrameLayout root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(11,16,32));
-        root.setOnApplyWindowInsetsListener((view,insets)->{ view.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom()); return insets.consumeSystemWindowInsets(); });
+        root.setOnApplyWindowInsetsListener((view,insets)->{
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return WindowInsets.CONSUMED;
+            }
+            @SuppressWarnings("deprecation")
+            int left = insets.getSystemWindowInsetLeft(), top = insets.getSystemWindowInsetTop(), right = insets.getSystemWindowInsetRight(), bottom = insets.getSystemWindowInsetBottom();
+            view.setPadding(left, top, right, bottom);
+            @SuppressWarnings("deprecation")
+            WindowInsets consumed = insets.consumeSystemWindowInsets();
+            return consumed;
+        });
         try {
             web = new WebView(this);
         } catch (RuntimeException unavailable) {
@@ -95,19 +127,18 @@ public final class MainActivity extends Activity {
         web.setBackgroundColor(Color.rgb(11,16,32));
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setAllowFileAccessFromFileURLs(false);settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSupportMultipleWindows(false);
         settings.setSafeBrowsingEnabled(true);settings.setSaveFormData(false);settings.setJavaScriptCanOpenWindowsAutomatically(false);settings.setMediaPlaybackRequiresUserGesture(true);
         web.addJavascriptInterface(new Bridge(),"HALNative");
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
-            @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return true;}
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
                 String url=request.getUrl().toString();String asset="";String mime="text/plain";
                 for(String name:new String[]{"index.html","desk4.js","nse4.js","style4.css"})if(url.equals(ORIGIN+name)){asset=name;mime=name.endsWith(".html")?"text/html":name.endsWith(".css")?"text/css":"application/javascript";break;}
                 try { if(!asset.isEmpty())return new WebResourceResponse(mime,"UTF-8",getAssets().open(asset)); }
                 catch(Exception ignored) { }
-                return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
+                return new WebResourceResponse("text/plain","UTF-8",404,"Not Found",null,new ByteArrayInputStream(new byte[0]));
             }
         });
         root.addView(web,new FrameLayout.LayoutParams(-1,-1));setContentView(root);web.loadUrl(ORIGIN+"index.html");
@@ -145,7 +176,7 @@ public final class MainActivity extends Activity {
             if(aiWorking.get()!=null)throw new Exception("The previous API request is still finishing.");
             if(consentDialog!=null&&consentDialog.isShowing())throw new Exception("Review or cancel the open sharing request first.");
             ScrollView scroll=new ScrollView(this);TextView contents=text("Model: "+model+"\nQuestion: "+question+"\n\nExact evidence sent to Google:\n"+evidence.toString(2));contents.setTextIsSelectable(true);contents.setPadding(dp(20),dp(8),dp(20),dp(16));scroll.addView(contents);
-            activeAiId=id;consentDialog=new AlertDialog.Builder(this).setTitle("Send this evidence to Gemini?").setView(scroll).setPositiveButton("Send to Gemini",(d,w)->runAi(id,model,mode,question,evidence,current)).setNegativeButton("Cancel",(d,w)->send("ai_error",withId(id,"message","Review cancelled before any API call."))).setOnCancelListener(d->send("ai_error",withId(id,"message","Review cancelled before any API call."))).create();consentDialog.show();consentDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            activeAiId=id;consentDialog=new AlertDialog.Builder(this).setTitle("Send this evidence to Gemini?").setView(scroll).setPositiveButton("Send to Gemini",(d,w)->runAi(id,model,mode,question,evidence,current)).setNegativeButton("Cancel",(d,w)->send("ai_error",withId(id,"message","Review cancelled before any API call."))).setOnCancelListener(d->send("ai_error",withId(id,"message","Review cancelled before any API call."))).create();consentDialog.show();secureWindow(consentDialog.getWindow());
         }catch(Exception e){send(config?"ai_config_error":"ai_error",withId(id,"message",e.getMessage()));}
     }
     private JSONObject withId(String id,String key,Object value){JSONObject out=object("id",id);try{out.put(key,value);}catch(Exception ignored){}return out;}
@@ -181,7 +212,7 @@ public final class MainActivity extends Activity {
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Gemini API settings").setView(scroll).setPositiveButton("Save",null).setNegativeButton("Cancel",null).setNeutralButton("Forget API key",null).create();
         dialog.setOnDismissListener(d->{aiSettingsShowing=false;credential.setText("");});
         dialog.setOnShowListener(d->{
-            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            secureWindow(dialog.getWindow());
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                 final String value;String selected=model.getText().toString().trim();
                 try{value=AiPolicy.pastedKey(credential.getText().toString());}catch(Exception error){credential.setError(error.getMessage());return;}
@@ -320,7 +351,7 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Read-only Upstox connection").setView(scroll).setPositiveButton("Save",null).setNegativeButton("Cancel",null).setNeutralButton("Forget token",null).create();
         dialog.setOnDismissListener(d->{settingsShowing=false;credential.setText("");});
-        dialog.setOnShowListener(d->{dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnShowListener(d->{secureWindow(dialog.getWindow());
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{String value=credential.getText().toString().trim();if(value.regionMatches(true,0,"Bearer ",0,7))value=value.substring(7).trim();
                 if(value.length()>16384||value.matches("(?s).*\\p{Cntrl}.*")||value.contains(" ")){credential.setError("Paste only the token without spaces or line breaks.");return;}
                 if(value.isEmpty()&&!secrets.has("direct")){credential.setError("Enter a token to connect.");return;}
@@ -431,8 +462,19 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause(){backgroundAt=android.os.SystemClock.elapsedRealtime();foreground=false;generation.incrementAndGet();invalidateAi("AI review cancelled when the app left the foreground.");client.cancel();cancelOffline();stopStream();super.onPause();if(web!=null){web.onPause();web.pauseTimers();}}
     @Override protected void onResume(){super.onResume();long awayMs=backgroundAt<0?0:Math.max(0,android.os.SystemClock.elapsedRealtime()-backgroundAt);backgroundAt=-1;foreground=true;lastRequest=0;lastNseRequest=0;researchRequests.clear();if(web!=null){web.onResume();web.resumeTimers();if(pageReady){JSONObject resumed=object("state","resumed");try{resumed.put("awayMs",awayMs);}catch(Exception ignored){}send("lifecycle",resumed);offlineStatus();}}}
-    @Override protected void onDestroy(){foreground=false;client.cancel();cancelOffline();streamGeneration.incrementAndGet();stream.shutdown();generation.incrementAndGet();invalidateAi("AI settings or the saved book changed. Review updated evidence before retrying.");executor.shutdownNow();researchExecutor.shutdownNow();nseExecutor.shutdownNow();aiExecutor.shutdownNow();offlineExecutor.shutdownNow();if (offlineFinbert!=null)offlineFinbert.close();if(web!=null){web.removeJavascriptInterface("HALNative");web.destroy();}if(books!=null)books.close();super.onDestroy();}
-    @Override public void onBackPressed(){if(pageReady)web.evaluateJavascript("window.HALApp && window.HALApp.back()",null);else super.onBackPressed();}
+    @Override protected void onDestroy(){if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback instanceof OnBackInvokedCallback){getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback((OnBackInvokedCallback) backCallback);backCallback=null;}foreground=false;client.cancel();cancelOffline();streamGeneration.incrementAndGet();stream.shutdown();generation.incrementAndGet();invalidateAi("AI settings or the saved book changed. Review updated evidence before retrying.");executor.shutdownNow();researchExecutor.shutdownNow();nseExecutor.shutdownNow();aiExecutor.shutdownNow();offlineExecutor.shutdownNow();if (offlineFinbert!=null)offlineFinbert.close();if(web!=null){web.removeJavascriptInterface("HALNative");web.destroy();}if(books!=null)books.close();super.onDestroy();}
+    private void handleBackNavigation() {
+        if (pageReady && web != null) {
+            web.evaluateJavascript("window.HALApp && window.HALApp.back()", null);
+        } else {
+            finish();
+        }
+    }
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed(){
+        if (pageReady && web != null) web.evaluateJavascript("window.HALApp && window.HALApp.back()", null);
+        else super.onBackPressed();
+    }
 }
 
 

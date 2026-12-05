@@ -1,0 +1,132 @@
+plugins {
+    id 'com.android.application'
+    id 'com.google.protobuf'
+}
+
+abstract class GenerateWebAssetsTask extends DefaultTask {
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getSourceAssetsDir()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void generate() {
+        def polyfills = "if(!Array.prototype.at)Object.defineProperty(Array.prototype,'at',{value:function(i){i=Math.trunc(i)||0;return this[i<0?this.length+i:i]}});if(!Array.prototype.flatMap)Object.defineProperty(Array.prototype,'flatMap',{value:function(fn,self){return this.reduce(function(out,x,i,a){return out.concat(fn.call(self,x,i,a))},[])}});"
+        def modules = [
+            'history5.js', 'engine4.js', 'insights4.js', 'attribution5.js', 'workflow4.js',
+            'quality5.js', 'continuity5.js', 'data4.js', 'recovery5.js', 'lightweight-charts.js',
+            'history-ui5.js', 'recovery-ui5.js', 'review-ui5.js', 'optionslab5.js',
+            'optionslab-advanced6.js', 'optionslab-ui5.js', 'optionslab-advanced-ui6.js',
+            'risk5.js', 'quant5.js', 'backtest5.js', 'hedge5.js', 'lenses5.js', 'migrate5.js',
+            'portfolio5.js', 'expiry5.js', 'reconcile5.js', 'path5.js', 'rollover5.js',
+            'analysis5.js', 'analysis-ui5.js', 'ui4.js'
+        ]
+        def srcDir = sourceAssetsDir.get().asFile
+        def outDir = outputDir.get().asFile
+        outDir.mkdirs()
+        def combined = polyfills + modules.collect { name ->
+            new File(srcDir, name).getText('UTF-8')
+        }.join('\n;\n')
+        new File(outDir, 'desk4.js').setText(combined, 'UTF-8')
+    }
+}
+
+android {
+    namespace 'in.smkt.haldesk'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'in.smkt.haldesk'
+        minSdk 26
+        targetSdk 35
+        versionCode 35
+        versionName '5.2.0'
+    }
+    signingConfigs {
+        debugConfig {
+            storeFile file("${rootDir}/debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debugConfig
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+    sourceSets {
+        main {
+            manifest.srcFile '../android/app/src/main/AndroidManifest.xml'
+            java.srcDirs = ['../android/app/src/main/java']
+            res.srcDirs = ['../android/app/src/main/res']
+            assets.srcDirs = ['../android/app/src/main/assets']
+            proto {
+                srcDir '../android/app/src/main/proto'
+            }
+        }
+        test {
+            java.srcDirs = ['../android/app/src/test/java']
+        }
+    }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            ['https.proxyHost', 'https.proxyPort', 'http.proxyHost', 'http.proxyPort'].each { name ->
+                if (System.getProperty(name)) systemProperty name, System.getProperty(name)
+            }
+        }
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+def generateWebAssets = tasks.register('generateWebAssets', GenerateWebAssetsTask) {
+    sourceAssetsDir.set(layout.projectDirectory.dir('../android/app/src/main/assets'))
+    outputDir.set(layout.buildDirectory.dir('generated/webAssets'))
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets.addGeneratedSourceDirectory(
+            generateWebAssets,
+            GenerateWebAssetsTask::getOutputDir
+        )
+    }
+}
+
+protobuf {
+    protoc {
+        artifact = 'com.google.protobuf:protoc:3.25.5'
+    }
+    generateProtoTasks {
+        all().configureEach { task ->
+            task.builtins {
+                java {
+                    option 'lite'
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.protobuf:protobuf-javalite:3.25.5'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.23.2'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'org.json:json:20250517'
+}

@@ -1,4 +1,5 @@
 import React from "react";
+import { A } from "../utils/engine";
 export function Panel({ title, children, action, className = "" }: any) {
   return (
     <section className={"panel " + className}>
@@ -50,8 +51,10 @@ export function Field({ label, children }: any) {
   );
 }
 export function Link({ url, children }: any) {
+  const safe = typeof url === "string" ? A.safeURL(url) : null;
+  if (!safe) return null;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer">
+    <a href={safe} target="_blank" rel="noopener noreferrer">
       {children} ↗
     </a>
   );

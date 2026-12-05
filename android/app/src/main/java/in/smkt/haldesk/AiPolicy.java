@@ -4,7 +4,7 @@ package in.smkt.haldesk;
 final class AiPolicy {
     static org.json.JSONObject sanitizeEvidence(org.json.JSONObject input,String mode)throws Exception{return AiEvidence.sanitize(input,mode);}
     static String evidenceDigest(org.json.JSONObject evidence)throws Exception{return AiEvidence.digest(evidence);}
-    static final String DEFAULT_MODEL="gemini-3.8-flash";
+    static final String DEFAULT_MODEL="gemini-2.5-flash";
     static String model(String value) throws Exception {
         if(value==null||!value.matches("gemini-[A-Za-z0-9][A-Za-z0-9._-]{0,73}"))throw new Exception("Enter a Gemini model ID, for example "+DEFAULT_MODEL+".");
         return value;
@@ -59,7 +59,7 @@ final class AiPolicy {
     // avoids spending the entire shared output-token allowance on reasoning.
     // Older or custom model IDs retain their provider defaults.
     static boolean preferLowThinking(String model) {
-        return DEFAULT_MODEL.equals(model);
+        return model != null && model.matches("gemini-[34](?:\\.[0-9]+)?-flash(?:-.*)?");
     }
     static int outputLimit(String mode) {return 8192;}
     static boolean isAgentMode(String mode) {

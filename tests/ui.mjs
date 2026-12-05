@@ -158,7 +158,6 @@ try {
   });
   await context.addInitScript(
     ({ book }) => {
-      sessionStorage.setItem("hal_viewer_session", "qa-viewer");
       if (!localStorage.getItem("hal_desk_v2"))
         localStorage.setItem("hal_desk_v2", JSON.stringify(book));
     },
@@ -287,6 +286,9 @@ try {
   });
   await page.clock.install({ time: new Date(now) });
   await page.goto(base);
+  await page.getByRole("button", { name: "Desk settings" }).click();
+  await page.getByLabel("Viewer key").fill("qa-viewer");
+  await page.getByRole("button", { name: "Connect & refresh" }).click();
   await page
     .getByRole("heading", { name: "Clarity for your HAL book." })
     .waitFor();
