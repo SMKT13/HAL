@@ -22,6 +22,19 @@ const click=async(p,a)=>{
   return;
  }
  if(!b)return;
+ if(a==='position'&&b==='performance'){
+  await nav(p,'position','overview');
+  const details=p.locator('#portfolio-accounting');
+  if(!(await details.evaluate(el=>el.open)))await details.locator('summary').click();
+  return;
+ }
+ if(a==='position'&&b==='compare'){
+  await nav(p,'position','stress');
+  const toggle=p.locator('[data-action="stress-mode"]');
+  if((await toggle.innerText()).includes('Compare an adjustment'))await toggle.click();
+  A.equal(await p.locator('#sc-spot').count(),1);
+  return;
+ }
  if((a==='position'&&b==='overview')||(a==='technicals'&&b==='analysis')){
   const open=p.locator('.atlas-heading[aria-expanded="true"]');
   if(await open.count())await open.click();
@@ -134,6 +147,8 @@ await check('older HTTP price packets remain flagged and do not rewrite the real
  await emit(rp,'snapshot',{...snap,spot:oldQuote,fetched_at_iso:ts});
  A.match(await rp.locator('#notice').innerText(),/market price|Provider quote clocks|integrity/i);
  A.match(await rp.locator('main').innerText(),/withheld pending price integrity review/i);
+ A.match(await rp.locator('main').innerText(),/previous observations, not verified current quotes/i);
+ A.ok(!(await rp.locator('main').innerText()).includes('1.02%'));
  await nav(rp,'technicals','markets');
  await click(rp,'health');
  A.match(await rp.locator('#modal-body').innerText(),/Market data integrity/);
@@ -156,6 +171,7 @@ await check('HAL Desk 5 lifetime recovery reconciles closed October puts, charge
  A.match(await ap.locator('main').innerText(),/8,715\.00/);
  A.match(await ap.locator('main').innerText(),/Withheld until all marks are valid/);
  await emit(ap,'snapshot',snap);
+ await nav(ap,'position','performance');
  A.match(await ap.locator('main').innerText(),/Lifetime net/i);
  A.match(await ap.locator('main').innerText(),/14,745\.00/);
  A.equal(await ap.evaluate(()=>JSON.stringify(saved)),before);

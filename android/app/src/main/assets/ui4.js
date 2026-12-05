@@ -54,6 +54,7 @@ function navigate(screen,sub){
   ui.reviewOpen=false;
   ui.screen=screen;
   if(sub)ui[screen==='ai'?'aiPage':screen]=sub;
+  if(screen==='position'&&sub==='stress')ui.adjustmentOpen=false;
   if(screen==='position'&&ui.position==='overview')captureReview();
   if(screen==='technicals'&&['lab','backtest','insights'].includes(ui.technicals))ui.technicals='analysis';
   if(screen==='technicals'){if(ui.technicals==='lab'&&ui.expiry)request('hedges',ui.expiry);else request('candles',ui.technicals==='backtest'||ui.technicals==='analysis'?'D':ui.frame);if(ui.technicals==='indicators'){request('candles','15m');request('candles','1h');}if(['analysis','company','news'].includes(ui.technicals)){request('news');request('filings');request('fundamentals');request('context');}}
@@ -531,7 +532,7 @@ const sectionGroups = {
 };
 function portfolioOverview(l,r){
  const audit=P5.audit(book,l);
- return card('Trading P&L',tile('Open P&L',money(audit.consistent?audit.open:null))+tile('Today’s P&L','Unavailable','Comparable prior-session marks and executions required')+tile('Lifetime net realised',money(audit.consistent?audit.bookedNet:null))+tile('Lifetime net P&L',money(audit.consistent?audit.net:null))+`<details><summary>Accounting details</summary>${row('Recorded charges',money(l.charges))}${row('Gross realised',money(l.realized))}${row('Margin',money(book.funding.margin))}</details>`)+row('Hedge quantity coverage',pct(r.coverage))+(r.warnings.length?reviews(r.warnings.slice(0,1)):'');
+ return card('Trading P&L',tile('Open P&L',money(audit.consistent?audit.open:null))+tile('Today’s P&L','Unavailable','Comparable prior-session marks and executions required')+tile('Lifetime net realised',money(audit.consistent?audit.bookedNet:null))+tile('Lifetime net P&L',money(audit.consistent?audit.net:null))+`<details id="portfolio-accounting"><summary>Accounting details</summary>${v5PortfolioPanel(book,l)}${row('Margin',money(book.funding.margin))}</details>`)+row('Hedge quantity coverage',pct(r.coverage))+(r.warnings.length?reviews(r.warnings.slice(0,1)):'');
 }
 function marketOverview(m){
  const expiries=[...new Set(m.contracts.filter(c=>c.type==='FUT'&&E.expiryTime(c.expiry)>=Date.now()).map(c=>c.expiry))].sort();
@@ -539,11 +540,12 @@ function marketOverview(m){
  const expiry=readDisplayPreference('privacy','off')==='on'?expiries[0]:(ui.marketExpiry||held[0]||expiries[0]);
  const contracts=m.contracts.filter(c=>c.type==='FUT'&&c.expiry===expiry);
  const future=contracts.length===1?m.quotes[contracts[0].instrumentKey]:null;
- const spot=m.spot,prev=spot.previousClose;
- const delta=E.finite(spot.price)&&E.finite(prev)&&prev>0?spot.price-prev:null;
- const comparable=E.finite(future?.price)&&E.finite(spot.price)&&E.quoteQuality(future,{requireFresh:true}).valid&&E.quoteQuality(spot,{requireFresh:true}).valid&&Math.abs(Date.parse(future.quoteAt)-Date.parse(spot.quoteAt))<=60000;
+ const spot=m.spot,prev=spot.previousClose,integrityBlocked=s.failure==='market_integrity_review';
+ const quote=E.quoteQuality(spot);
+ const delta=!integrityBlocked&&quote.valid&&E.finite(spot.price)&&E.finite(prev)&&prev>0?spot.price-prev:null;
+ const comparable=!integrityBlocked&&E.finite(future?.price)&&E.finite(spot.price)&&E.quoteQuality(future,{requireFresh:true}).valid&&E.quoteQuality(spot,{requireFresh:true}).valid&&Math.abs(Date.parse(future.quoteAt)-Date.parse(spot.quoteAt))<=60000;
  const choices=[...new Set([expiry,...expiries].filter(Boolean))].sort();
- return card('HAL market overview',tile('HAL spot',money(spot.price),E.finite(delta)?money(delta)+' · '+pct(delta/prev*100):'Previous close unavailable')+tile('Futures',money(future?.price),expiry||'Contract unavailable')+row('Futures premium / discount',money(comparable?future.price-spot.price:null))+row('Nifty 50',num(m.nifty?.price))+row('India VIX',num(m.vix?.price))+(choices.length>1?select('market-expiry','Futures expiry',choices.map(d=>[d,date(d)]),expiry):''));
+ return card('HAL market overview',(integrityBlocked?'<p class="warning">Daily change and premium withheld pending price integrity review. Displayed prices are previous observations, not verified current quotes.</p>':'')+tile('HAL spot',money(spot.price),E.finite(delta)?money(delta)+' · '+pct(delta/prev*100)+' · '+(quote.status==='current'&&!s.failure?'current quote':'last recorded change · not live'):integrityBlocked?'Integrity review required':'Previous close or valid quote unavailable')+tile('Futures',money(future?.price),(expiry||'Contract unavailable')+(integrityBlocked?' · previous observation':''))+row('Futures premium / discount',money(comparable?future.price-spot.price:null))+row('Nifty 50',num(m.nifty?.price))+row('India VIX',num(m.vix?.price))+(choices.length>1?select('market-expiry','Futures expiry',choices.map(d=>[d,date(d)]),expiry):''));
 }
 const suggestedQuestions=['Analyse HAL today','Review my portfolio','Review my hedge','Calculate my recovery'];
 function answerOnDevice(question){
@@ -585,7 +587,8 @@ function workspace(m,l,r){
    if(group==='technicals')return research(m,key);
    if(key==='history')return historyView.view();
    if(key==='break-even')return recoveryView.cards(true)+recoveryView.form();
-   if(['stress','hedge'].includes(key)){ui.plan=key;return plan(m);}
+   if(key==='stress'){ui.plan=ui.adjustmentOpen?'compare':'stress';return '<div class="toolbar">'+btn('stress-mode',ui.adjustmentOpen?'Return to stress test':'Compare an adjustment')+'</div>'+plan(m);}
+   if(key==='hedge'){ui.plan=key;return plan(m);}
    return position(m,l,r);
  };
  const lead=group==='position'?portfolioOverview(l,r):marketOverview(m)+analysisView.view();
@@ -824,7 +827,8 @@ Object.assign(actions,{
  'switch-research':()=>navigate('ai',ui.aiPage==='deep'?'assistant':'deep'),
  'open-native-terminal':()=>native('terminal'),
  'analysis-refresh':()=>{request('candles','D',true);request('news','D',true);request('filings','D',true);request('fundamentals','D',true);request('context','D',true);refresh(false);},
- 'go-company':()=>navigate('research','company'),'go-compare':()=>navigate('plan','compare'),
+ 'go-company':()=>navigate('research','company'),'go-compare':()=>{navigate('position','stress');ui.adjustmentOpen=true;render();},
+ 'stress-mode':()=>{ui.adjustmentOpen=!ui.adjustmentOpen;ui.reduction=null;render();},
  'go-hedge':()=>navigate('plan','hedge'),'go-lab':()=>navigate('technicals','lab'),
  'retry-prices':()=>refresh(),
  'review-contracts':()=>{navigate('position','book');if(configured)request('contracts','D',true);},
