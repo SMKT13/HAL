@@ -80,3 +80,23 @@ test('workflow uploads the exact versioned unsigned APK and installs browser bef
  A.ok(workflow.indexOf('Install Chromium for Android browser tests')<workflow.indexOf('Native tests, lint and unsigned APK'));
  A.match(workflow,/HAL_UNSIGNED_ONLY=1/);
 });
+
+test('only the canonical Android build and transpiling asset generator remain',()=>{
+ for(const p of ['../settings.gradle','../build.gradle','../app/build.gradle','../gradle.properties','../gradle/wrapper/gradle-wrapper.jar','../gradle/wrapper/gradle-wrapper.properties']){
+  A.equal(fs.existsSync(path.resolve(root,p)),false,'Unexpected parallel build file '+p);
+ }
+ A.match(read('../gradlew'),/exec sh \.\/gradlew "\$@"/);
+ A.match(read('../gradlew.bat'),/call gradlew\.bat %\*/);
+ A.match(read('gradle/wrapper/gradle-wrapper.properties'),/distributionSha256Sum=/);
+ A.match(read('scripts/build-assets.js'),/esbuild\.transformSync\(source,\{target:'chrome61'/);
+ A.match(read('app/build.gradle'),/scripts\/build-assets\.js/);
+});
+test('deployment template aligns with web model default and preserves opt-in search',()=>{
+ const env=read('../.env.example'),render=read('../render.yaml'),backend=read('../backend/app.ts');
+ const model=backend.match(/env\.GEMINI_MODEL \|\| "([^"]+)"/)[1];
+ A.ok(env.includes('GEMINI_MODEL='+model+'\n'));
+ A.ok(render.includes('value: '+model+'\n'));
+ A.match(env,/^GEMINI_API_KEY=$/m);
+ A.match(env,/^HAL_VIEWER_KEY=$/m);
+ A.match(env,/^HAL_AI_SEARCH=0$/m);
+});

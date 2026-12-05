@@ -60,6 +60,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      - name: Verify root Gradle compatibility entry point
+        run: |
+          sh -n gradlew
+          bash gradlew --version | tee /tmp/hal-gradle-version.txt
+          grep -Fx 'Gradle 8.10.2' /tmp/hal-gradle-version.txt
       - name: Validate release script and source identity
         id: release
         run: |
