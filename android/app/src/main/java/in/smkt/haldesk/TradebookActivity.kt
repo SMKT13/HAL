@@ -128,7 +128,10 @@ class TradebookActivity:ComponentActivity(){
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val permission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){}
     val alerts by vm.dao.alerts().collectAsState(initial=emptyList())
-    val freshMarks=s.marks.filterValues{now-it.time in 0..180000}
+    val freshMarks=s.positions.mapNotNull{p->
+        val m=s.marks[p.id]
+        if(m!=null&&usableNativeMark(JSONObject(p.payload),m,now))p.id to m else null
+    }.toMap()
     val q=s.quote
     val freshSpot=q?.takeIf { !it.cached && now-it.time in 0..180000 }
     var anchor by remember{mutableStateOf(vm.prefs.getStringSet("openingRows",emptySet()).orEmpty().toSet())}
