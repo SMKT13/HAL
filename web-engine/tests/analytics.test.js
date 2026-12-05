@@ -4,7 +4,7 @@ const A=require('../analytics.js'),C=require('../core.js');
 const now=Date.parse('2026-10-16T05:00:00Z'),stamp=new Date(now).toISOString();
 const fut={type:'FUT',expiry:'2026-12-29',lots:2,lotSize:100,entry:5100,strike:null,manual:null};
 const put={type:'PE',expiry:'2026-11-24',lots:1,lotSize:100,entry:80,strike:4500,manual:null};
-const snapshot=()=>({spot:{last_price:5000},fetched_at_iso:stamp,futures:[{expiry:fut.expiry,lot_size:100,quote:{last_price:5030,bid:5025,quote_as_of:stamp}}],option_expiry:put.expiry,option_rows:[{strike:4500,put:{ltp:40,bid:39,iv:30,delta:-.2,theta:-1.5,lot_size:100}}]});
+const snapshot=()=>({spot:{last_price:5000},fetched_at_iso:stamp,futures:[{expiry:fut.expiry,lot_size:100,quote:{last_price:5030,bid:5025,quote_as_of:stamp,last_trade_at:stamp}}],option_expiry:put.expiry,option_rows:[{strike:4500,put:{ltp:40,bid:39,iv:30,delta:-.2,theta:-1.5,lot_size:100,quote:{last_price:40,bid:39,quote_as_of:stamp,last_trade_at:stamp}}}]});
 const book=()=>({...A.emptyBook(),legs:[{...fut},{...put}]});
 const near=(actual,expected,tolerance=1e-6)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} != ${expected}`);
 test('Black–Scholes known put value and expiry intrinsic',()=>{near(A.putPrice(100,100,1,.2,.05,0),5.573526,.00002);assert.equal(A.putPrice(80,100,0,.2),20);assert.equal(A.putPrice(110,100,0,.2),0);assert.ok(A.putPrice(100,100,1,.3)>A.putPrice(100,100,1,.2));});

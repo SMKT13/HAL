@@ -4,6 +4,8 @@ import org.junit.Test
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk=[28])
 class NativeAccountingSafetyTest {
  @Test fun nativeExpiryClockMatchesWebAndAndroidRules(){
    for((date,time) in listOf("2026-08-02" to "15:30","2026-08-03" to "15:40","2026-12-07" to "15:45")){

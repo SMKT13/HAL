@@ -24,21 +24,29 @@ const expiryTime=d=>{
  const close=d>='2026-12-07'?'15:45:00':d>='2026-08-03'?'15:40:00':'15:30:00';
  return Date.parse(d+'T'+close+'+05:30');
 };
+// Provider quote and last-trade clocks are separate. Retrieval time is
+// not evidence of a trade. Never price an ambiguous listed contract.
+function quoteUsable(q,now){
+ const provider=Date.parse(q?.quote_as_of),trade=Date.parse(q?.last_trade_at);
+ return Number.isFinite(provider)&&Number.isFinite(trade)&&provider>0&&trade>0&&
+ provider<=now&&trade<=now&&trade<=provider+60000&&now-provider<=180000&&now-trade<=300000;
+}
 function mark(leg,snapshot,now=Date.now()){
  if(!Number.isFinite(now)||!Number.isFinite(expiryTime(leg.expiry))||expiryTime(leg.expiry)<now)return {price:null,source:'Expired or invalid contract; reconcile actual close'};
  if(leg.type==='FUT'&&leg.manual===0)return {price:null,source:'Manual futures mark must be positive'};
  let quote=null,lot=null,kind='Unavailable',stamp=null,contract=null;
  if(leg.type==='FUT'){
-  const c=(snapshot?.futures||[]).find(x=>x.expiry===leg.expiry);contract=c?.quote;quote=c?.quote?.last_price;lot=c?.lot_size;stamp=c?.quote?.quote_as_of;
+  const candidates=(snapshot?.futures||[]).filter(x=>x.expiry===leg.expiry);if(candidates.length>1)return {price:null,source:'Ambiguous futures contract'};const c=candidates[0];contract=c?.quote;quote=c?.quote?.last_price;lot=c?.lot_size;stamp=c?.quote?.quote_as_of;
  }else {
   const chain=snapshot?.option_expiry===leg.expiry?snapshot:snapshot?.chains?.[leg.expiry];
-  const c=(chain?.option_rows||[]).find(x=>x.strike===leg.strike)?.put;contract=c?.quote||c;quote=c?.quote?c.quote.last_price:c?.ltp;lot=c?.lot_size;stamp=c?.quote?.quote_as_of??null;
+  const candidates=(chain?.option_rows||[]).filter(x=>x.strike===leg.strike);if(candidates.length>1)return {price:null,source:'Ambiguous put contract'};const c=candidates[0]?.put;contract=c?.quote||c;quote=c?.quote?c.quote.last_price:c?.ltp;lot=c?.lot_size;stamp=c?.quote?.quote_as_of??null;
  }
  if(finite(lot)&&lot!==leg.lotSize)return {price:null,source:'Lot size differs from the listed contract',mismatch:true};
  if(finite(leg.manual))return {price:leg.manual,source:'Manual mark',stamp:leg.manualAt||null,contract};
  if(leg.type==='PE'&&snapshot?.markMode==='bid') {quote=contract?.bid;kind='Indicative bid';}else kind='Upstox LTP';
  if(!finite(lot)||lot!==leg.lotSize)return {price:null,source:'Exact listed lot size unavailable'};
  if(snapshot?.researchUnavailable||snapshot?.failedExpiries?.includes(leg.expiry))return {price:null,source:'Contract refresh needs review'};
+ if(!quoteUsable(contract,now))return {price:null,source:'Contract quote or trade time unavailable or stale',stamp,contract};
  if(finite(quote)&&quote>0)return {price:quote,source:kind,stamp,contract};
  return {price:null,source:kind};
 }

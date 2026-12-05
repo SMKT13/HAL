@@ -1,0 +1,5 @@
+# P0 second increment: desktop mark integrity
+
+Require provider quote and last-trade timestamps for automatic desktop derivative marks, with 180s provider and 300s trade age limits, no future clocks, and a 60s maximum trade-after-provider offset. Withhold ambiguous same-expiry futures or same-strike put rows, absent/mismatched lot size and failed refresh. Full provider clocks are not inferred from retrieval time or untimestamped option-chain LTP. Existing explicit manual marks remain indicative; their provenance is unchanged. Put bid mode affects puts only.
+
+Previous P0 web run 47514102162 failed one old test expecting futures bid valuation. Updated that expectation and synthetic fixtures to match the new requirements, including missing clock tests expecting no automatic mark. Browser close test explicitly enters zero charges. Native accounting test uses Robolectric SDK 28 because it exercises Android JSONObject. New integrated CI is required. This is a fail-closed desktop mark correction, not full cross-platform engine unification or native metadata verification. No database or release identity changes.

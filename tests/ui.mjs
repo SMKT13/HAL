@@ -504,6 +504,7 @@ try {
   );
   await page.getByRole("button", { name: "Journal", exact: true }).click();
   await page.getByLabel("Actual exit price", { exact: true }).fill("5100");
+  await page.getByLabel("Total charges", { exact: true }).fill("0");
   const beforeFailedClose = await page.evaluate(() =>
     localStorage.getItem("hal_desk_v2"),
   );

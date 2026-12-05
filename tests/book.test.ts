@@ -114,7 +114,7 @@ test("CSV handles commas, quotes, newlines and spreadsheet formulas", () => {
   assert.equal(csvCell('a,"b"\nc'), '"a,""b""\nc"');
   assert.equal(csvCell("=1+1"), '"\'=1+1"');
 });
-test("bid marking uses provider bid and never changes entry or quantities", () => {
+test("put bid preference does not change futures LTP or quantities", () => {
   const l = leg(),
     s = {
       futures: [
@@ -125,12 +125,13 @@ test("bid marking uses provider bid and never changes entry or quantities", () =
             last_price: 5100,
             bid: 5090,
             quote_as_of: "2026-10-17T04:00:00Z",
+            last_trade_at: "2026-10-17T04:00:00Z",
           },
         },
       ],
     };
   assert.equal(C.mtm([l], s, valuationTime).total, 15000);
-  assert.equal(C.mtm([l], { ...s, markMode: "bid" }, valuationTime).total, 13500);
+  assert.equal(C.mtm([l], { ...s, markMode: "bid" }, valuationTime).total, 15000);
   assert.equal(l.entry, 5000);
 });
 test("legacy realized totals survive subsequent actual close without double-counting settlements", () => {
@@ -167,6 +168,7 @@ test("full option quotes retain their own provider price and timestamp", () => {
             last_price: 100,
             bid: 99,
             quote_as_of: "2026-10-17T04:01:00Z",
+            last_trade_at: "2026-10-17T04:01:00Z",
           },
         },
       },
@@ -191,10 +193,10 @@ test("option marks never substitute retrieval time for an unknown provider time"
     };
     for (const snapshot of [chain, { chains: { [l.expiry]: chain } }]) {
       const result = C.mark(l, snapshot, valuationTime);
-      assert.equal(result.price, quote ? 100 : 90);
+      assert.equal(result.price, null);
       assert.equal(result.stamp, null);
       const bid = C.mark(l, { ...snapshot, markMode: "bid" }, valuationTime);
-      assert.equal(bid.price, quote ? 99 : 89);
+      assert.equal(bid.price, null);
       assert.equal(bid.stamp, null);
     }
   }
