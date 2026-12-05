@@ -353,13 +353,23 @@ await check('password-protected backup export and previous-book recovery',async(
  await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/Passwords differ/);
  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='exportBackup').length),0);
  await p.locator('#backup-repeat').fill(password);await save(p);
- await p.waitForFunction(()=>calls.some(c=>c[0]==='exportBackup'));
- const envelope=await p.evaluate(()=>JSON.parse(calls.find(c=>c[0]==='exportBackup')[1]));
+ // Playwright waitForFunction evaluates source in the page; the production CSP
+ // intentionally disallows unsafe-eval. Poll the mock native bridge from Node instead.
+ let envelope=null;
+ const deadline=Date.now()+15000;
+ do{
+  envelope=await p.evaluate(()=>{const call=calls.find(c=>c[0]==='exportBackup');return call?JSON.parse(call[1]):null;});
+  if(envelope)break;
+  await new Promise(resolve=>setTimeout(resolve,50));
+ }while(Date.now()<deadline);
+ A.ok(envelope,'Encrypted export did not reach the native bridge: '+await p.locator('#toast').innerText());
  A.equal(envelope.format,'HAL Atlas encrypted book');A.equal(envelope.version,1);
  A.equal(Object.prototype.hasOwnProperty.call(envelope,'book'),false);
  A.ok(!JSON.stringify(envelope).includes('PRIVATE_MEMO'));
  const b=await p.evaluate(({envelope,password})=>HALPortable.unlock(envelope,password),{envelope,password});
  A.equal(b.schema,4);A.equal(b.book.journal.length,1);
+ A.equal(b.book.journal[0].note,'PRIVATE_MEMO');
+ A.deepEqual(b.book.legs,await p.evaluate(()=>saved.legs));
  A.equal(await p.evaluate(async envelope=>{try{await HALPortable.unlock(envelope,'incorrect-password');return false;}catch(_){return true;}},envelope),true);
  await click(p,'recovery');await save(p);A.equal(await p.evaluate(()=>saved.legs[0].manual),5000);
 });
@@ -371,7 +381,7 @@ await check('destructive import previews ledger loss and failed native save neve
  const before=await ip.evaluate(()=>JSON.stringify(saved));
  await emit(ip,'import_preview',{schema:4,book:E.emptyBook()});
  A.match(await ip.locator('#modal-body').innerText(),/Completed journal entries/);
- A.match(await ip.locator('#modal-body').innerText(),/Existing saved records would be removed or changed/);
+ A.match(await ip.locator('#modal-body').innerText(),/This replacement would remove or change existing records/);
  A.match(await ip.locator('#modal-body').innerText(),/Current recorded charges/);
  await ip.locator('#import-confirm').check();
  await ip.locator('#modal-save').click();
@@ -410,7 +420,7 @@ await check('evidence-led HAL daily analysis renders and never changes the broke
 });
 await check('stream display never overwrites REST mark',async()=>{await emit(p,'snapshot',snap);await nav(p,'technicals','markets');await emit(p,'stream',{state:'decoded_quotes',frames:2,feed_ts:now,rows:[{key:'SYNTH_F',price:7777}]});A.match(await p.locator('#stream-view').innerText(),/7,777/);await nav(p,'position','overview');A.match(await p.locator('main').innerText(),/23,460/)});
 await check('news HTML remains escaped',async()=>{await emit(p,'research',{section:'news',frame:'D',fetched_at_iso:ts,data:{articles:{articles:{SYNTH:[{heading:'HAL <img src=x onerror="window.pwned=1"> contract',article_link:'https://example.com/hal',published_time:now-1000}]}}}});await nav(p,'research','news');A.match(await p.locator('main').innerText(),/HAL <img/);A.equal(await p.locator('main img').count(),0);A.equal(await p.evaluate(()=>window.pwned),undefined)});
-await check('AI exact evidence consent, portfolio opt-out, reply and cancellation',async()=>{await nav(p,'ai','assistant');await p.locator('#ai-share').uncheck();await p.locator('#ai-question').fill('Review HAL market evidence');await click(p,'ai-review');const e=JSON.parse(await p.locator('#modal-body pre').innerText());A.equal(e.evidence.portfolioIncluded,false);A.ok(!JSON.stringify(e).includes('PRIVATE_MEMO'));await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/consent/);A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='ai'))).length,0);await p.locator('#ai-consent').check();await save(p);const req=await p.evaluate(()=>JSON.parse(calls.filter(c=>c[0]==='ai').at(-1)[1]));await emit(p,'ai_result',{id:req.id,data:{reply:'Synthetic answer',portfolioIncluded:false}});A.match(await p.locator('main').innerText(),/Synthetic answer/);await click(p,'ai-review');await p.locator('#ai-consent').check();await save(p);await click(p,'ai-cancel');A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='aiCancel'))).length,1)});
+await check('AI exact evidence consent, portfolio opt-out, reply and cancellation',async()=>{await nav(p,'ai','assistant');await p.locator('#ai-share').uncheck();await p.locator('#ai-question').fill('Review HAL market evidence');await click(p,'ai-review');const e=JSON.parse(await p.locator('#modal-body pre').innerText());A.equal(e.evidence.portfolioIncluded,false);A.ok(!JSON.stringify(e).includes('PRIVATE_MEMO'));await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/consent/);A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='ai'))).length,0);await p.locator('#ai-consent').check();await save(p);const req=await p.evaluate(()=>JSON.parse(calls.filter(c=>c[0]==='ai').at(-1)[1]));await emit(p,'ai_result',{id:req.id,data:{reply:'Synthetic answer',portfolioIncluded:false}});A.match(await p.locator('main').innerText(),/Synthetic answer/);await p.locator('#ai-question').fill('Review HAL market evidence again');await click(p,'ai-review');await p.locator('#ai-consent').check();await save(p);await click(p,'ai-cancel');A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='aiCancel'))).length,1)});
 await check('FinBERT stays opt-in and light/dark responsive layouts fit',async()=>{A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='finbertInstall'))).length,0);await nav(p,'research','news');await click(p,'model-install');A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='finbertInstall'))).length,1);await p.locator('#settings').click();await p.getByText('Appearance',{exact:true}).click();await p.locator('#theme').selectOption('light');await save(p);A.ok(await p.locator('body.light').count());for(const width of [320,390,768]){await p.setViewportSize({width,height:844});await nav(p,'position','overview');A.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))}const qa=path.resolve(__dirname,'../../qa');fs.mkdirSync(qa,{recursive:true});await p.setViewportSize({width:390,height:844});await p.screenshot({path:qa+'/today-light.png',fullPage:true});await p.locator('#settings').click();await p.getByText('Appearance',{exact:true}).click();await p.locator('#theme').selectOption('dark');await save(p);await p.screenshot({path:qa+'/today-dark.png',fullPage:true});A.deepEqual(x.errors,[])});
 
 await check('hedge assumptions survive refresh rendering',async()=>{await nav(p,'position','hedge');await p.locator('#hg-budget').fill('12345');await p.locator('#hg-through').fill('2026-11-23');await p.locator('#hg-budget').blur();await emit(p,'research',{section:'status',fetched_at_iso:ts,data:{status:'NORMAL_OPEN'}});A.equal(await p.locator('#hg-budget').inputValue(),'12345');A.equal(await p.locator('#hg-through').inputValue(),'2026-11-23');await emit(p,'idle',{});A.equal(await p.locator('#hg-budget').inputValue(),'12345');A.equal(await p.locator('#hg-through').inputValue(),'2026-11-23');});
