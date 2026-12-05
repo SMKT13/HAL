@@ -32,3 +32,15 @@ test('both reject mixed-expiry single-price payoff and show protection gap',()=>
  const x=W.risk([f,early],null,now),y=E.risk([f,early],{},now);
  A.equal(x.futureUnits,y.futureUnits);A.equal(x.putUnits,y.putUnits);A.equal(x.timeline[0].uncovered,300);A.equal(y.timeline[0].uncoveredUnits,300);
 });
+
+test('HAL stock-derivative expiry clocks agree across platforms at each normal-session regime boundary',()=>{
+ for(const [date,close] of [['2026-08-02','15:30:00'],['2026-08-03','15:40:00'],['2026-12-06','15:40:00'],['2026-12-07','15:45:00'],['2026-12-29','15:45:00']]){
+  const at=Date.parse(date+'T'+close+'+05:30'),leg={...f,expiry:date,manualAt:new Date(at-1000).toISOString()};
+  A.equal(C.expiryTime(date),at);A.equal(W.expiryTime(date),at);A.equal(E.expiryTime(date),at);
+  near(C.mark(leg,null,at-1).price,leg.manual);
+  near(E.resolveMark(leg,{},{now:at-1}).price,leg.manual);
+  A.equal(C.mark(leg,null,at+1).price,null);
+  A.equal(E.resolveMark(leg,{},{now:at+1}).price,null);
+ }
+ A.ok(Number.isNaN(C.expiryTime('2026-02-30')));
+});
