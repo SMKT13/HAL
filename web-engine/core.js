@@ -34,18 +34,19 @@ function quoteUsable(q,now){
 function mark(leg,snapshot,now=Date.now()){
  if(!Number.isFinite(now)||!Number.isFinite(expiryTime(leg.expiry))||expiryTime(leg.expiry)<now)return {price:null,source:'Expired or invalid contract; reconcile actual close'};
  if(leg.type==='FUT'&&leg.manual===0)return {price:null,source:'Manual futures mark must be positive'};
- let quote=null,lot=null,kind='Unavailable',stamp=null,contract=null;
+ let quote=null,lot=null,kind='Unavailable',stamp=null,contract=null,chainFailed=false;
  if(leg.type==='FUT'){
   const candidates=(snapshot?.futures||[]).filter(x=>x.expiry===leg.expiry);if(candidates.length>1)return {price:null,source:'Ambiguous futures contract'};const c=candidates[0];contract=c?.quote;quote=c?.quote?.last_price;lot=c?.lot_size;stamp=c?.quote?.quote_as_of;
  }else {
   const chain=snapshot?.option_expiry===leg.expiry?snapshot:snapshot?.chains?.[leg.expiry];
+  chainFailed=Boolean(chain?.chain_error);
   const candidates=(chain?.option_rows||[]).filter(x=>x.strike===leg.strike);if(candidates.length>1)return {price:null,source:'Ambiguous put contract'};const c=candidates[0]?.put;contract=c?.quote||c;quote=c?.quote?c.quote.last_price:c?.ltp;lot=c?.lot_size;stamp=c?.quote?.quote_as_of??null;
  }
  if(finite(lot)&&lot!==leg.lotSize)return {price:null,source:'Lot size differs from the listed contract',mismatch:true};
  if(finite(leg.manual))return {price:leg.manual,source:'Manual mark',stamp:leg.manualAt||null,contract};
  if(leg.type==='PE'&&snapshot?.markMode==='bid') {quote=contract?.bid;kind='Indicative bid';}else kind='Upstox LTP';
  if(!finite(lot)||lot!==leg.lotSize)return {price:null,source:'Exact listed lot size unavailable'};
- if(snapshot?.researchUnavailable||snapshot?.failedExpiries?.includes(leg.expiry))return {price:null,source:'Contract refresh needs review'};
+ if(chainFailed||snapshot?.researchUnavailable||snapshot?.failedExpiries?.includes(leg.expiry))return {price:null,source:'Contract refresh needs review'};
  if(!quoteUsable(contract,now))return {price:null,source:'Contract quote or trade time unavailable or stale',stamp,contract};
  if(finite(quote)&&quote>0)return {price:quote,source:kind,stamp,contract};
  return {price:null,source:kind};

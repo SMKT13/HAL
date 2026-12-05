@@ -70,3 +70,10 @@ test('lot lookup refuses ambiguous, invalid or failed contract metadata',()=>{
  assert.equal(C.lotFor(p1,{...fixture,chain_error:'unavailable'}),null);
  assert.equal(C.lotFor(p1,{chains:{[p1.expiry]:fixture}}),100);
 });
+
+test('failed put chain cannot price automatic marks but explicit manual mark remains valid',()=>{
+ for(const snapshot of [{...fixture,chain_error:'unavailable'},{...fixture,option_expiry:'other',chains:{[p1.expiry]:{option_rows:fixture.option_rows,chain_error:'unavailable'}}}]){
+  assert.equal(mark(p1,snapshot).price,null);
+  assert.equal(mark({...p1,manual:0},snapshot).price,0);
+ }
+});

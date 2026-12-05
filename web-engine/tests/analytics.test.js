@@ -38,3 +38,23 @@ test('duplicate option rows withhold basket Greeks and block ambiguous scenarios
  assert.equal(r.delta,null);assert.equal(r.theta,null);assert.equal(r.greeksComplete,false);
  assert.throws(()=>A.scenario(book().legs,s,{spot:4800,fallbackIV:28},now),/Ambiguous put contract/);
 });
+
+test('failed, stale or unverified option chain IV requires an explicit assumption',()=>{
+ const cases=[{...snapshot(),chain_error:'failed'},{...snapshot(),fetched_at_iso:'2026-10-15T05:00:00Z'},{...snapshot(),researchUnavailable:true},{...snapshot(),failedExpiries:[put.expiry]}];
+ const missingLot=snapshot();delete missingLot.option_rows[0].put.lot_size;cases.push(missingLot);
+ for(const s of cases){
+  assert.throws(()=>A.scenario([put],s,{spot:4800},now),/IV missing or stale/);
+  const row=A.scenario([put],s,{spot:4800,fallbackIV:28},now).rows[0];
+  assert.equal(row.iv,28);assert.equal(row.ivSource,'Explicit IV assumption');
+ }
+ assert.equal(A.scenario([put],snapshot(),{spot:4800},now).rows[0].ivSource,'Recent chain IV');
+});
+test('same expiry scenario uses hypothetical settlement and intrinsic without live quotes or IV',()=>{
+ const legs=[{...fut,expiry:put.expiry},put],at=C.expiryTime(put.expiry);
+ const result=A.scenario(legs,null,{spot:4300,days:1},at-86400000);
+ assert.equal(result.total,C.payoff(legs,4300));
+ assert.deepEqual(result.rows.map(r=>r.modelPrice),[4300,200]);
+ assert.equal(result.rows[1].iv,null);
+ assert.throws(()=>A.scenario(legs,null,{spot:4300},at+1),/expired legs/);
+ assert.throws(()=>A.scenario([fut],null,{spot:4300},now),/spot quote/);
+});
