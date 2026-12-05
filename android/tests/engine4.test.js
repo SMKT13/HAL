@@ -211,3 +211,22 @@ test('legacy book import withholds short open and closed rows from long-only acc
   A.throws(() => E.validateBook({version:4,...book}), /long HAL/);
  }
 });
+
+test('chart ranges are bounded by the latest observed completed IST session, without inventing bars',()=>{
+ const row=(day,hour='10:00')=>({t:Date.parse(day+'T'+hour+':00+05:30'),c:100});
+ const rows=[row('2025-11-01'),row('2026-02-01'),row('2026-10-01'),row('2026-10-26'),row('2026-11-01','09:15'),row('2026-11-01','15:15')];
+ A.deepEqual(E.chartWindow(rows,'1D'),rows.slice(-2));
+ A.deepEqual(E.chartWindow(rows,'1W'),rows.slice(-3));
+ A.deepEqual(E.chartWindow(rows,'1M'),rows.slice(-3));
+ A.deepEqual(E.chartWindow(rows,'3M'),rows.slice(-4));
+ A.deepEqual(E.chartWindow(rows,'1Y'),rows.slice(1));
+ A.deepEqual(E.chartWindow([], '1D'),[]);
+ A.deepEqual(E.chartWindow(rows,'unknown'),[]);
+});
+test('optional display settings survive book validation while legacy books retain fallback behavior',()=>{
+ const older=E.emptyBook(),legacy=E.validateBook(older);
+ A.equal(legacy.preferences.privacy,undefined);
+ const next=E.validateBook({...older,preferences:{...older.preferences,privacy:'on',density:'Compact',sensitivity:'Detailed',quiet:'off'}});
+ A.deepEqual(next.preferences,{...older.preferences,privacy:'on',density:'Compact',sensitivity:'Detailed',quiet:'off'});
+ A.equal(E.validateBook({...older,preferences:{...older.preferences,privacy:'invalid'}}).preferences.privacy,undefined);
+});

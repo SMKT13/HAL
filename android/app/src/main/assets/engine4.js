@@ -82,6 +82,9 @@ function validateBook(input) {
  }
  const f=input.funding||{}; for(const k of ['margin','free']) {if(f[k]!=null&&(!finite(f[k])||f[k]<0))fail('Invalid funding snapshot.');out.funding[k]=f[k]??null;} out.funding.at=f.at==null?null:iso(f.at);
  const p=input.preferences||{}; out.preferences={theme:['dark','light','system','amoled'].includes(p.theme)?p.theme:'dark',auto:p.auto!==false,markMode:p.markMode==='bid'?'bid':'ltp'};
+ // Optional 5.5 device display settings remain absent for older books, allowing
+ // a one-time fallback to the old local preferences until an atomic save.
+ for(const [k,allowed] of Object.entries({privacy:['on','off'],density:['Compact','Balanced','Comfortable'],sensitivity:['Essential','Balanced','Detailed'],quiet:['on','off']}))if(allowed.includes(p[k]))out.preferences[k]=p[k];
  for(const k of ['capital','maxLoss','hedgeBudget','reserve','reviewBelow','reviewAbove']) {const v=input.riskProfile?.[k];if(v!=null&&(!finite(v)||v<0))fail('Invalid risk limit '+k+'.');out.riskProfile[k]=v??null;}
  if(finite(out.riskProfile.reviewBelow)&&finite(out.riskProfile.reviewAbove)&&out.riskProfile.reviewBelow>=out.riskProfile.reviewAbove)fail('Lower review trigger must be below the upper trigger.');
  out.riskProfile.confirmedAt=iso(input.riskProfile?.confirmedAt);out.riskProfile.confirmedBook=safeText(input.riskProfile?.confirmedBook,50000)||null;
@@ -343,6 +346,16 @@ function completed(rows,frame='D',now=Date.now()) {
  now=time(now);const daily=['D','daily','day'].includes(frame),duration=['15m','15minute','15minutes'].includes(frame)?900000:3600000;
  return rows.filter(r=>finite(r?.t)&&r.t<=now&&(daily?now>=Date.parse(istDate(r.t)+'T15:30:00+05:30'):r.t+duration<=now));
 }
+// A display range is anchored to the latest available completed observation,
+// never to an invented trading calendar or an assumed current live session.
+function chartWindow(rows,range){
+ const days={'1D':1,'1W':7,'1M':30,'3M':90,'1Y':365}[range];
+ if(!days||!Array.isArray(rows)||!rows.length)return [];
+ const end=rows[rows.length-1].t;
+ if(!finite(end))return [];
+ const cutoff=Date.parse(istDate(end)+'T00:00:00+05:30')-(days-1)*DAY;
+ return rows.filter(r=>finite(r.t)&&r.t>=cutoff&&r.t<=end);
+}
 function sma(values,n) {
  if(!Number.isInteger(n)||n<1)fail('Invalid moving-average period.');const out=[];let acc=0,bad=0;
  for(let i=0;i<values.length;i++){if(finite(values[i]))acc+=values[i];else bad++;if(i>=n){if(finite(values[i-n]))acc-=values[i-n];else bad--;}out.push(i>=n-1&&!bad?acc/n:null);}return out;
@@ -412,6 +425,6 @@ function journalCSV(book) {
  for(const j of b.legacy?.journal||[])rows.push([j.id,'legacy_'+j.kind,j.date,null,null,null,null,null,null,null,j.kind==='close'?j.amount:null,j.kind==='fee'?j.amount:null,j.kind==='settlement'?j.amount:null,j.note]);
  const cell=v=>{if(v==null)return '""';let s=String(v);if(typeof v==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');
 }
-const api={DAY,YEAR,finite,value,time,iso,validDate,istDate,expiryTime,units,safeURL,validateLeg,emptyBook,validateBook,normalizeMarket,normQuote,quoteQuality,matchContract,resolveMark,ledger,closeLeg,recordCash,validGreeks,risk,cdf,putPrice,scenario,payoff,hedgePreferences,findHedges,candles,completed,sma,ema,rsi,atr,technicals,patterns,carryComparison,streamFrame,cacheRefresh,journalCSV};
+const api={DAY,YEAR,finite,value,time,iso,validDate,istDate,expiryTime,units,safeURL,validateLeg,emptyBook,validateBook,normalizeMarket,normQuote,quoteQuality,matchContract,resolveMark,ledger,closeLeg,recordCash,validGreeks,risk,cdf,putPrice,scenario,payoff,hedgePreferences,findHedges,candles,completed,chartWindow,sma,ema,rsi,atr,technicals,patterns,carryComparison,streamFrame,cacheRefresh,journalCSV};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;root.HAL4Engine=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

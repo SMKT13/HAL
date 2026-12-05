@@ -738,5 +738,65 @@ await check('on-device chat is temporary by default and saved only to the privat
   A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('chart ranges, default line, optional candle/volume/overlays and fullscreen remain read-only',async()=>{
+ const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
+ try{
+  const p=x.page,daily=Array.from({length:370},(_,i)=>[new Date(now-(370-i)*E.DAY).toISOString(),100+i,102+i,99+i,101+i,1000+i]);
+  const intraday=Array.from({length:20},(_,i)=>[new Date(now-(20-i)*900000).toISOString(),200+i,202+i,199+i,201+i,100+i]);
+  await emit(p,'research',{section:'candles',frame:'D',fetched_at_iso:ts,data:{history:{candles:daily}}});
+  await emit(p,'research',{section:'candles',frame:'15m',fetched_at_iso:ts,data:{history:{candles:intraday}}});
+  await nav(p,'technicals','markets');
+  const chart=p.locator('#market-chart');
+  A.equal(await chart.getAttribute('data-style'),'line');
+  A.equal(await chart.getAttribute('data-range'),'1M');
+  A.equal(await chart.getAttribute('data-bars'),'30');
+  A.equal(await p.locator('#chart-volume').isChecked(),false);
+  A.equal(await p.locator('#chart-overlays').isChecked(),false);
+  await p.getByRole('button',{name:'1Y',exact:true}).click();
+  A.equal(await chart.getAttribute('data-bars'),'365');
+  await p.getByRole('button',{name:'1W',exact:true}).click();
+  A.equal(await chart.getAttribute('data-bars'),'7');
+  await p.getByRole('button',{name:'1D',exact:true}).click();
+  A.equal(await chart.getAttribute('data-range'),'1D');
+  A.ok(Number(await chart.getAttribute('data-bars'))>0);
+  await p.getByRole('button',{name:'Candles',exact:true}).click();
+  A.equal(await chart.getAttribute('data-style'),'candles');
+  await p.locator('#chart-volume').check();
+  await p.locator('#chart-overlays').check();
+  await p.getByRole('button',{name:'Fullscreen',exact:true}).click();
+  A.equal(await p.locator('.atlas-chart-panel.is-fullscreen').count(),1);
+  await p.evaluate(()=>HALApp.back());
+  A.equal(await p.locator('.atlas-chart-panel.is-fullscreen').count(),0);
+  A.equal(await p.locator('#chart-overlays').isChecked(),true);
+  A.equal(await p.evaluate(()=>rev),0);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
+await check('settings are committed atomically; a failed database write does not change privacy or density',async()=>{
+ const x=await pageFor({book:E.emptyBook()});
+ try{
+  const p=x.page;await p.locator('#settings').click();
+  await p.getByText('Appearance',{exact:true}).click();
+  await p.locator('#financial-privacy').check();
+  await p.locator('#display-density').selectOption('Compact');
+  await p.locator('#theme').selectOption('light');
+  await p.evaluate(()=>window.forceSaveFailure=true);
+  await p.locator('#modal-save').click();
+  A.match(await p.locator('#modal-error').innerText(),/synthetic disk failure/);
+  A.equal(await p.locator('body.light').count(),0);
+  A.equal(await p.locator('body').getAttribute('data-density'),'Balanced');
+  A.equal(await p.evaluate(()=>localStorage.getItem('hal55_privacy')),null);
+  A.equal(await p.evaluate(()=>rev),0);
+  await p.evaluate(()=>window.forceSaveFailure=false);
+  await save(p);
+  A.equal(await p.locator('body.light').count(),1);
+  A.equal(await p.locator('body').getAttribute('data-density'),'Compact');
+  A.match(await p.locator('main').innerText(),/Financial privacy is on/);
+  const prefs=await p.evaluate(()=>saved.preferences);
+  A.equal(prefs.privacy,'on');A.equal(prefs.density,'Compact');A.equal(prefs.theme,'light');
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
