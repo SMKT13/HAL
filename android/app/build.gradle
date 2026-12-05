@@ -1,4 +1,21 @@
 plugins { id 'com.google.devtools.ksp'; id 'com.android.application'; id 'com.google.protobuf'; id 'org.jetbrains.kotlin.android'; id 'org.jetbrains.kotlin.plugin.compose' }
+// Resolve the exact Robolectric 4.14.1 SDK jars through Gradle's dependency
+// cache before the test workers start. No runtime Maven downloads or skipped SDKs.
+def robolectricSdkJars = configurations.create('robolectricSdkJars') {
+    canBeConsumed = false
+    canBeResolved = true
+    transitive = false
+}
+def robolectricSdkDir = layout.buildDirectory.dir('robolectric-sdk-jars')
+dependencies {
+    add('robolectricSdkJars', 'org.robolectric:android-all-instrumented:8.0.0_r4-robolectric-r1-i7')
+    add('robolectricSdkJars', 'org.robolectric:android-all-instrumented:9-robolectric-4913185-2-i7')
+    add('robolectricSdkJars', 'org.robolectric:android-all-instrumented:15-robolectric-12650502-i7')
+}
+def prepareRobolectricSdks = tasks.register('prepareRobolectricSdks', Sync) {
+    from(robolectricSdkJars)
+    into(robolectricSdkDir)
+}
 android {
     namespace 'in.smkt.haldesk'
     compileSdk 35
@@ -20,7 +37,9 @@ android {
     testOptions {
         unitTests.includeAndroidResources = true
         unitTests.all {
-            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+            dependsOn(prepareRobolectricSdks)
+            systemProperty 'robolectric.dependency.dir', robolectricSdkDir.get().asFile.absolutePath
+            systemProperty 'robolectric.offline', 'true'
             ['https.proxyHost','https.proxyPort','http.proxyHost','http.proxyPort','javax.net.ssl.trustStore'].each { name ->
                 if (System.getProperty(name)) systemProperty name, System.getProperty(name)
             }
