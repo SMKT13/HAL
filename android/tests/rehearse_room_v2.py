@@ -58,12 +58,15 @@ def rehearse(path):
     source.execute("PRAGMA query_only=ON")
     target = sqlite3.connect(":memory:")
     try:
-        if source.execute("PRAGMA user_version").fetchone()[0] != 1:
+        source.backup(target)  # Snapshot once before inspecting or projecting.
+        if target.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise ValueError("sqlite_integrity_check_failed")
+        if target.execute("PRAGMA user_version").fetchone()[0] != 1:
             raise ValueError("only_legacy_v1_supported")
-        tables = {r[0] for r in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = {r[0] for r in target.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if not {"book", "recovery", "cache"} <= tables:
             raise ValueError("legacy_schema_incomplete")
-        row = source.execute("SELECT payload,digest,updated_at FROM book WHERE id=1").fetchone()
+        row = target.execute("SELECT payload,digest,updated_at FROM book WHERE id=1").fetchone()
         if row is None:
             raise ValueError("missing_legacy_book")
         payload, digest, stamp = row
@@ -72,7 +75,6 @@ def rehearse(path):
         book = json.loads(payload)
         if not isinstance(book, dict) or book.get("version") != 4 or not isinstance(book.get("legs"), list) or not isinstance(book.get("journal"), list):
             raise ValueError("invalid_document")
-        source.backup(target)  # Memory-only clone.
         for sql in ROOM_TABLES.values():
             target.execute(sql)
         target.execute("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)", ("atlas-original", payload, stamp))

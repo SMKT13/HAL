@@ -32,7 +32,7 @@ def fixture(path, version, corrupt=False, different=False, native=False, missing
         db.execute("INSERT INTO FoPositionEntity VALUES (?,?)", (leg['id'],json.dumps(leg)))
         db.execute("INSERT INTO TradeLedgerEntity VALUES (?,?,?,?)", ('journal/close-oct', json.dumps(obj['journal'][0]), 0,0))
         if native:
-            db.execute("INSERT INTO FoPositionEntity VALUES (?,?)", ('call-short',json.dumps({'type':'CE','side':'SELL'})))
+            db.execute("INSERT INTO FoPositionEntity VALUES (?,?)", ('call-short',json.dumps({'type':'CE','side':'SELL','expiry':'2026-12-29','lots':1,'lotSize':150,'entry':40,'strike':5000})))
             db.execute("INSERT INTO TradeLedgerEntity VALUES (?,?,?,?)",('native-close',json.dumps({'kind':'close'}),0,0))
     db.commit()
     db.close()

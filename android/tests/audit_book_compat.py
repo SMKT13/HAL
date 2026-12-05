@@ -6,6 +6,8 @@ Run only against a private *copy* of the app database, together with its WAL/SHM
 if applicable. All database connections use SQLite mode=ro + query_only.
 """
 import argparse
+import datetime
+import math
 import hashlib
 import json
 import sqlite3
@@ -33,10 +35,23 @@ def _economic_contract(item):
         raise ValueError("Missing economic contract fields")
     result = {field: item[field] for field in fields}
     result["side"] = item.get("side", "BUY")
+    if result["type"] not in ("FUT", "CE", "PE") or result["side"] not in ("BUY", "SELL"):
+        raise ValueError("Invalid contract type or side")
+    if datetime.date.fromisoformat(result["expiry"]).isoformat() != result["expiry"]:
+        raise ValueError("Invalid expiry")
+    for key, maximum in (("lots", 10000), ("lotSize", 100000)):
+        val = result[key]
+        if type(val) not in (int, float) or not math.isfinite(val) or not 1 <= val <= maximum or int(val) != val:
+            raise ValueError("Invalid contract quantity")
+    entry = result["entry"]
+    if type(entry) not in (int, float) or not math.isfinite(entry) or entry < 0 or (result["type"] == "FUT" and entry == 0):
+        raise ValueError("Invalid entry")
     if item["type"] != "FUT":
         if "strike" not in item:
             raise ValueError("Missing option strike")
         result["strike"] = item["strike"]
+        if type(result["strike"]) not in (int, float) or not math.isfinite(result["strike"]) or result["strike"] <= 0:
+            raise ValueError("Invalid strike")
     return result
 
 def audit_database(path):
@@ -48,6 +63,10 @@ def audit_database(path):
     conn.execute("PRAGMA query_only=ON")
     report = {"schema": None, "status": "blocked", "counts": {}, "flags": [], "errors": []}
     try:
+        conn.execute("BEGIN")  # One consistent read snapshot, including WAL-visible rows.
+        if conn.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            report["errors"].append("sqlite_integrity_check_failed")
+            return report
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         report["schema"] = version
         tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -69,7 +88,7 @@ def audit_database(path):
                             report["errors"].append("unsupported_book_document")
                         if not isinstance(book.get("legs"), list) or not isinstance(book.get("journal"), list):
                             report["errors"].append("invalid_book_arrays")
-            except (sqlite3.Error, ValueError, TypeError, json.JSONDecodeError):
+            except (sqlite3.Error, ValueError, TypeError, AttributeError, OverflowError, json.JSONDecodeError):
                 report["errors"].append("unreadable_book")
         legacy_legs = book.get("legs", []) if isinstance(book.get("legs"), list) else []
         legacy_journal = book.get("journal", []) if isinstance(book.get("journal"), list) else []
@@ -82,27 +101,51 @@ def audit_database(path):
             else:
                 try:
                     positions = conn.execute("SELECT id,payload FROM FoPositionEntity").fetchall()
-                    ledgers = conn.execute("SELECT id,payload FROM TradeLedgerEntity").fetchall()
+                    ledgers = conn.execute("SELECT id,payload,gross,fees FROM TradeLedgerEntity").fetchall()
                     for table, field in [("FoPositionEntity", "room_positions"),
                                          ("TradeLedgerEntity", "room_ledger"),
                                          ("PriceAlertEntity", "room_alerts"),
                                          ("CachedSnapshotEntity", "room_cache")]:
                         report["counts"][field] = conn.execute('SELECT COUNT(*) FROM "' + table + '"').fetchone()[0]
-                    before = {str(p.get("id")): _economic_contract(p) for p in legacy_legs if isinstance(p, dict) and p.get("id")}
-                    native_only, changed = 0, 0
+                    before = {}
+                    for p in legacy_legs:
+                        ident = p.get("id")
+                        if not isinstance(ident, str) or not ident or ident in before:
+                            raise ValueError("Invalid legacy contract ID")
+                        before[ident] = _economic_contract(p)
+                    native_only, changed, seen = 0, 0, set()
                     for ident, raw in positions:
                         item = _row_json(raw)
+                        if not isinstance(ident, str) or not ident or ident in seen or item.get("id", ident) != ident:
+                            raise ValueError("Invalid native contract ID")
+                        seen.add(ident)
+                        contract = _economic_contract(item)
                         if ident not in before:
                             native_only += 1
-                        elif _economic_contract(item) != before[ident]:
+                        elif contract != before[ident]:
                             changed += 1
+                    legacy_only = len(before.keys() - seen)
+                    report["counts"]["legacy_only_positions"] = legacy_only
                     report["counts"]["native_only_positions"] = native_only
                     report["counts"]["contract_differences"] = changed
-                    native_journal = sum(1 for ident, _ in ledgers if not ident.startswith(("journal/", "history/")) and ident != "opening")
+                    gross_sum = fee_sum = 0
+                    ledger_ids = set()
+                    for ident, raw, gross, fees in ledgers:
+                        if not isinstance(ident, str) or not ident or ident in ledger_ids or type(gross) is not int or type(fees) is not int or fees < 0:
+                            raise ValueError("Invalid ledger row")
+                        _row_json(raw)
+                        ledger_ids.add(ident)
+                        gross_sum += gross
+                        fee_sum += fees
+                        if not all(-(2**63) <= n < 2**63 for n in (gross_sum, fee_sum)):
+                            raise ValueError("Ledger total overflow")
+                    if not -(2**63) <= gross_sum - fee_sum < 2**63:
+                        raise ValueError("Ledger net overflow")
+                    native_journal = sum(1 for ident in ledger_ids if not ident.startswith(("journal/", "history/")) and ident != "opening")
                     report["counts"]["native_only_ledger"] = native_journal
-                    if native_only or changed or native_journal:
+                    if native_only or changed or legacy_only or native_journal:
                         report["flags"].append("native_records_need_reconciliation")
-                except (sqlite3.Error, ValueError, TypeError, json.JSONDecodeError):
+                except (sqlite3.Error, ValueError, TypeError, AttributeError, OverflowError, json.JSONDecodeError):
                     report["errors"].append("unreadable_room_records")
             if "room_master_table" not in tables:
                 report["flags"].append("room_identity_missing")
