@@ -1,0 +1,3 @@
+# 5.5 stress test formatting correction
+
+Run 47489078298 verified the preceding 22 browser workflows, then reached the zero-spot scenario's put-row selector. Its preceding horizon rejection, zero input, successful scenario output, futures model price, unit count and futures P&L assertions passed. The selector expected "4500 PE", but scenarioView renders the strike with the en-IN number formatter ("4,500 PE"). Use the same locale for the synthetic fixture's expected label and require exactly one matching row. Retain all remaining model and portfolio-preservation assertions. No production source, financial logic, saved records or security policy changed. The complete scenario case is not verified until CI passes it.

@@ -424,7 +424,9 @@ await check('mixed-expiry scenario rejects later horizon, zero spot remains zero
  A.equal(await future.locator('td').nth(2).innerText(),'300');
  const numeric=text=>Number(text.replace(/[₹,]/g,'').replace('−','-').trim());
  A.ok(Math.abs(numeric(await future.locator('td').nth(3).innerText())-(50-4927.35)*300)<0.01);
- const put=output.locator('tbody tr').filter({has:p.getByRole('cell',{name:'4500 PE',exact:true})});
+ const putLabel=PUT.strike.toLocaleString('en-IN',{maximumFractionDigits:2})+' PE';
+ const put=output.locator('tbody tr').filter({has:p.getByRole('cell',{name:putLabel,exact:true})});
+ A.equal(await put.count(),1,await output.innerText());
  const modelPut=numeric(await put.locator('td').nth(1).innerText());
  const expectedPut=4500*Math.exp(-0.06*(E.expiryTime(PUT.expiry)-now)/(365*E.DAY));
  A.ok(Math.abs(modelPut-expectedPut)<0.1,'Zero-spot put model must match discounted strike');
