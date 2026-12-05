@@ -2,11 +2,68 @@
 const fs=require('fs'),path=require('path'),A=require('assert/strict');let pw;try{pw=require(process.env.HAL_PLAYWRIGHT_MODULE||'playwright')}catch(_){pw=require('/opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright')};const E=require('../app/src/main/assets/engine4.js');
 const origin='https://appassets.androidplatform.net/',root=path.resolve(__dirname,'../app/src/main/assets'),now=Date.parse('2026-11-01T06:30:00Z'),ts=new Date(now-1000).toISOString();const FUT={id:'f',type:'FUT',expiry:'2026-12-29',lots:2,lotSize:150,entry:4927.35,manual:null,instrumentKey:'SYNTH_F'},PUT={id:'p',type:'PE',expiry:'2026-11-23',strike:4500,lots:1,lotSize:150,entry:38.9,manual:null,instrumentKey:'SYNTH_P'};
 const q=p=>({last_price:p,bid:p-.5,ask:p+.5,bid_quantity:900,ask_quantity:900,quote_as_of:ts,last_trade_at:ts,retrieved_at:ts,volume:1000,open_interest:5000});const snap={fetched_at_iso:ts,spot:{...q(4950),prev_close:4900},futures:[{instrument_key:'SYNTH_F',expiry:FUT.expiry,lot_size:150,quote:q(5000)}],option_expiry:PUT.expiry,available_expiries:[PUT.expiry],option_rows:[{strike:4500,put:{instrument_key:'SYNTH_P',lot_size:150,iv:30,delta:-.3,theta:-.2,quote:q(50)}}]};let browser,checks=0;
-const click=(p,a)=>p.locator(`[data-action="${a}"]`).first().click(),nav=async(p,a,b)=>{await p.locator(`[data-screen="${a}"]`).click();if(b)await p.locator(`[data-sub="${b}"]`).click()},emit=(p,event,data)=>p.evaluate(({event,data})=>HALApp.receive(event,data),{event,data});
+const click=async(p,a)=>{
+ if(a==='health'&&!(await p.locator('[data-action="health"]:visible').count())){
+  await p.locator('#settings').click();
+  await p.getByText('About and diagnostics',{exact:true}).click();
+ }
+ await p.locator(`[data-action="${a}"]:visible`).first().click();
+},nav=async(p,a,b)=>{
+ if(a==='history'){a='position';b='history';}
+ if(a==='research'){a='technicals';b=b||'company';}
+ await p.locator(`.bottom-nav [data-screen="${a}"]`).click();
+ if(a==='ai'){
+  if(b&& !['assistant','deep'].includes(b))throw Error('Legacy AI route needs 5.5 acceptance mapping: '+b);
+  if(b){
+   const toggle=p.locator('[data-action="switch-research"]');
+   const deep=(await toggle.innerText()).includes('Return to conversation');
+   if(deep!==(b==='deep'))await toggle.click();
+  }
+  return;
+ }
+ if(!b)return;
+ if((a==='position'&&b==='overview')||(a==='technicals'&&b==='analysis')){
+  const open=p.locator('.atlas-heading[aria-expanded="true"]');
+  if(await open.count())await open.click();
+  return;
+ }
+ const labels={markets:'Chart and derivatives',indicators:'Technical analysis',company:'Fundamentals',news:'News and announcements',book:'Active positions',risk:'Risk and hedge management',hedge:'Find a hedge',stress:'Stress test','break-even':'Lifetime recovery',history:'Trade history',journal:'Journal and funding'};
+ if(!labels[b])throw Error('Legacy subsection needs 5.5 acceptance mapping: '+a+'/'+b);
+ const section=p.locator('.atlas-heading').filter({hasText:labels[b]});
+ A.equal(await section.count(),1,'Expected one visible section: '+labels[b]);
+ if(await section.getAttribute('aria-expanded')!=='true')await section.click();
+ A.equal(await section.getAttribute('aria-expanded'),'true');
+},emit=(p,event,data)=>p.evaluate(({event,data})=>HALApp.receive(event,data),{event,data});
 async function save(p){await p.locator('#modal-save').click();A.equal(await p.locator('#modal-error').innerText(),'');A.equal(await p.locator('#modal').isVisible(),false)}async function check(name,fn){await fn();console.log('PASS '+name);checks++}
 async function pageFor(seed={}){const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route(origin+'**',r=>{const name=new URL(r.request().url()).pathname.slice(1)||'index.html',file=path.join(root,name);return fs.existsSync(file)?r.fulfill({path:file,contentType:name.endsWith('.html')?'text/html':name.endsWith('.css')?'text/css':'application/javascript'}):r.abort()});await page.clock.install({time:new Date(now)});await page.addInitScript(seed=>{window.saved=seed.book||null;window.rev=0;window.previous=null;window.calls=[];window.corrupt=seed.corrupt;window.forceSaveFailure=false;window.reviewCache=seed.cache||{};window.forceCacheFailure=false;if(seed.legacy)localStorage.setItem('hal_desk_v2',JSON.stringify(seed.legacy));const validCacheKey=k=>/^(snapshot|research|health)(:[A-Za-z0-9_-]{1,40}){0,4}$/.test(k);const log=(n,...a)=>calls.push([n,...a]);window.HALNative={loadBook:()=>JSON.stringify(corrupt?{ok:false,revision:rev,message:'checksum invalid'}:{ok:true,book:saved,revision:rev}),saveBook:(s,r)=>{if(forceSaveFailure)return JSON.stringify({ok:false,message:'synthetic disk failure'});if(r!==rev)return JSON.stringify({ok:false,message:'conflict'});previous=saved;saved=JSON.parse(s);return JSON.stringify({ok:true,revision:++rev})},previousBook:()=>JSON.stringify({ok:true,book:previous}),restorePreviousBook:r=>{if(r!==rev)return JSON.stringify({ok:false,message:'conflict'});saved=previous;corrupt=false;return JSON.stringify({ok:true,book:saved,revision:++rev})},cacheGet:key=>JSON.stringify(validCacheKey(key)?{ok:true,data:reviewCache[key]||null}:{ok:false}),cachePut:(key,value)=>{if(forceCacheFailure||!validCacheKey(key))return JSON.stringify({ok:false});reviewCache[key]=JSON.parse(value);return JSON.stringify({ok:true})},ready:()=>{},finbertStatus:()=>{}};for(const n of ['research','refresh','nseRefresh','settings','aiSettings','openTokenPage','exportBackup','exportCSV','importBackup','importHistory','printReview','ai','aiCancel','finbertInstall','finbertCancel','finbertRemove','finbertScore','streamStart','streamStop','openLink','minimize'])HALNative[n]=(...a)=>log(n,...a)},seed);await page.goto(origin);await page.locator('h1').waitFor();return {page,context,errors}}
 const launch=()=>pw.chromium.launch({executablePath:process.env.HAL_BROWSER,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});(async()=>{browser=await launch();try{let x=await pageFor(),p=x.page;
-await check('fresh empty book and every primary/subsection renders',async()=>{A.match(await p.locator('main').innerText(),/No open book/);A.deepEqual(await p.locator('.bottom-nav button').evaluateAll(nodes=>nodes.map(n=>n.dataset.screen)),['position','history','technicals','research','ai']);for(const [a,bs]of [['position',['overview','book','performance','risk','journal','stress','compare','hedge','break-even']],['history',[]],['technicals',['markets','indicators','insights']],['research',['company','news']],['ai',['brief','assistant','deep']]]){await nav(p,a);for(const b of bs)await nav(p,a,b);}A.deepEqual(x.errors,[]);A.equal((await p.evaluate(()=>calls.filter(c=>['ai','finbertInstall'].includes(c[0])))).length,0)});
+await check('5.5 fresh Analysis, three-tab navigation and every approved disclosure render without changing holdings',async()=>{
+ const before=await p.evaluate(()=>JSON.stringify(saved));
+ A.deepEqual(await p.locator('.bottom-nav button').evaluateAll(nodes=>nodes.map(n=>n.dataset.screen)),['technicals','position','ai']);
+ A.equal(await p.locator('.bottom-nav [aria-current="page"]').innerText(),'Analysis');
+ A.match(await p.locator('main').innerText(),/Evidence-led daily report/i);
+ A.match(await p.locator('main').innerText(),/Trend verdict withheld/);
+ A.match(await p.locator('main').innerText(),/No saved holdings/);
+ A.equal(await p.locator('.atlas-heading[aria-expanded="true"]').count(),0);
+ for(const [a,home,bs] of [['technicals','analysis',['markets','indicators','company','news']],['position','overview',['book','risk','hedge','stress','break-even','history','journal']]]){
+  for(const b of bs){await nav(p,a,b);A.equal(await p.locator('.atlas-heading[aria-expanded="true"]').count(),1);}
+  await nav(p,a,home);
+  A.equal(await p.locator('.atlas-heading[aria-expanded="true"]').count(),0);
+ }
+ A.match(await p.locator('main').innerText(),/Trading P&L/);
+ await nav(p,'ai','assistant');
+ A.match(await p.locator('main').innerText(),/Ask Atlas/);
+ A.equal(await p.locator('#ai-share').isChecked(),false);
+ await p.getByRole('button',{name:'Review my hedge',exact:true}).click();
+ A.match(await p.locator('main').innerText(),/There are no recorded positions/);
+ A.match(await p.locator('main').innerText(),/On device/);
+ await nav(p,'ai','deep');
+ A.match(await p.locator('main').innerText(),/Run six-perspective review/);
+ await nav(p,'ai','assistant');
+ A.equal(await p.evaluate(()=>JSON.stringify(saved)),before);
+ A.deepEqual(x.errors,[]);
+ A.equal(await p.evaluate(()=>calls.filter(c=>['ai','finbertInstall'].includes(c[0])).length),0);
+});
 await check('HAL Atlas branding and daily analysis route appear without modifying holdings',async()=>{
  const previous=await p.evaluate(()=>JSON.stringify(window.saved));
  A.match(await p.title(),/HAL Atlas/);
@@ -20,6 +77,7 @@ await check('HAL Atlas branding and daily analysis route appear without modifyin
 });
 await check('local six-perspective evidence map does not call AI or change holdings',async()=>{
  await nav(p,'ai','assistant');
+ await p.getByText('Evidence and sources',{exact:true}).click();
  A.match(await p.locator('main').innerText(),/Six-Perspective Evidence Map/);
  A.match(await p.locator('main').innerText(),/Market context/);
  A.match(await p.locator('main').innerText(),/Position risk/);
