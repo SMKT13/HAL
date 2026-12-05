@@ -21,3 +21,11 @@ Compared main 99d161a2a7b8fdbe368beb32c8967f70a909ba59 against the tested checkp
 
 ## Remaining gates
 Extra local release-script debug and coverage checks, private populated schema-1 and Room-v2 migration rehearsals, exact accepted unsigned digest, original-key signing and populated physical-device upgrade/live-provider acceptance remain pending. Keep original signed APKs and independent verified backups. Do not uninstall or overwrite private records. Existing 5.5 feature audit open items remain; passing CI is not proof of complete approved functionality.
+
+## Superseding verified unsigned checkpoint
+- Source: 44c7fd767a42c4a9f3a37fd744d72a44a93f2791; full workflow https://github.com/SMKT13/HAL/actions/runs/47531539036 passed both jobs.
+- Android job 145709612685: 539/539 JS tests, browser regression including responsive chart changes, release native tests and lint, packaged audit, 37 asset digests and no recognized credential patterns across 214 entries.
+- APK size 43,172,005 bytes; SHA-256 `0327e23c6655db6a5fb20ef1d025901da350609952d68e4fad8729d65dde0926`.
+- Artifact https://github.com/SMKT13/HAL/actions/runs/47531539036/artifacts/15937991688 (42,615,100-byte ZIP, temporary).
+- Both retained signed baseline APK file hashes were independently recalculated in the local container and match the hashes listed above. No new cryptographic signature verification is claimed.
+- This follow-up adds debug native tests and debug lint to CI and retains their reports. New workflow success is required before those gates can be marked passed on the revised checkpoint. The independent Kotlin smoke, original signing baseline verification and actual populated-device checks remain separate requirements.

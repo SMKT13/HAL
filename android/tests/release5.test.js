@@ -120,3 +120,12 @@ test('CI APK audit is explicitly unsigned and preserves the original baseline ga
  A.match(local,/HAL_ACCEPTED_UNSIGNED_SHA256/);
  A.doesNotMatch(local,/--ci-unsigned/);
 });
+
+test('CI verifies both Android build variants before publishing unsigned artifacts',()=>{
+ const workflow=read('../.github/workflows/test.yml'),bash=read('build.sh');
+ A.match(bash,/:app:testReleaseUnitTest :app:lintRelease :app:assembleRelease/);
+ A.match(workflow,/:app:testDebugUnitTest :app:lintDebug/);
+ A.ok(workflow.indexOf('Debug native regression and lint')<workflow.indexOf('Upload unsigned candidate and test reports'));
+ A.match(workflow,/reports\/tests\/testDebugUnitTest\//);
+ A.match(workflow,/reports\/lint-results-debug\.html/);
+});
