@@ -103,7 +103,7 @@ function sessionFixture(){
  const input={priorDate:priorDay,confirmed:true,charges:150,rows:[{id:'f',openingLots:2,priorMark:5000},{id:'p',openingLots:0,priorMark:null}]};
  return {b,market,input};
 }
-test('session review uses overnight settlement basis, today's new trades, partial closes and exact actual costs',()=>{
+test("session review uses overnight settlement basis, today's new trades, partial closes and exact actual costs",()=>{
  const {b,market,input}=sessionFixture(),before=JSON.stringify(b);
  const review=P.prepareSession(b,input,sessionNow),v=P.sessionPnl(b,market,review,sessionNow);
  A.equal(v.complete,true, v.reason);near(v.gross,(5100-5000)*150+(5050-5000)*150+(25-38.9)*150);
