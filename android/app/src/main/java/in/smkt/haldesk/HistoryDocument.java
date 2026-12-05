@@ -184,7 +184,10 @@ final class HistoryDocument {
             }else if(t==XmlPullParser.END_TAG && "c".equals(tag) && current!=null && value!=null){
                 String s=value.toString();
                 if("s".equals(type)){
-                    int i=Integer.parseInt(s);
+                    if(s.isEmpty() || !s.matches("\\d+")) throw invalid("Invalid shared string reference.");
+                    int i;
+                    try { i=Integer.parseInt(s); }
+                    catch(NumberFormatException ex) { throw invalid("Invalid shared string reference."); }
                     if(i<0||i>=shared.size()) throw invalid("Invalid shared string reference.");
                     s=shared.get(i);
                 }
