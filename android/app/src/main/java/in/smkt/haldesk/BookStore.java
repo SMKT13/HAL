@@ -110,10 +110,12 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
   }finally{db.endTransaction();}
  }
  synchronized JSONObject reviewNativeArchive(String raw)throws Exception{
-  if(schemaAtOpen!=2)return new JSONObject().put("ok",true).put("supported",false);
+  JSONObject rehearsal=RoomArchiveRehearsal.rehearse(raw);
+  if(schemaAtOpen!=2)return new JSONObject().put("ok",true).put("supported",false).put("rehearsal",rehearsal);
   SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
   try{
    JSONObject review=RoomArchiveReview.compare(raw,RoomNativeArchive.read(db));
+   review.put("rehearsal",rehearsal);
    db.setTransactionSuccessful();return review;
   }finally{db.endTransaction();}
  }

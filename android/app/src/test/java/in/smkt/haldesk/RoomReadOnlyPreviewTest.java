@@ -199,4 +199,33 @@ public class RoomReadOnlyPreviewTest {
   }
  }
 
+ @Test public void isolatedArchiveRehearsalRetainsExactRowsAndNeverTouchesSource()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.execSQL("UPDATE TradeLedgerEntity SET gross=?",new Object[]{9007199254740993L});
+   db.execSQL("INSERT INTO PriceAlertEntity VALUES('a','above',5000,1)");
+   db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",new Object[]{"closed/NSE_FO|123","{}",9007199254740993L});
+   db.beginTransaction();
+   try{
+    JSONObject archive=RoomNativeArchive.read(db);
+    JSONObject result=RoomArchiveRehearsal.rehearse(archive.toString());
+    assertTrue(result.getBoolean("ok"));
+    assertEquals(1,result.getInt("positions"));
+    assertEquals(1,result.getInt("ledger"));
+    assertEquals(1,result.getInt("alerts"));
+    assertEquals(1,result.getInt("controls"));
+    assertEquals(0,result.getInt("deviceWrites"));
+    assertFalse(result.getBoolean("liveRestoreAuthorized"));
+    assertEquals(1,result.getJSONObject("groups").getJSONObject("ledger").getInt("identical"));
+    JSONObject older=new JSONObject(archive.toString());older.put("schema",1);older.remove("controls");
+    assertFalse(RoomArchiveRehearsal.rehearse(older.toString()).getBoolean("controlsCovered"));
+    JSONObject invalid=new JSONObject(archive.toString());invalid.getJSONArray("ledger").getJSONObject(0).put("feesPaise","-1");
+    assertThrows(Exception.class,()->RoomArchiveRehearsal.rehearse(invalid.toString()));
+    JSONObject after=RoomNativeArchive.read(db);
+    assertEquals(0,RoomArchiveReview.compare(archive.toString(),after).getLong("conflicts"));
+    assertEquals("9007199254740993",after.getJSONArray("ledger").getJSONObject(0).getString("grossPaise"));
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+  }
+ }
+
 }

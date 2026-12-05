@@ -776,17 +776,21 @@ function portableRoom(envelope){
   if(envelope){
    HALPortable.unlockRoom(envelope,password).then(doc=>{
     if(![1,2].includes(doc.schema)||doc.roomSchema!==2||!Array.isArray(doc.positions)||!Array.isArray(doc.ledger)||!Array.isArray(doc.alerts)||(doc.schema===2&&!Array.isArray(doc.controls)))throw Error('Unsupported Room archive.');
-    let comparison='<p class="fine">Comparison unavailable. Do not treat this archive as a validated restore candidate.</p>';
+    let comparison='<p class="fine">Comparison unavailable. Do not treat this archive as a validated restore candidate.</p>',rehearsal='';
     if(typeof N?.roomArchiveReview==='function'){
      try{
       const review=JSON.parse(N.roomArchiveReview(JSON.stringify(doc)));
+      if(review.ok&&review.rehearsal?.ok&&review.rehearsal.scope==='isolated_sqlite_archive_roundtrip'){
+       rehearsal='<h3>Isolated restore rehearsal passed</h3><p class="fine">Archived records were reconstructed in a temporary in-memory SQLite database and compared exactly. No installed trading records were restored. This is not Room migration or device-upgrade verification.</p>'+
+        (review.rehearsal.controlsCovered?'':'<p class="warning">This older archive excludes native control records.</p>');
+      }
       if(review.ok&&review.supported){
        comparison='<h3>Read-only comparison with saved Room records</h3>'+table(['Records','Identical','Changed','Archive only','Local only'],Object.entries(review.groups).map(([name,g])=>g.covered?[name,g.identical,g.different,g.archiveOnly,g.localOnly]:[name,'Not covered','—','—','—']))+
        '<p class="fine">No records will be replaced. Changed and missing records require individual reconciliation; a local-only position may have been opened after this backup.</p>';
       }else if(review.ok)comparison='<p class="fine">No installed Room v2 database to compare.</p>';
      }catch(_){}
     }
-    modal('Room archive verified · no restore',row('Archived native positions',doc.positions.length)+row('Archived ledger rows',doc.ledger.length)+row('Archived price alerts',doc.alerts.length)+row('Archived native controls',doc.schema===2?doc.controls.length:'Not included in older archive')+comparison+
+    modal('Room archive verified · no restore',row('Archived native positions',doc.positions.length)+row('Archived ledger rows',doc.ledger.length)+row('Archived price alerts',doc.alerts.length)+row('Archived native controls',doc.schema===2?doc.controls.length:'Not included in older archive')+rehearsal+comparison+
     '<p class="fine">The password authenticated this archive. No trading records have been written to the device. Keep the file for a separately verified migration or recovery procedure.</p>',null,null);
    }).catch(()=>toast('Room archive unlock failed. Existing records remain intact.'));
   }else{

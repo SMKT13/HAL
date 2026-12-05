@@ -70,6 +70,11 @@ final class RoomArchiveReview {
   BookValidator.rejectCredentials(doc,0);
   return doc;
  }
+ static JSONObject validate(String raw)throws Exception{
+  JSONObject doc=document(raw);
+  for(int group=0;group<GROUPS.length;group++)rows(doc,group);
+  return doc;
+ }
  private static boolean same(JSONObject a,JSONObject b,int group)throws Exception{
   if(group==2)return string(a,"kind").equals(string(b,"kind"))&&Double.compare(number(a,"threshold"),number(b,"threshold"))==0&&a.getBoolean("enabled")==b.getBoolean("enabled");
   if(!string(a,"payload").equals(string(b,"payload")))return false;
