@@ -285,68 +285,32 @@ await check('eligible protective-put comparison audits cash and December coverag
  A.deepEqual(he,[]);
  await hc.close();
 });
-await check('Options Lab paper chain, payoff and actual-book isolation',async()=>{
- await emit(p,'snapshot',snap);
- await nav(p,'technicals','lab');
- A.match(await p.locator('main').innerText(),/Options chain/i);
- A.ok(await p.locator('[data-action="lab-add"]').count());
- await click(p,'lab-add');
- A.match(await p.locator('main').innerText(),/Hypothetical legs/);
- await click(p,'lab-paper-save');
- const result=await p.evaluate(()=>({paper:reviewCache['research:optionslab_paper'],book:saved}));
- A.equal(result.paper.version,1);A.equal(result.paper.drafts.length,1);A.equal(result.paper.drafts[0].legs[0].type,'PE');
- A.equal(result.book?.legs?.length||0,0);
- await p.locator('[data-action="lab-tab"][data-id="payoff"]').click();
- A.ok(await p.locator('.lab-chart svg').count());
- A.match(await p.locator('main').innerText(),/Exact intrinsic-value payoff/);
- A.deepEqual(x.errors,[]);
-});
-await check('Options Lab advanced library, local OI history, Greeks, watchlist and manual event',async()=>{
- await emit(p,'snapshot',snap);await nav(p,'technicals','lab');
- A.equal(await p.locator('[data-action="lab6-page"]').count(),5);
- await p.locator('[data-action="lab6-page"][data-id="catalog"]').click();
- A.match(await p.locator('main').innerText(),/38 reference categories/);
- await p.locator('[data-action="lab6-build"][data-id="buy_put"]').click();
- A.match(await p.locator('main').innerText(),/Hypothetical legs/);
- await p.locator('[data-action="lab6-page"][data-id="greeks"]').click();
- A.match(await p.locator('main').innerText(),/MODEL NET DELTA/i);
- await p.locator('[data-action="lab6-page"][data-id="oi"]').click();
- await click(p,'lab6-capture');
- const captured=await p.evaluate(()=>reviewCache['research:optionslab_oi_history']);
- A.equal(captured.samples.length,1);A.equal(captured.samples[0].expiry,PUT.expiry);
- A.match(await p.locator('main').innerText(),/IV percentile/i);
- await p.locator('[data-action="lab6-page"][data-id="journal"]').click();
- await p.locator('[data-action="lab6-watch"]').first().click();
- A.equal((await p.evaluate(()=>reviewCache['research:optionslab_workspace'].watch)).length,1);
- await p.locator('#lab6-event-date').fill('2026-11-20');
- await p.locator('#lab6-event-title').fill('HAL results review');
- await click(p,'lab6-event-add');
- A.match(await p.locator('main').innerText(),/HAL results review/);
- A.equal((await p.evaluate(()=>reviewCache['research:optionslab_workspace'].events)).length,1);
- await p.locator('#lab6-note-text').fill('Stay inside the plan; no automatic order execution.');
- await click(p,'lab6-note-add');
- A.match(await p.locator('main').innerText(),/Stay inside the plan/);
- A.equal(await p.evaluate(()=>saved?.legs?.length||0),0);
- A.deepEqual(x.errors,[]);
-});
-await check('failed Options Lab cache writes cannot silently replace PAPER records or watchlists',async()=>{
- await nav(p,'technicals','lab');
- await p.locator('[data-action="lab6-page"][data-id="journal"]').click();
- const beforeResearch=await p.evaluate(()=>JSON.stringify(reviewCache['research:optionslab_workspace']));
- await p.evaluate(()=>window.forceCacheFailure=true);
- await p.locator('[data-action="lab6-watch"]').first().click();
- A.equal(await p.evaluate(()=>JSON.stringify(reviewCache['research:optionslab_workspace'])),beforeResearch);
- A.match(await p.locator('main').innerText(),/Native storage rejected changes/);
- await p.evaluate(()=>window.forceCacheFailure=false);
- await p.locator('[data-action="lab6-page"][data-id="core"]').click();
- await p.locator('[data-action="lab-tab"][data-id="paper"]').click();
- const beforePaper=await p.evaluate(()=>JSON.stringify(reviewCache['research:optionslab_paper']));
- await p.evaluate(()=>window.forceCacheFailure=true);
- await p.locator('[data-action="lab-delete"]').first().click();
- A.equal(await p.evaluate(()=>JSON.stringify(reviewCache['research:optionslab_paper'])),beforePaper);
- A.match(await p.locator('main').innerText(),/PAPER snapshot|PAPER write|Previous PAPER/);
- await p.evaluate(()=>window.forceCacheFailure=false);
- A.deepEqual(x.errors,[]);
+// The approved 5.5 specification retires the standalone Options Lab, scanner
+// and backtest UI. Their prior browser journeys remain in Git at 62187b5;
+// their engines and PAPER state transitions remain covered by npm test.
+await check('retired research tools remain absent and existing PAPER and research records are preserved',async()=>{
+ const P=require('../app/src/main/assets/optionslab5.js');
+ const draft={version:1,drafts:[{id:'paper-fixture',name:'Synthetic preserved trade',status:'draft',
+ legs:[{type:'PE',side:'LONG',expiry:'2026-12-29',strike:4500,lots:1,lotSize:150,entry:38.9}],
+ fees:45,createdAt:'2026-10-31T09:00:00Z',closedAt:'',exits:[],note:''}]};
+ const opened=P.paperStart(draft,'paper-fixture','2026-10-31T09:30:00Z');
+ const closed=P.paperClose(opened,'paper-fixture',[70],80,'2026-10-31T10:30:00Z');
+ const cache={'research:optionslab_paper':closed,'research:optionslab_oi_history':{version:1,samples:[]},
+  'research:optionslab_workspace':{version:1,watch:[],events:[],notes:[{id:'legacy-note',text:'Preserve this synthetic research note'}]}};
+ const book={...E.emptyBook(),legs:[FUT,PUT]};
+ const fresh=await pageFor({book,cache});
+ try{
+  const screen=fresh.page;
+  const before=await screen.evaluate(keys=>({cache:Object.fromEntries(keys.map(k=>[k,reviewCache[k]])),book:saved}),Object.keys(cache));
+  for(const [a,b] of [['technicals','analysis'],['technicals','markets'],['technicals','indicators'],['technicals','company'],['technicals','news'],['position','overview'],['position','book'],['position','risk'],['position','history'],['ai','assistant']]){
+   await nav(screen,a,b);
+   A.equal(await screen.locator('[data-action="lab-add"],[data-action="lab-paper-save"],[data-action="patterns"],[data-action="bt-run"],[data-action="go-lab"]').count(),0);
+  }
+  await emit(screen,'snapshot',snap);
+  const after=await screen.evaluate(keys=>({cache:Object.fromEntries(keys.map(k=>[k,reviewCache[k]])),book:saved}),Object.keys(cache));
+  A.deepEqual(after,before);
+  A.deepEqual(fresh.errors,[]);
+ }finally{await fresh.context.close();}
 });
 await check('official NSE lens is independent, cacheable, escaped and never a derivatives mark',async()=>{
  await nav(p,'technicals','markets');
@@ -376,13 +340,29 @@ await check('official NSE lens is independent, cacheable, escaped and never a de
  A.match(await restarted.page.locator('#nse-insights').innerText(),/Saved observation/);
  A.match(await restarted.page.locator('#nse-insights').innerText(),/4,843.40/);
  await restarted.context.close();
- await nav(p,'position','overview');A.match(await p.locator('main').innerText(),/No open book/);
+ await nav(p,'position','overview');A.match(await p.locator('main').innerText(),/Trading P&L/);A.equal(await p.evaluate(()=>saved?.legs?.length||0),0);
 });
 await check('empty scenario blocked',async()=>{await nav(p,'position','stress');await click(p,'scenario');A.match(await p.locator('#toast').innerText(),/Record/)});
 await check('offline futures editor blocks zero mark and accepts positive manual price',async()=>{await nav(p,'position','book');await click(p,'add');for(const [k,v]of Object.entries({expiry:'2026-12-29',lots:'2',size:'150',entry:'4927.35',manual:'0'}))await p.locator('#leg-'+k).fill(v);await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/greater than zero/);A.equal(await p.locator('#modal').isVisible(),true);await p.locator('#leg-manual').fill('5000');await save(p);A.equal(await p.evaluate(()=>saved.legs[0].manual),5000);A.match(await p.locator('main').innerText(),/21,795/);A.ok(!(await p.locator('main').innerText()).includes('14,78,205'))});
 await check('partial close retains realised history and fees',async()=>{await click(p,'close');await p.locator('#close-lots').fill('1');await p.locator('#close-exit').fill('5000');await p.locator('#close-fees').fill('10');await p.locator('#close-note').fill('PRIVATE_MEMO');await save(p);const b=await p.evaluate(()=>saved);A.equal(b.legs[0].lots,1);A.equal(b.journal[0].fees,10)});
 await check('explicit book confirmation then edit invalidation',async()=>{await click(p,'confirm');await p.locator('#confirm-check').check();await save(p);A.ok(await p.evaluate(()=>saved.riskProfile.confirmedAt));await click(p,'edit');await p.locator('#leg-manual').fill('4900');await save(p);A.equal(await p.evaluate(()=>saved.riskProfile.confirmedAt),null)});
-await check('backup export and previous-book recovery',async()=>{await nav(p,'position','journal');await click(p,'export');const b=await p.evaluate(()=>JSON.parse(calls.find(c=>c[0]==='exportBackup')[1]));A.equal(b.schema,4);A.equal(b.book.journal.length,1);await click(p,'recovery');await save(p);A.equal(await p.evaluate(()=>saved.legs[0].manual),5000)});
+await check('password-protected backup export and previous-book recovery',async()=>{
+ await nav(p,'position','journal');await click(p,'export');
+ const password='synthetic-backup-test-only';
+ await p.locator('#backup-password').fill(password);await p.locator('#backup-repeat').fill('different-test-password');
+ await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/Passwords differ/);
+ A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='exportBackup').length),0);
+ await p.locator('#backup-repeat').fill(password);await save(p);
+ await p.waitForFunction(()=>calls.some(c=>c[0]==='exportBackup'));
+ const envelope=await p.evaluate(()=>JSON.parse(calls.find(c=>c[0]==='exportBackup')[1]));
+ A.equal(envelope.format,'HAL Atlas encrypted book');A.equal(envelope.version,1);
+ A.equal(Object.prototype.hasOwnProperty.call(envelope,'book'),false);
+ A.ok(!JSON.stringify(envelope).includes('PRIVATE_MEMO'));
+ const b=await p.evaluate(({envelope,password})=>HALPortable.unlock(envelope,password),{envelope,password});
+ A.equal(b.schema,4);A.equal(b.book.journal.length,1);
+ A.equal(await p.evaluate(async envelope=>{try{await HALPortable.unlock(envelope,'incorrect-password');return false;}catch(_){return true;}},envelope),true);
+ await click(p,'recovery');await save(p);A.equal(await p.evaluate(()=>saved.legs[0].manual),5000);
+});
 await check('import preview requires explicit replacement and rejects corruption',async()=>{await emit(p,'import_preview',{schema:4,book:{...E.emptyBook(),legs:[FUT,PUT]}});await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/Confirm/);await p.locator('#import-confirm').check();if(await p.locator('#import-phrase').count())await p.locator('#import-phrase').fill('REPLACE');await save(p);A.equal(await p.evaluate(()=>saved.legs.length),2);await emit(p,'import_preview',{schema:999,book:{}});A.match(await p.locator('#toast').innerText(),/rejected/)});
 await check('destructive import previews ledger loss and failed native save never commits replacement',async()=>{
  const existing={...E.emptyBook(),legs:[FUT,PUT],
@@ -412,7 +392,7 @@ await check('destructive import previews ledger loss and failed native save neve
 await check('REST multi-leg accounting and missing data state',async()=>{await emit(p,'snapshot',snap);await nav(p,'position','overview');A.match(await p.locator('main').innerText(),/23,460/);await emit(p,'snapshot',{...snap,option_rows:[]});A.match(await p.locator('main').innerText(),/Unavailable/);await emit(p,'snapshot',snap)});
 await check('mixed-expiry scenario rejects later horizon, zero spot remains zero',async()=>{await nav(p,'position','stress');await p.locator('#sc-horizon').fill('2026-12-01');await p.locator('#scenario-advanced').evaluate(el=>el.open=true);await p.locator('#sc-iv').fill('30');await click(p,'scenario');A.match(await p.locator('main').innerText(),/Scenario unavailable/);await p.locator('#sc-horizon').fill('');await p.locator('#sc-spot').fill('0');await click(p,'scenario');A.ok(!(await p.locator('main').innerText()).includes('23,460.00'))});
 await check('failed refresh visibly retains observations',async()=>{await emit(p,'error',{code:'network_unavailable'});A.match(await p.locator('#notice').innerText(),/Network unavailable/)});
-await check('completed candles render charts and valid historical pattern dates',async()=>{const candles=Array.from({length:260},(_,i)=>{const c=4000+i*3+Math.sin(i/5)*40;return [new Date(now-(260-i)*E.DAY).toISOString(),c-2,c+15,c-12,c,1000+i]});for(const section of ['candles','patterns'])await emit(p,'research',{section,frame:'D',fetched_at_iso:ts,data:{history:{candles}}});await nav(p,'technicals','markets');A.ok(await p.locator('#market-chart canvas').count());A.ok(!(await p.locator('#toast').innerText()).includes('is not a function'));A.equal(await p.evaluate(()=>document.querySelector('#market-chart').querySelectorAll('canvas').length>=2),true);await nav(p,'technicals','insights');await click(p,'patterns');A.ok(!(await p.locator('main').innerText()).includes('1970'));A.deepEqual(x.errors,[])});
+await check('completed candles render the chart without obsolete scanner controls',async()=>{const candles=Array.from({length:260},(_,i)=>{const c=4000+i*3+Math.sin(i/5)*40;return [new Date(now-(260-i)*E.DAY).toISOString(),c-2,c+15,c-12,c,1000+i]});for(const section of ['candles','patterns'])await emit(p,'research',{section,frame:'D',fetched_at_iso:ts,data:{history:{candles}}});await nav(p,'technicals','markets');A.ok(await p.locator('#market-chart canvas').count());A.ok(!(await p.locator('#toast').innerText()).includes('is not a function'));A.equal(await p.evaluate(()=>document.querySelector('#market-chart').querySelectorAll('canvas').length>=2),true);A.equal(await p.locator('[data-action="patterns"]').count(),0);A.ok(!(await p.locator('main').innerText()).includes('1970'));A.deepEqual(x.errors,[])});
 await check('evidence-led HAL daily analysis renders and never changes the broker book',async()=>{
  const before=await p.evaluate(()=>JSON.stringify(saved));
  await nav(p,'technicals','analysis');
@@ -423,27 +403,17 @@ await check('evidence-led HAL daily analysis renders and never changes the broke
  A.match(content,/Fundamentals/);
  A.match(content,/Your hedge/);
  await nav(p,'position','overview');
- await click(p,'go-analysis');
+ await nav(p,'technicals','analysis');
  A.match(await p.locator('main').innerText(),/Evidence-led daily report/i);
- A.equal(await p.evaluate(()=>JSON.stringify(saved)),before);
- A.deepEqual(x.errors,[]);
-});
-await check('HAL Desk 5 completed-candle backtest runs locally without changing the real book',async()=>{
- const before=await p.evaluate(()=>JSON.stringify(saved));
- await nav(p,'technicals','backtest');
- A.match(await p.locator('main').innerText(),/SMA crossover/);
- await click(p,'bt-run');
- A.match(await p.locator('main').innerText(),/Simulated 1-share results/);
- A.match(await p.locator('main').innerText(),/Provider candles retrieved/);
  A.equal(await p.evaluate(()=>JSON.stringify(saved)),before);
  A.deepEqual(x.errors,[]);
 });
 await check('stream display never overwrites REST mark',async()=>{await emit(p,'snapshot',snap);await nav(p,'technicals','markets');await emit(p,'stream',{state:'decoded_quotes',frames:2,feed_ts:now,rows:[{key:'SYNTH_F',price:7777}]});A.match(await p.locator('#stream-view').innerText(),/7,777/);await nav(p,'position','overview');A.match(await p.locator('main').innerText(),/23,460/)});
 await check('news HTML remains escaped',async()=>{await emit(p,'research',{section:'news',frame:'D',fetched_at_iso:ts,data:{articles:{articles:{SYNTH:[{heading:'HAL <img src=x onerror="window.pwned=1"> contract',article_link:'https://example.com/hal',published_time:now-1000}]}}}});await nav(p,'research','news');A.match(await p.locator('main').innerText(),/HAL <img/);A.equal(await p.locator('main img').count(),0);A.equal(await p.evaluate(()=>window.pwned),undefined)});
-await check('AI exact evidence consent, research exclusion, reply and cancellation',async()=>{await nav(p,'ai','assistant');await p.locator('#ai-mode').selectOption('research');await click(p,'ai-review');const e=JSON.parse(await p.locator('#modal-body pre').innerText());A.equal(e.evidence.portfolioIncluded,false);A.ok(!JSON.stringify(e).includes('PRIVATE_MEMO'));await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/consent/);A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='ai'))).length,0);await p.locator('#ai-consent').check();await save(p);const req=await p.evaluate(()=>JSON.parse(calls.filter(c=>c[0]==='ai').at(-1)[1]));await emit(p,'ai_result',{id:req.id,data:{reply:'Synthetic answer',portfolioIncluded:false}});A.match(await p.locator('main').innerText(),/Synthetic answer/);await click(p,'ai-review');await p.locator('#ai-consent').check();await save(p);await click(p,'ai-cancel');A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='aiCancel'))).length,1)});
+await check('AI exact evidence consent, portfolio opt-out, reply and cancellation',async()=>{await nav(p,'ai','assistant');await p.locator('#ai-share').uncheck();await p.locator('#ai-question').fill('Review HAL market evidence');await click(p,'ai-review');const e=JSON.parse(await p.locator('#modal-body pre').innerText());A.equal(e.evidence.portfolioIncluded,false);A.ok(!JSON.stringify(e).includes('PRIVATE_MEMO'));await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/consent/);A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='ai'))).length,0);await p.locator('#ai-consent').check();await save(p);const req=await p.evaluate(()=>JSON.parse(calls.filter(c=>c[0]==='ai').at(-1)[1]));await emit(p,'ai_result',{id:req.id,data:{reply:'Synthetic answer',portfolioIncluded:false}});A.match(await p.locator('main').innerText(),/Synthetic answer/);await click(p,'ai-review');await p.locator('#ai-consent').check();await save(p);await click(p,'ai-cancel');A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='aiCancel'))).length,1)});
 await check('FinBERT stays opt-in and light/dark responsive layouts fit',async()=>{A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='finbertInstall'))).length,0);await nav(p,'research','news');await click(p,'model-install');A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='finbertInstall'))).length,1);await p.locator('#settings').click();await p.getByText('Appearance',{exact:true}).click();await p.locator('#theme').selectOption('light');await save(p);A.ok(await p.locator('body.light').count());for(const width of [320,390,768]){await p.setViewportSize({width,height:844});await nav(p,'position','overview');A.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))}const qa=path.resolve(__dirname,'../../qa');fs.mkdirSync(qa,{recursive:true});await p.setViewportSize({width:390,height:844});await p.screenshot({path:qa+'/today-light.png',fullPage:true});await p.locator('#settings').click();await p.getByText('Appearance',{exact:true}).click();await p.locator('#theme').selectOption('dark');await save(p);await p.screenshot({path:qa+'/today-dark.png',fullPage:true});A.deepEqual(x.errors,[])});
 
-await check('hedge assumptions and pattern inputs survive refresh rendering',async()=>{await nav(p,'position','hedge');await p.locator('#hg-budget').fill('12345');await p.locator('#hg-through').fill('2026-11-23');await p.locator('#hg-budget').blur();await emit(p,'research',{section:'status',fetched_at_iso:ts,data:{status:'NORMAL_OPEN'}});A.equal(await p.locator('#hg-budget').inputValue(),'12345');A.equal(await p.locator('#hg-through').inputValue(),'2026-11-23');await nav(p,'technicals','insights');await p.locator('#pattern-window').fill('30');await p.locator('#pattern-forward').fill('5');await p.locator('#pattern-forward').blur();await emit(p,'idle',{});A.equal(await p.locator('#pattern-window').inputValue(),'30');A.equal(await p.locator('#pattern-forward').inputValue(),'5');});
+await check('hedge assumptions survive refresh rendering',async()=>{await nav(p,'position','hedge');await p.locator('#hg-budget').fill('12345');await p.locator('#hg-through').fill('2026-11-23');await p.locator('#hg-budget').blur();await emit(p,'research',{section:'status',fetched_at_iso:ts,data:{status:'NORMAL_OPEN'}});A.equal(await p.locator('#hg-budget').inputValue(),'12345');A.equal(await p.locator('#hg-through').inputValue(),'2026-11-23');await emit(p,'idle',{});A.equal(await p.locator('#hg-budget').inputValue(),'12345');A.equal(await p.locator('#hg-through').inputValue(),'2026-11-23');});
 await check('resume clears a cancelled loading state',async()=>{await emit(p,'loading',{});A.equal(await p.locator('#refresh').isDisabled(),true);await emit(p,'lifecycle',{state:'resumed'});A.equal(await p.locator('#refresh').isDisabled(),false)});
 await check('option chain displays nested provider volume and OI',async()=>{await emit(p,'snapshot',snap);await nav(p,'technicals','markets');const card=p.locator('section.card').filter({has:p.getByRole('heading',{name:'Option chain',exact:true})});A.match(await card.innerText(),/1,000/);A.match(await card.innerText(),/5,000/);});
 await check('new quote invalidates prior computed scenario',async()=>{await nav(p,'position','stress');await p.locator('#sc-spot').fill('4800');await p.locator('#scenario-advanced').evaluate(el=>el.open=true);await p.locator('#sc-iv').fill('30');await click(p,'scenario');A.match(await p.locator('main').innerText(),/Scenario results/);await emit(p,'snapshot',snap);A.match(await p.locator('main').innerText(),/Choose a question to begin/);});
@@ -640,18 +610,21 @@ await (async()=>{
       A.match(await row('Lifetime recovery').innerText(),/₹1,050\.50/);
       A.match(await row('Lifetime recovery').innerText(),/Current spot unavailable/);
       A.equal(await results.locator('svg').count(),1);
-      await nav(p,'history');
-      const card=main.locator('section').filter({has:p.getByRole('heading',{name:'Lifetime recovery break-even',exact:true})});
+      const card=main.locator('section.card').filter({has:p.getByRole('heading',{name:'Lifetime recovery break-even',exact:true})});
       A.match(await card.innerText(),/₹1,050\.50/);
+      await nav(p,'history');
       await click(p,'history-charges');
       await p.locator('#history-fee').fill('50');
       await p.locator('#history-covers').check();
       await save(p);
+      await nav(p,'position','break-even');
       A.doesNotMatch(await card.innerText(),/₹1,050\.50/);
-      await nav(p,'position','break-even');await click(p,'be-calculate');
+      await click(p,'be-calculate');
       A.match(await row('Lifetime recovery').innerText(),/₹1,051\.50/);
     });
     await check('calendar reviews show observation gaps and invoke Android printing only on demand',async()=>{
+      await nav(p,'position','overview');
+      const review=p.locator('#portfolio-review');if(!(await review.evaluate(el=>el.open)))await review.locator(':scope > summary').click();
       await click(p,'period-review');
       await p.locator('#review-period').selectOption('week');
       A.match(await main.innerText(),/Comparison unavailable/);
@@ -663,39 +636,5 @@ await (async()=>{
     });
   }finally{await run.context.close();}
 })();
-// Isolate this regression in a fresh browser after legacy page contexts are closed.
-// Chromium's single-process CI mode can terminate if a second active context
-// is created beside the long-running portfolio UI session.
-await browser.close();browser=await launch();
-await check('4.6 PAPER immutable opening, clone and explicit close preserve original trade',async()=>{
- const fresh=await pageFor();const screen=fresh.page;
- try{
-  await emit(screen,'snapshot',snap);
-  await nav(screen,'technicals','lab');
-  await click(screen,'lab-add');
-  await click(screen,'lab-paper-save');
-  await click(screen,'lab-open');
-  const savedOpen=await screen.evaluate(()=>structuredClone(reviewCache['research:optionslab_paper'].drafts[0]));
-  A.equal(savedOpen.status,'open');A.ok(savedOpen.openedAt);
-  A.deepEqual(savedOpen.openedLegs,savedOpen.legs);
-  A.equal(await screen.locator('[data-action="lab-delete"]').count(),0);
-  await screen.locator('[data-action="lab-load"]').click();
-  A.match(await screen.locator('main').innerText(),/Locked PAPER trade loaded as a new/i);
-  await click(screen,'lab-paper-save');
-  const cloned=await screen.evaluate(()=>reviewCache['research:optionslab_paper']);
-  A.equal(cloned.drafts.length,2);A.equal(new Set(cloned.drafts.map(d=>d.id)).size,2);
-  A.deepEqual(cloned.drafts.find(d=>d.status==='open'),savedOpen);
-  await click(screen,'lab-close-start');
-  await screen.locator('#lab-exit-0').fill('70');
-  await screen.locator('#lab-exit-fees').fill('12');
-  await click(screen,'lab-close-confirm');
-  const closed=await screen.evaluate(()=>reviewCache['research:optionslab_paper'].drafts.find(d=>d.status==='closed'));
-  A.deepEqual(closed.legs,savedOpen.legs);A.deepEqual(closed.openedLegs,savedOpen.openedLegs);
-  A.equal(closed.fees,12);A.equal(closed.exits[0],70);
-  A.equal(await screen.locator('[data-action="lab-delete"]').count(),1); // only the unsent draft
-  A.deepEqual(fresh.errors,[]);
- }finally{await fresh.context.close();}
-});
-
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
