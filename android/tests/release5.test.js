@@ -106,3 +106,17 @@ test('workflow uploads the exact versioned unsigned APK and installs browser bef
  A.ok(workflow.indexOf('Install Chromium for Android browser tests')<workflow.indexOf('Native tests, lint and unsigned APK'));
  A.match(workflow,/HAL_UNSIGNED_ONLY=1/);
 });
+
+test('CI APK audit is explicitly unsigned and preserves the original baseline gate',()=>{
+ const verifier=read('scripts/verify-apk.py'),workflow=read('../.github/workflows/test.yml');
+ A.match(verifier,/--ci-unsigned requires --unsigned and forbids --previous/);
+ A.match(verifier,/--previous is required for original-identity release verification/);
+ A.match(verifier,/baselineCertificateVerified/);
+ A.match(workflow,/scripts\/verify-apk\.py "\$apk" --unsigned --ci-unsigned/);
+ A.match(workflow,/scripts\/audit-release-contents\.py "\$apk"/);
+ A.ok(workflow.indexOf('Audit packaged unsigned APK')<workflow.indexOf('Upload unsigned candidate and test reports'));
+ const local=read('scripts/release-5.4.sh');
+ A.match(local,/--previous "\$HAL_BASELINE_APK"/);
+ A.match(local,/HAL_ACCEPTED_UNSIGNED_SHA256/);
+ A.doesNotMatch(local,/--ci-unsigned/);
+});

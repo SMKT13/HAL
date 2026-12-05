@@ -107,12 +107,25 @@ jobs:
         run: |
           HAL_UNSIGNED_ONLY=1 ANDROID_SDK_ROOT="$ANDROID_HOME" bash android/build.sh
           test -s "android/build/HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned.apk"
+      - name: Audit packaged unsigned APK and record exact digest
+        working-directory: android
+        env:
+          HAL_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          apk="build/HAL-Atlas-v${HAL_VERSION}-unsigned.apk"
+          python3 -E scripts/verify-apk.py "$apk" --unsigned --ci-unsigned --build-tools "$ANDROID_HOME/build-tools/35.0.0" | tee build/apk-verification-ci.json
+          python3 -E scripts/audit-release-contents.py "$apk" | tee build/apk-content-audit.txt
+          git rev-parse HEAD > build/apk-source-commit.txt
       - name: Upload unsigned candidate and test reports
         uses: actions/upload-artifact@v4
         with:
           name: HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned-and-reports
           path: |
             android/build/HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned.apk
+            android/build/apk-verification-ci.json
+            android/build/apk-content-audit.txt
+            android/build/apk-source-commit.txt
             android/app/build/reports/tests/testReleaseUnitTest/
             android/app/build/reports/lint-results-release.html
           retention-days: 7
