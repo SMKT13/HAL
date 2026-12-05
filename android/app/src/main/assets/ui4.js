@@ -767,7 +767,7 @@ function limits(){const fields={capital:'Allocated capital',maxLoss:'Strategy lo
 function noteEditor(id){const n=book.notes.find(n=>n.id===id)||{title:'',text:'',date:E.istDate(),category:'Other',url:'',eventDate:''};modal('Business note',input('note-title','Title',n.title,'text')+`<label>Private business note<textarea id="note-text" maxlength="3000">${esc(n.text)}</textarea></label>`+select('note-category','Category',['Order book','Deliveries','Guidance','Results','Operations','Other'].map(x=>[x,x]),n.category)+input('note-url','Verified source HTTPS URL',n.url,'url')+input('note-event','Event date · optional',n.eventDate,'date'),'Save note',()=>{if(!text('note-title').trim())throw Error('Enter a title.');if(text('note-url')&&!E.safeURL(text('note-url')))throw Error('Use a valid HTTPS source link.');const next={...n,id:n.id||'note-'+Date.now(),date:E.istDate(),title:text('note-title'),text:text('note-text'),category:text('note-category'),url:text('note-url'),eventDate:text('note-event')||null},b=clone(book);if(n.id)b.notes=b.notes.map(x=>x.id===n.id?next:x);else b.notes.push(next);commit(b);});}
 function portableRoom(envelope){
  const label=envelope?'Inspect encrypted Room archive':'Preserve native Room trading records';
- modal(label,'<p class="fine">Preserves native Room v2 positions (including shorts and calls), exact ledger payloads and paise, and saved Room price alerts. Does not include market caches, legacy-only book, AI history or credentials. This is a preservation export; automatic restoration is not supported. Keep the password and file safely.</p>'+
+ modal(label,'<p class="fine">Preserves native Room v2 positions (including shorts and calls), exact ledger payloads and paise, saved Room price alerts, closed-contract markers and saved recovery-goal snapshots. Does not include market caches, legacy-only book, native preference values, AI history or credentials. This is a preservation export; automatic restoration is not supported. Keep the password and file safely.</p>'+
  '<label>Archive password<input type="password" id="room-password" autocomplete="off"></label>'+
  (envelope?'':'<label>Confirm password<input type="password" id="room-repeat" autocomplete="new-password"></label>'),label,()=>{
   const password=text('room-password');
@@ -775,8 +775,8 @@ function portableRoom(envelope){
   if(!envelope&&password.length<10)throw Error('Use at least ten characters.');
   if(envelope){
    HALPortable.unlockRoom(envelope,password).then(doc=>{
-    if(doc.schema!==1||doc.roomSchema!==2||!Array.isArray(doc.positions)||!Array.isArray(doc.ledger)||!Array.isArray(doc.alerts))throw Error('Unsupported Room archive.');
-    modal('Room archive verified · no restore',row('Archived native positions',doc.positions.length)+row('Archived ledger rows',doc.ledger.length)+row('Archived price alerts',doc.alerts.length)+
+    if(![1,2].includes(doc.schema)||doc.roomSchema!==2||!Array.isArray(doc.positions)||!Array.isArray(doc.ledger)||!Array.isArray(doc.alerts)||(doc.schema===2&&!Array.isArray(doc.controls)))throw Error('Unsupported Room archive.');
+    modal('Room archive verified · no restore',row('Archived native positions',doc.positions.length)+row('Archived ledger rows',doc.ledger.length)+row('Archived price alerts',doc.alerts.length)+row('Archived native controls',doc.schema===2?doc.controls.length:'Not included in older archive')+
     '<p class="fine">The password authenticated this archive. No records have been written to the device. Keep the file for a separately verified migration or recovery procedure.</p>',null,null);
    }).catch(()=>toast('Room archive unlock failed. Existing records remain intact.'));
   }else{

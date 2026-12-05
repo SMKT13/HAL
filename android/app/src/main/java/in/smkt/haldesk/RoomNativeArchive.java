@@ -12,7 +12,7 @@ final class RoomNativeArchive {
  static JSONObject read(SQLiteDatabase db)throws Exception{
   if(!db.inTransaction()||db.getVersion()!=2)throw new Exception("room_archive_requires_transaction");
   AtlasCompat.validateSchema(db);
-  JSONArray positions=new JSONArray(),ledger=new JSONArray(),alerts=new JSONArray();
+  JSONArray positions=new JSONArray(),ledger=new JSONArray(),alerts=new JSONArray(),controls=new JSONArray();
   long bytes=0;
   try(Cursor c=db.rawQuery("SELECT id,payload FROM FoPositionEntity ORDER BY id",null)){
    while(c.moveToNext()){
@@ -42,8 +42,19 @@ final class RoomNativeArchive {
     alerts.put(new JSONObject().put("id",id).put("kind",kind).put("threshold",threshold).put("enabled",c.getLong(3)==1));
    }
   }
-  JSONObject out=new JSONObject().put("schema",1).put("roomSchema",2).put("identity","f53029bc4c6016b14152a2c56810b12d")
-    .put("createdAt",Instant.now().toString()).put("positions",positions).put("ledger",ledger).put("alerts",alerts);
+  // Only explicit native control records; never export arbitrary cache data.
+  try(Cursor c=db.rawQuery("SELECT id,payload,at FROM CachedSnapshotEntity WHERE id='recovery-goals' OR id LIKE 'closed/%' ORDER BY id",null)){
+   while(c.moveToNext()){
+    String id=c.getString(0),raw=c.getString(1);
+    if(controls.length()>=10000||id==null||!(id.equals("recovery-goals")||id.matches("closed/NSE_FO\\|[A-Za-z0-9]+"))||
+       c.getType(2)!=Cursor.FIELD_TYPE_INTEGER||c.getLong(2)<0)
+     throw new Exception("room_archive_invalid_control");
+    bytes=check(bytes,id,raw)+32;
+    controls.put(new JSONObject().put("id",id).put("payload",raw).put("at",Long.toString(c.getLong(2))));
+   }
+  }
+  JSONObject out=new JSONObject().put("schema",2).put("roomSchema",2).put("identity","f53029bc4c6016b14152a2c56810b12d")
+    .put("createdAt",Instant.now().toString()).put("positions",positions).put("ledger",ledger).put("alerts",alerts).put("controls",controls);
   if(out.toString().getBytes(StandardCharsets.UTF_8).length>1300000)throw new Exception("room_archive_too_large");
   return out;
  }

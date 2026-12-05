@@ -111,10 +111,20 @@ public class RoomReadOnlyPreviewTest {
   try(SQLiteDatabase db=fixture(false)){
    db.execSQL("UPDATE TradeLedgerEntity SET gross=?",new Object[]{9007199254740993L});
    db.execSQL("INSERT INTO PriceAlertEntity VALUES('a','above',5000,1)");
+   db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",new Object[]{"closed/NSE_FO|123","{}",9007199254740993L});
+   db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",new Object[]{"recovery-goals","{\"startingLoss\":123}",123L});
+   db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",new Object[]{"spot","{\"price\":999}",124L});
    db.beginTransaction();
    try{
     JSONObject a=RoomNativeArchive.read(db);
     assertEquals(2,a.getInt("roomSchema"));
+    assertEquals(2,a.getInt("schema"));
+    assertEquals(2,a.getJSONArray("controls").length());
+    JSONObject closed=a.getJSONArray("controls").getJSONObject(0);
+    assertEquals("closed/NSE_FO|123",closed.getString("id"));
+    assertEquals("9007199254740993",closed.getString("at"));
+    assertEquals("{}",closed.getString("payload"));
+    assertEquals("recovery-goals",a.getJSONArray("controls").getJSONObject(1).getString("id"));
     assertEquals("SELL",new JSONObject(a.getJSONArray("positions").getJSONObject(0).getString("payload")).getString("side"));
     assertEquals("9007199254740993",a.getJSONArray("ledger").getJSONObject(0).getString("grossPaise"));
     assertEquals("15",a.getJSONArray("ledger").getJSONObject(0).getString("feesPaise"));
@@ -136,4 +146,16 @@ public class RoomReadOnlyPreviewTest {
    try{assertThrows(Exception.class,()->RoomNativeArchive.read(db));}finally{db.endTransaction();}
   }
  }
+ @Test public void nativeArchiveRejectsInvalidControlInsteadOfDroppingIt()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",new Object[]{"closed/invalid","{}",1L});
+   db.beginTransaction();
+   try{assertThrows(Exception.class,()->RoomNativeArchive.read(db));}finally{db.endTransaction();}
+   db.execSQL("DELETE FROM CachedSnapshotEntity WHERE id='closed/invalid'");
+   db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",new Object[]{"recovery-goals","{\"apiKey\":\"synthetic\"}",1L});
+   db.beginTransaction();
+   try{assertThrows(Exception.class,()->RoomNativeArchive.read(db));}finally{db.endTransaction();}
+  }
+ }
+
 }
