@@ -890,5 +890,37 @@ await check('three-copy recovery requires exact reviewed snapshot, current revis
   A.equal(await p.evaluate(()=>rev),6);A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('linked futures and put rollover comparison is read-only and recording requires actual confirmed executions',async()=>{
+ const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
+ try{
+  const p=x.page;
+  await emit(p,'snapshot',{...snap,futures:[...snap.futures,{instrument_key:'SYNTH_FAR_BUNDLE',expiry:'2027-01-27',lot_size:150,quote:q(5030)}],
+   held_contracts:[{instrument_key:'SYNTH_P_FAR_BUNDLE',type:'PE',expiry:'2027-01-27',strike:4400,lot_size:150,quote:q(60)}]});
+  await nav(p,'position','risk');await click(p,'bundle-roll');
+  async function fillLeg(i,old,target,lots){
+   const k='#br-'+i+'-';
+   await p.locator(k+'old').selectOption(old);await p.locator(k+'new').selectOption(target);
+   await p.locator(k+'lots').fill(String(lots));await p.locator(k+'exitfee').fill('10');await p.locator(k+'entryfee').fill('20');
+  }
+  await fillLeg(0,'f','SYNTH_FAR_BUNDLE',1);await fillLeg(1,'p','SYNTH_P_FAR_BUNDLE',1);
+  await save(p);A.match(await p.locator('main').innerText(),/Linked rollover comparison/);
+  A.equal(await p.evaluate(()=>rev),0);
+  await click(p,'record-bundle-roll');await fillLeg(0,'f','SYNTH_FAR_BUNDLE',1);await fillLeg(1,'p','SYNTH_P_FAR_BUNDLE',1);
+  A.equal(await p.locator('#br-0-exit').inputValue(),'');
+  await p.locator('#br-0-exit').fill('4990');await p.locator('#br-0-entry').fill('5040');
+  await p.locator('#br-1-exit').fill('48');await p.locator('#br-1-entry').fill('65');
+  await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/Confirm/);
+  A.equal(await p.evaluate(()=>rev),0);
+  await p.locator('#br-confirm').check();await save(p);
+  const stored=await p.evaluate(()=>saved);
+  A.equal(await p.evaluate(()=>rev),1);A.equal(stored.journal.length,4);
+  A.equal(stored.legs.find(l=>l.id==='f').lots,1);
+  A.equal(stored.legs.find(l=>l.instrumentKey==='SYNTH_FAR_BUNDLE').entry,5040);
+  A.equal(stored.legs.find(l=>l.instrumentKey==='SYNTH_P_FAR_BUNDLE').entry,65);
+  A.equal(stored.legs.filter(l=>l.rolloverGroup).length,2);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

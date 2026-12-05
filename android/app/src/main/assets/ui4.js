@@ -12,7 +12,7 @@ function native(name,...args){if(typeof N?.[name]==='function')return N[name](..
 function toast(msg){clearTimeout(toastTimer);$('toast').textContent=msg;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,6000);}
 function isBookConfirmed(){return I.isBookConfirmed(book);}
 function clearCalculationOutput(){document.querySelectorAll('[data-calculation-output]').forEach(el=>el.remove());}
-function invalidateCalculations(){recoveryView.invalidate();clearCalculationOutput();ui.reduction=null;ui.result=null;ui.resultAt=null;ui.settlementResult=null;ui.settlementPath=null;ui.settlementAt=null;ui.mcResult=null;ui.mcAt=null;ui.hedges=null;ui.hedgesAt=null;ui.closePreview=null;ui.rollPreview=null;}
+function invalidateCalculations(){recoveryView.invalidate();clearCalculationOutput();ui.reduction=null;ui.result=null;ui.resultAt=null;ui.settlementResult=null;ui.settlementPath=null;ui.settlementAt=null;ui.mcResult=null;ui.mcAt=null;ui.hedges=null;ui.hedgesAt=null;ui.closePreview=null;ui.rollPreview=null;ui.bundlePreview=null;}
 function theme(){document.body.dataset.density=readDisplayPreference('density','Balanced');document.body.classList.toggle('amoled',book.preferences.theme==='amoled');document.body.classList.toggle('light',book.preferences.theme==='light'||book.preferences.theme==='system'&&matchMedia('(prefers-color-scheme: light)').matches);}
 function commit(b){if(storageError)throw Error('Recover the saved book before editing.');const next=E.validateBook(b);const changed=I.materialFingerprint(next)!==I.materialFingerprint(book);if(changed&&I.confirmationFingerprint(next)!==I.confirmationFingerprint(book)){next.riskProfile.confirmedAt=null;next.riskProfile.confirmedBook=null;}const r=D.saveBook(N,localStorage,next,revision);if(changed){ui.ai=null;invalidateCalculations();if(ui.pendingAI)native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;}book=r.book;revision=r.revision;book.revision=revision;theme();render();}
 function cache(){try{const x=JSON.stringify(D.cache(s));if(N?.cachePut){const r=JSON.parse(N.cachePut('snapshot',x));if(!r.ok)throw Error();}else localStorage.setItem('hal_cache_v4',x);}catch(_){toast('Market cache could not be saved; your portfolio is stored separately.');}}
@@ -187,6 +187,52 @@ function v5RollModal(){
   render();
  });
 }
+function bundleRollModal(record){
+ if(storageError)throw Error('Recover the saved book first.');
+ const m=market(),source=book.legs.filter(l=>['FUT','PE'].includes(l.type));
+ const targets=m.contracts.filter(c=>source.some(l=>l.type===c.type&&c.expiry>l.expiry&&l.lotSize===c.lotSize)&&E.expiryTime(c.expiry)>Date.now());
+ if(!source.length||!targets.length)throw Error('Load exact current and later futures/put contracts. Refresh the listed futures and relevant option expiries first.');
+ const reviewed=I.materialFingerprint(book),reviewedRevision=revision;
+ const label=l=>(l.type==='FUT'?'Future':num(l.strike)+' PE')+' · '+date(l.expiry)+' · '+l.lotSize+' units/lot';
+ const forms=[0,1].map(i=>{
+  const prefix='br-'+i+'-';
+  return '<section class="review-item"><h3>Rollover leg '+(i+1)+(i===1?' · optional':'')+'</h3>'+
+   select(prefix+'old','Saved position',[['','Choose saved leg'],...source.map(l=>[l.id,label(l)+' · '+l.lots+' lots'])],'')+
+   select(prefix+'new','Later replacement',[['','Choose later contract'],...targets.map(c=>[c.instrumentKey,label(c)])],'')+
+   input(prefix+'lots','Lots to roll')+input(prefix+'exitfee',record?'Actual closing charges (₹)':'Estimated closing charges (₹)')+
+   input(prefix+'entryfee',record?'Actual opening charges (₹)':'Estimated opening charges (₹)')+
+   (record?input(prefix+'exit','Actual completed exit price (₹)')+input(prefix+'entry','Actual completed new entry price (₹)'):input(prefix+'slip','Slippage per unit (₹)',0))+'</section>';
+ }).join('');
+ modal(record?'Record completed linked rollover':'Compare futures and/or protective-put rollover',
+  '<p class="fine">'+(record?'Only enter actual broker-completed transactions. This saves linked closes, replacement positions and opening charges together. No quote is copied into a fill.':'Read-only bid/ask comparison of one or two selected long futures or protective puts. No orders or ledger edits. Compare nominal protection through the new expiry, not guaranteed protection.')+'</p>'+forms+
+  (record?input('br-date','Completed execution date',E.istDate(),'date')+'<label><input type="checkbox" id="br-confirm">I verified all completed prices, quantities, expiry dates and charges against my broker. These executions have not already been recorded.</label>':'<p class="fine">Enter zero explicitly if no estimated charges/slippage. Missing or mismatched quotes block the comparison.</p>'),
+  record?'Record actual rollover':'Calculate linked comparison',()=>{
+   if(revision!==reviewedRevision||I.materialFingerprint(book)!==reviewed)throw Error('Saved book changed. Reopen the rollover.');
+   const requests=[0,1].flatMap(i=>{
+    const p='br-'+i+'-',legId=text(p+'old'),targetInstrumentKey=text(p+'new');
+    if(!legId&&!targetInstrumentKey&&value(p+'lots')===null&&value(p+'exitfee')===null&&value(p+'entryfee')===null&&(!record||(value(p+'exit')===null&&value(p+'entry')===null)))return [];
+    return [{legId,targetInstrumentKey,lots:value(p+'lots'),exitFees:value(p+'exitfee'),newFees:value(p+'entryfee'),...(record?{exit:value(p+'exit'),entry:value(p+'entry')}:{slippagePerUnit:value(p+'slip')})}];
+   });
+   if(record){
+    const id='roll-'+Array.from(crypto.getRandomValues(new Uint8Array(12)),v=>v.toString(16).padStart(2,'0')).join('');
+    commit(R5.recordBundle(book,market(),requests,{id,date:text('br-date'),confirmed:$('br-confirm').checked}));
+    toast('Completed rollover recorded as one linked local transaction.');
+   }else{
+    ui.bundlePreview=R5.compareBundle(book,market(),requests);render();
+   }
+  });
+}
+function bundleRollResult(){
+ const r=ui.bundlePreview;if(!r)return '';
+ return '<div data-calculation-output><h3>Linked rollover comparison · hypothetical</h3>'+
+ table(['Contract','From / to','Units','Assumed exit / entry','Close gross'],r.rows.map(x=>[x.type==='FUT'?'Future':num(x.oldStrike)+' → '+num(x.newStrike)+' PE',date(x.from)+' / '+date(x.to),x.units,money(x.sell)+' / '+money(x.buy),money(x.closeGross)]))+
+ row('Conditional close gross',money(r.gross))+row('Conditional close net after closing fees',money(r.conditionalCloseNet))+row('Total assumed additional charges',money(r.totalFees))+
+ row('Net put premium outlay (negative = credit)',money(r.netPutPremium))+row('Futures spread across units (not cash)',money(r.futuresSpread))+
+ row('Expiry-matched uncovered units before / after',num(r.before.uncoveredUnits,0)+' / '+num(r.after.uncoveredUnits,0))+
+ row('Actual margin / settlement cash','Unknown · check broker')+
+ (r.warnings.length?reviews(r.warnings.map(detail=>({title:'Depth warning',detail}))):'')+
+ '<p class="fine">Put quantity is allocated only once, longest futures expiry first. Premium and futures spread are separate; no fill, margin or guaranteed payoff is implied.</p></div>';
+}
 function v5RollResult(){
  const r=ui.rollPreview;
  if(!r)return '';
@@ -298,7 +344,7 @@ function v5PortfolioPanel(savedBook,valuation){
 }
 function position(m,l,r){let body='';if(ui.position==='book')body=`<div class="toolbar">${btn('add','Add position','class="primary"')}${btn('verify','Verify contracts')}${btn('confirm','Confirm book')}</div><p class="fine">${isBookConfirmed()?'Confirmed '+when(book.riskProfile.confirmedAt):'Not confirmed against broker records.'} These controls record trades; they never place orders.</p>`+(l.rows.map(x=>card('HAL '+(x.leg.type==='FUT'?'Future':num(x.leg.strike,0)+' PE'),`<p class="contract-meta">${date(x.leg.expiry)} · ${x.leg.lots} lots × ${x.leg.lotSize} units</p>${row('Indicative P&L',money(x.pnl))}${row('Entry / mark',money(x.leg.entry)+' / '+money(x.mark.price))}${badge(x.mark.source,x.mark.status)}<p class="fine">${esc(x.mark.warnings.join(' · '))}</p>${!E.finite(x.mark.price)?contractHelp(x.leg,m):''}<details><summary>Exact contract & clocks</summary>${row('Instrument',x.leg.instrumentKey||x.mark.contract?.instrumentKey||'Unverified')}${row('Quote',when(x.mark.quoteAt))}${row('Trade',when(x.mark.tradeAt))}${row('Retrieved',when(x.mark.retrievedAt))}</details><div class="toolbar">${btn('edit','Edit / manual mark',`data-id="${esc(x.leg.id)}"`)}${btn('close','Record completed close',`data-id="${esc(x.leg.id)}"`)}</div>`)).join('')||empty('Your book is empty','Add exact HAL futures and protective puts, then confirm with your broker.'));
 if(ui.position==='performance')body=v5PortfolioPanel(book,l)+card('Leg performance',table(['Contract','Expiry','Units','Entry','Mark','P&L'],l.rows.map(x=>[x.leg.type==='FUT'?'Future':num(x.leg.strike)+' PE',date(x.leg.expiry),x.units,money(x.leg.entry),money(x.mark.price),money(x.pnl)])))+card('Premium & cash',row('Open put entry premium',money(l.openPutPremium))+row('Settlement cash',money(l.settlements))+row('Funding cash',money(l.fundingMovements))+'<p class="fine">Settlement and funding cash are separate from P&L and are never added twice.</p>')+card('Price & review observations',table(['Saved at','Spot','Open P&L','Coverage'],book.checkpoints.slice(-30).reverse().map(c=>[when(c.savedAt),money(c.spot),money(c.open),pct(c.coverage)])),btn('checkpoint','Save checkpoint','class="text-button"'));
-if(ui.position==='risk'){const c=E.carryComparison(m);body=v5ExpiryPanel(true)+v5RiskPanel(book,l)+`<div class="metrics">${tile('Uncovered futures',num(r.uncoveredUnits,0)+' units')}${tile('Net delta',num(r.delta))}${tile('Net theta',num(r.theta),'Unavailable if convention is unverified')}${tile('Put quantity',num(r.putUnits,0))}</div>`+card('Position risks',reviews(r.warnings),btn('limits','Risk limits','class="text-button"'))+card('Protection timeline',table(['After expiry','Futures units','Put units','Uncovered'],r.timeline.map(t=>[date(t.date),t.futureUnits,t.putUnits,t.uncoveredUnits]))+'<p class="fine">Coverage at one time does not guarantee a downside floor through a later futures expiry.</p>')+card('Futures carry',table(['Near / far expiry','Spread','Annualised'],(Array.isArray(c)?c:c.rows||[]).map(x=>[date(x.nearExpiry||x.near?.expiry)+' / '+date(x.farExpiry||x.far?.expiry),money(x.spread),pct(x.annualized)]))+'<p class="fine">Observed spread, not a rollover plan or funding projection.</p>'+btn('v5-rollover','Inspect hypothetical futures rollover','class="text-button"')+v5RollResult());}
+if(ui.position==='risk'){const c=E.carryComparison(m);body=v5ExpiryPanel(true)+v5RiskPanel(book,l)+`<div class="metrics">${tile('Uncovered futures',num(r.uncoveredUnits,0)+' units')}${tile('Net delta',num(r.delta))}${tile('Net theta',num(r.theta),'Unavailable if convention is unverified')}${tile('Put quantity',num(r.putUnits,0))}</div>`+card('Position risks',reviews(r.warnings),btn('limits','Risk limits','class="text-button"'))+card('Protection timeline',table(['After expiry','Futures units','Put units','Uncovered'],r.timeline.map(t=>[date(t.date),t.futureUnits,t.putUnits,t.uncoveredUnits]))+'<p class="fine">Coverage at one time does not guarantee a downside floor through a later futures expiry.</p>')+card('Futures carry',table(['Near / far expiry','Spread','Annualised'],(Array.isArray(c)?c:c.rows||[]).map(x=>[date(x.nearExpiry||x.near?.expiry)+' / '+date(x.farExpiry||x.far?.expiry),money(x.spread),pct(x.annualized)]))+'<p class="fine">Observed spread, not a rollover plan or funding projection.</p>'+btn('v5-rollover','Inspect hypothetical futures rollover','class="text-button"')+v5RollResult()+btn('bundle-roll','Compare futures / puts rollover')+btn('record-bundle-roll','Record completed linked rollover')+bundleRollResult());}
 if(ui.position==='journal')body=card('Funding snapshot',row('Recorded margin',money(book.funding.margin))+row('Recorded available funds',money(book.funding.free))+row('Time',when(book.funding.at))+'<p class="fine">Manual snapshot; broker margin can change. No account-fund access.</p>',btn('funding','Update','class="text-button"'))+`<div class="toolbar">${btn('cash','Record fee / cash','class="primary"')}${btn('csv','Journal CSV')}${btn('export','JSON backup')}${btn('import','Import')}${btn('recovery','Recovery copies')}</div>`+card('Completed history',book.journal.slice().reverse().map(j=>`<article class="news-item"><strong>${esc(j.kind==='close'?'Completed '+j.leg.type+' close':j.kind)}</strong><small> · ${date(j.date)}</small>${j.kind==='close'?row(j.leg.lots+' × '+j.leg.lotSize+' · '+date(j.leg.expiry),money((j.exit-j.leg.entry)*E.units(j.leg)))+row('Exit / charges',money(j.exit)+' / '+money(j.fees)):row('Amount',money(j.amount))}<p class="fine">${esc(j.note)}</p>${btn('journal-edit','Correct record',`data-id="${esc(j.id)}" class="text-button"`)}</article>`).join('')||empty('No recorded closes'))+(book.legacy?card('Preserved legacy history',row('Realised',money(book.legacy.realized))+row('Costs',money(book.legacy.costs))+table(['Date','Kind','Amount','Note'],book.legacy.journal.map(j=>[j.date,j.kind,money(j.amount),j.note]))):'');
 if(ui.position==='book'&&book.legs.length)body=card('Your strategy together',strategySummary(m)+`<div class="toolbar">${btn('go-compare','Compare an adjustment','class="primary"')}${btn('explain-position','Explain protection','class="text-button"')}</div>`)+body;
 return body;}
@@ -943,6 +989,7 @@ const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.pag
 Object.assign(actions,{
  'go-book':()=>navigate('position','book'),'go-risk':()=>navigate('position','risk'),
  'session-reconcile':reconcileSession,
+ 'bundle-roll':()=>bundleRollModal(false),'record-bundle-roll':()=>bundleRollModal(true),
  'recovery-copy-preview':recoveryCopyPreview,
  'diagnostics':diagnostics,
  'go-analysis':()=>navigate('technicals','analysis'),
