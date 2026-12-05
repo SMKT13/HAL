@@ -102,5 +102,17 @@ function saveBook(native,storage,book,revision){const clean=E.validateBook(book)
 function cache(s){return {version:4,snapshot:s.snapshot,research:s.research,health:s.health,lastSuccess:s.lastSuccess,lastFailure:s.lastFailure,failure:s.failure,integrityHistory:(s.integrityHistory||[]).slice(-25)};}
 function restoreCache(raw){if(!raw||typeof raw!=='object')return empty();const s={...empty(),...raw,loading:false,cached:true,stream:null};s.health=object(s.health)?clone(s.health):{};
  s.integrityHistory=Array.isArray(s.integrityHistory)?s.integrityHistory.filter(x=>object(x)&&typeof x.code==='string'&&typeof x.at==='string').slice(-25).map(x=>({at:String(x.at).slice(0,40),code:String(x.code).slice(0,80),instrument:String(x.instrument||'').slice(0,100),detail:String(x.detail||'').slice(0,240)})):[];if(s.snapshot)s.snapshot={...s.snapshot,_cache:true};s.research={...(s.research||{})};for(const [k,p]of Object.entries(s.research))s.research[k]={...p,_cache:true};for(const [k,h]of Object.entries(s.health)){if(object(h))h.pending=null;else delete s.health[k];}return s;}
-const api={empty,key,ingest,packet,market,rawCandles,news,message,safeBackup,previewImport,loadBook,saveBook,cache,restoreCache};if(typeof module==='object'&&module.exports)module.exports=api;root.HAL4Data=api;
+// Export only bounded aggregate status. Never export raw errors, instruments,
+// quote values, holdings, account identifiers, notes, URLs or provider payloads.
+function diagnostics(s){
+ const health=Object.values(s?.health||{}).filter(object);
+ const count=fn=>Math.min(100000,health.filter(fn).length);
+ const a={cached:s?.cached===true,loading:s?.loading===true,
+  feeds:count(()=>true),retrieved:count(h=>Number.isFinite(Date.parse(h.lastSuccess))),
+  needsReview:count(h=>!!h.error),pending:count(h=>!!h.pending),
+  integrityIncidents:Math.min(25,Array.isArray(s?.integrityHistory)?s.integrityHistory.length:0),
+  failure:s?.failure?(Object.prototype.hasOwnProperty.call(errors,s.failure)?s.failure:'other'):'none'};
+ return a;
+}
+const api={diagnostics,empty,key,ingest,packet,market,rawCandles,news,message,safeBackup,previewImport,loadBook,saveBook,cache,restoreCache};if(typeof module==='object'&&module.exports)module.exports=api;root.HAL4Data=api;
 })(typeof globalThis==='undefined'?this:globalThis);

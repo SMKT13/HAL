@@ -751,7 +751,7 @@ function settings(){
  '<label><input id="quiet-hours" type="checkbox" '+(readDisplayPreference('quiet','on')==='on'?'checked':'')+'>Quiet hours · 10 PM–8 AM IST (market alerts)</label>'+
  '<p class="fine">Market alerts use a 60-minute per-trigger cooldown. Expiry/settlement warnings remain visible in the inbox. Foreground observations only; background delivery is not guaranteed.</p>'+btn('review-alerts','View notifications');
  const backup='<p>Password-protected saved book. Legacy JSON imports are supported. Store an independent copy off the device.</p>'+btn('export','Export book')+btn('import','Import book')+btn('recovery','Previous book')+btn('csv','Journal CSV');
- modal('HAL Atlas · Settings',category('Data connections',data)+category('AI and privacy',btn('ai-settings','Gemini settings'))+category('Alerts and notifications',alerts)+category('Appearance',appearance)+category('Backup and restore',backup)+category('About and diagnostics',row('HAL Atlas','5.5.0 (61)')+btn('health','Data health')),'Save preferences',()=>{commit({...book,preferences:{...book.preferences,privacy:$('financial-privacy').checked?'on':'off',density:text('display-density'),sensitivity:text('alert-sensitivity'),quiet:$('quiet-hours').checked?'on':'off',theme:text('theme'),markMode:text('mark-mode'),auto:$('auto-refresh').checked}});});
+ modal('HAL Atlas · Settings',category('Data connections',data)+category('AI and privacy',btn('ai-settings','Gemini settings'))+category('Alerts and notifications',alerts)+category('Appearance',appearance)+category('Backup and restore',backup)+category('About and diagnostics',row('HAL Atlas','5.5.0 (61)')+btn('health','Data health')+btn('diagnostics','Export redacted diagnostics')),'Save preferences',()=>{commit({...book,preferences:{...book.preferences,privacy:$('financial-privacy').checked?'on':'off',density:text('display-density'),sensitivity:text('alert-sensitivity'),quiet:$('quiet-hours').checked?'on':'off',theme:text('theme'),markMode:text('mark-mode'),auto:$('auto-refresh').checked}});});
 }
 function readDisplayPreference(key,fallback){
  const allowed={privacy:['on','off'],density:['Compact','Balanced','Comfortable'],sensitivity:['Essential','Balanced','Detailed'],quiet:['on','off']}[key]||[];
@@ -808,6 +808,10 @@ function v5DataQualityPanel(a){
   (warnings.length?table(['Instrument','Reason'],warnings.map(x=>[x.instrument,x.issue])):
     '<p class="fine">No explicit provider conflicts detected in loaded observations; quote quality still requires individual inspection.</p>')+
   '<p class="fine">A contradictory contract or same-clock traded price is unavailable for portfolio valuation until a valid subsequent observation resolves it.</p>';
+}
+function diagnostics(){
+ const report=D.diagnostics(s);
+ modal('Review redacted diagnostics','<p class="fine">Only aggregate feed status is exported, along with app version, Android SDK and export time. No holdings, quotes, identifiers, raw errors, conversations, credentials or private notes. The file is saved through the Android document picker; nothing is uploaded.</p><pre>'+esc(JSON.stringify(report,null,2))+'</pre>','Save diagnostics',()=>native('exportDiagnostics',JSON.stringify(report)));
 }
 function health(){
  const m=market(),quality=v5DataQualityPanel(m.dataQuality),warnings=s.health.market?.integrityWarnings||[];
@@ -905,6 +909,7 @@ const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.pag
 Object.assign(actions,{
  'go-book':()=>navigate('position','book'),'go-risk':()=>navigate('position','risk'),
  'session-reconcile':reconcileSession,
+ 'diagnostics':diagnostics,
  'go-analysis':()=>navigate('technicals','analysis'),
  'chart-range':b=>{if(!['1D','1W','1M','3M','1Y'].includes(b.dataset.id))return;ui.chartRange=b.dataset.id;request('candles',chartFrame());render();},
  'chart-style':b=>{if(!['line','candles'].includes(b.dataset.id))return;ui.chartStyle=b.dataset.id;render();},

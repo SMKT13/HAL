@@ -824,5 +824,31 @@ await check('session P&L requires explicitly reconciled lots, marks and charges;
   A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('redacted diagnostics preview and export exclude raw provider errors and saved financial data',async()=>{
+ const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
+ try{
+  const p=x.page;
+  await p.evaluate(()=>HALNative.exportDiagnostics=(json)=>calls.push(['exportDiagnostics',json]));
+  await emit(p,'snapshot',snap);
+  await emit(p,'error',{code:'PRIVATE_RAW_PROVIDER_ERROR'});
+  await p.locator('#settings').click();
+  await p.getByText('About and diagnostics',{exact:true}).click();
+  await click(p,'diagnostics');
+  const preview=await p.locator('#modal-body pre').innerText();
+  const report=JSON.parse(preview);
+  A.equal(report.failure,'other');
+  A.equal(report.needsReview,1);
+  A.ok(!preview.includes('PRIVATE_RAW_PROVIDER_ERROR'));
+  A.ok(!preview.includes('SYNTH_F'));
+  A.ok(!preview.includes('4927.35'));
+  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='exportDiagnostics').length),0);
+  await save(p);
+  const exported=await p.evaluate(()=>JSON.parse(calls.find(c=>c[0]==='exportDiagnostics')[1]));
+  A.deepEqual(exported,report);
+  A.equal(await p.evaluate(()=>rev),0);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

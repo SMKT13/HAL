@@ -80,3 +80,11 @@ test('news responses with empty nested instrument arrays do not manufacture blan
  const s=D.ingest(D.empty(),'research',{section:'news',frame:'D',fetched_at_iso:ts,data:{articles:[{'NSE_EQ|SYNTH_1':[]},{metadata:{page:1}}]}},ts);
  A.deepEqual(D.news(s),[]);
 });
+
+test('diagnostic export never copies raw errors, source keys, portfolio or quote payloads',()=>{
+ const state={cached:true,loading:false,failure:'SECRET_ERROR',health:{'SECRET_INSTRUMENT':{error:'SECRET_TOKEN',lastSuccess:'2026-11-01T06:00:00Z'},news:{pending:true}},snapshot:{price:123456,token:'SECRET_TOKEN'},integrityHistory:[{detail:'SECRET_NOTE'}]};
+ const out=D.diagnostics(state);
+ A.deepEqual(out,{cached:true,loading:false,feeds:2,retrieved:1,needsReview:1,pending:1,integrityIncidents:1,failure:'other'});
+ A.ok(!JSON.stringify(out).includes('SECRET'));
+ A.equal(D.diagnostics({...state,failure:'network_unavailable'}).failure,'network_unavailable');
+});

@@ -589,6 +589,19 @@ public final class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void exportCSV(String csv){runOnUiThread(()->exportDocument(csv,true));}
+        @JavascriptInterface public void exportDiagnostics(String json){
+            runOnUiThread(()->{
+                if(!foreground || isFinishing())return;
+                try {
+                    android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
+                    JSONObject report=DiagnosticReport.build(json,info.versionName,info.versionCode,
+                        android.os.Build.VERSION.SDK_INT,System.currentTimeMillis());
+                    saveDocument(report.toString(2),"application/json","HAL-Atlas-diagnostics-"+java.time.LocalDate.now()+".json");
+                } catch(Exception error) {
+                    send("file_error",object("message","Redacted diagnostics could not be prepared."));
+                }
+            });
+        }
         @JavascriptInterface public void importHistory() {
             runOnUiThread(() -> {
                 if (!foreground) return;
