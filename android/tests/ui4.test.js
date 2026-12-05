@@ -766,10 +766,21 @@ await check('chart ranges, default line, optional candle/volume/overlays and ful
   await p.locator('#chart-overlays').check();
   await p.getByRole('button',{name:'Fullscreen',exact:true}).click();
   A.equal(await p.locator('.atlas-chart-panel.is-fullscreen').count(),1);
+  // Poll dimensions through Playwright's locator API, not waitForFunction's
+  // injected eval. The production CSP intentionally disallows unsafe-eval.
+  const assertChartWidth=async(expected=null)=>{
+   let last=null;
+   for(let attempt=0;attempt<100;attempt++){
+    last=await chart.evaluate(e=>({outer:e.clientWidth,inner:e.firstElementChild?.clientWidth??0}));
+    if(last.outer>0&&Math.abs(last.outer-last.inner)<=1&&(expected===null||last.outer===expected))return;
+    await new Promise(resolve=>setTimeout(resolve,50));
+   }
+   A.fail('Chart did not resize: '+JSON.stringify(last)+' expected '+expected);
+  };
   await p.setViewportSize({width:768,height:500});
-  await p.waitForFunction(()=>{const e=document.querySelector('#market-chart');return e?.firstElementChild&&Math.abs(e.clientWidth-e.firstElementChild.clientWidth)<=1;});
+  await assertChartWidth();
   await chart.evaluate(e=>{e.style.width='240px';});
-  await p.waitForFunction(()=>{const e=document.querySelector('#market-chart');return e?.firstElementChild&&e.clientWidth===240&&Math.abs(e.firstElementChild.clientWidth-240)<=1;});
+  await assertChartWidth(240);
   await p.setViewportSize({width:390,height:844});
   await p.evaluate(()=>HALApp.back());
   A.equal(await p.locator('.atlas-chart-panel.is-fullscreen').count(),0);
