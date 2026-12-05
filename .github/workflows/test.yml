@@ -60,6 +60,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+          # Persist SDK/dependency downloads on trusted development pushes as well.
+          # PR builds remain read-only, including PRs from this repository.
+          cache-read-only: ${{ github.event_name == 'pull_request' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feature/hal-atlas-5.5.0-simplification') }}
       - name: Validate release script and source identity
         id: release
         run: |
