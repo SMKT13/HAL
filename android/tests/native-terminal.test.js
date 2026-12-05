@@ -19,8 +19,8 @@ test('Compose build preserves original DB identity and uses versionCode above Li
  const gradle=read('app/build.gradle');
  A.match(read('build.gradle'),/org\.jetbrains\.kotlin\.plugin\.compose/);
  A.match(gradle,/buildFeatures \{ compose true \}/);
- A.match(gradle,/versionCode 61/);
- A.match(gradle,/versionName '5\.5\.0'/);
+ A.match(gradle,/versionCode 62/);
+ A.match(gradle,/versionName '5\.5\.1'/);
  A.match(read('app/src/main/java/in/smkt/haldesk/BookStore.java'),/haldesk_book\.db",null,observedSchema==1\?1:2,PRESERVE_CORRUPT/);
 });
 
