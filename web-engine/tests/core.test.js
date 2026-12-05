@@ -56,3 +56,17 @@ test('ambiguous, stale and future dated derivative observations never price auto
  assert.equal(mark(f,{...fixture,futures:[...fixture.futures,...fixture.futures]}).price,null);
  assert.equal(mark(p1,{...fixture,option_rows:[...fixture.option_rows,fixture.option_rows[0]]}).price,null);
 });
+
+test('lot lookup refuses ambiguous, invalid or failed contract metadata',()=>{
+ assert.equal(C.lotFor(f,fixture),100);
+ assert.equal(C.lotFor(p1,fixture),100);
+ assert.equal(C.lotFor(f,{...fixture,futures:[...fixture.futures,...fixture.futures]}),null);
+ assert.equal(C.lotFor(p1,{...fixture,option_rows:[...fixture.option_rows,fixture.option_rows[0]]}),null);
+ for(const lot_size of [0,-1,1.5,'100',100001,null]){
+  assert.equal(C.lotFor(f,{...fixture,futures:[{...fixture.futures[0],lot_size}]}),null);
+ }
+ assert.equal(C.lotFor(f,{...fixture,researchUnavailable:true}),null);
+ assert.equal(C.lotFor(p1,{...fixture,failedExpiries:[p1.expiry]}),null);
+ assert.equal(C.lotFor(p1,{...fixture,chain_error:'unavailable'}),null);
+ assert.equal(C.lotFor(p1,{chains:{[p1.expiry]:fixture}}),100);
+});

@@ -61,9 +61,20 @@ function payoff(legs,spot){
  return legs.reduce((sum,l)=>sum+(l.type==='FUT'?spot-l.entry:Math.max(l.strike-spot,0)-l.entry)*l.lots*l.lotSize,0);
 }
 function lotFor(leg,snapshot){
- if(leg.type==='FUT')return (snapshot?.futures||[]).find(c=>c.expiry===leg.expiry)?.lot_size??null;
- if(snapshot?.option_expiry!==leg.expiry)return null;
- return (snapshot.option_rows||[]).find(c=>c.strike===leg.strike)?.put?.lot_size??null;
+ if(!leg||!validDate(leg.expiry)||snapshot?.researchUnavailable||snapshot?.failedExpiries?.includes(leg.expiry))return null;
+ let lot;
+ if(leg.type==='FUT'){
+  const rows=(snapshot?.futures||[]).filter(c=>c.expiry===leg.expiry);
+  if(rows.length!==1)return null;
+  lot=rows[0].lot_size;
+ }else if(leg.type==='PE'){
+  const chain=snapshot?.option_expiry===leg.expiry?snapshot:snapshot?.chains?.[leg.expiry];
+  if(!chain||chain.chain_error)return null;
+  const rows=(chain.option_rows||[]).filter(c=>c.strike===leg.strike);
+  if(rows.length!==1)return null;
+  lot=rows[0].put?.lot_size;
+ }else return null;
+ return Number.isInteger(lot)&&lot>0&&lot<=100000?lot:null;
 }
 function freshness(snapshot,now=Date.now()){
  if(!snapshot)return 'No quote yet';

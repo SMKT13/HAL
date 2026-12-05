@@ -31,3 +31,10 @@ test('Futures cannot be closed at zero; explicit fees required; zero put exit re
  const invalid={...b,journal:[{id:'zero-future',kind:'close',date:'2026-10-15',leg:fut,exit:0,fees:0}]};
  assert.throws(()=>A.validateBook(invalid),/Invalid close/);
 });
+
+test('duplicate option rows withhold basket Greeks and block ambiguous scenarios',()=>{
+ const s=snapshot();s.option_rows.push({...s.option_rows[0]});
+ const r=A.risk(book().legs,s,now);
+ assert.equal(r.delta,null);assert.equal(r.theta,null);assert.equal(r.greeksComplete,false);
+ assert.throws(()=>A.scenario(book().legs,s,{spot:4800,fallbackIV:28},now),/Ambiguous put contract/);
+});
