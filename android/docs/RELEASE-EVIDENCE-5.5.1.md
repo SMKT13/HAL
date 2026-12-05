@@ -1,0 +1,23 @@
+# HAL Atlas 5.5.1 — verified unsigned checkpoint (2026-12-05)
+
+Scope: legacy in.smkt.haldesk only, version 5.5.1/code 62. Not the standalone application.
+
+## Evidence
+- Tested source: a1129d4f10dbce2e6593c6db3b766d3fa34b6757.
+- Full web and Android workflow: https://github.com/SMKT13/HAL/actions/runs/47530228661 (success).
+- Android job: 145705522560. 539 JavaScript tests passed, native AI checks, Python suite, release native tests, lint, Chromium checks, unsigned assembly and packaged audit succeeded.
+- APK bytes reported by CI: 43,172,013. APK SHA-256: `3aaa48c323173819c6e9242f37fc985ab33ef0a3c9614840f02e450a14ee1744`.
+- Artifact: https://github.com/SMKT13/HAL/actions/runs/47530228661/artifacts/15936329413 (42,614,745-byte ZIP archive, seven-day retention). Archive SHA-256: `b321d46de47c5272dbe2716b2f0c2299724671c823a29a2094b69c0430386eb1`. Archive digest is not APK digest.
+- CI confirmed exact application identity, expected permissions, 16 KB ZIP and six 64-bit ELF library alignments, 37 asset hashes, no recognized credential patterns among 214 ZIP entries. CI explicitly did not verify a signing certificate or previous APK. No independent extraction of this candidate archive in this session.
+
+## Retained signed APK identity
+Original Library files copied read-only and SHA-256 computed locally:
+- HAL-Atlas-5.3.0-signed.apk: 43,085,031 bytes; `04e2920b5c7924ae142ac6d84618cd34d2eae7d73d5098b70392cc228204e4c1` matches the release script pinned baseline.
+- HAL-Atlas-5.5.0-signed.apk: 43,146,609 bytes; `04f2b656df0fcbb84986be79536688f40d2c348b8dce6007cb033f8fc533bf1e` matches the retained 5.5.0 verification report.
+- Prior report records original certificate SHA-256 a9e9cd47ef90edc5771ef9ec75046e1ff9033ad043f00325f286173b96837382. Android signing tools not available in the current local session; hash match is not fresh signature verification.
+
+## Main integration
+Compared main 99d161a2a7b8fdbe368beb32c8967f70a909ba59 against the tested checkpoint: 24 of 45 changed paths are byte-identical. 21 differ, including deliberately newer release/version, workflow, financial safeguards and AI/navigation implementation. Do not equate matching paths with a completed merge. Root README and ignore rules corrected in this documentation follow-up. Further semantic reconciliation is required. No merge or force push.
+
+## Remaining gates
+Extra local release-script debug and coverage checks, private populated schema-1 and Room-v2 migration rehearsals, exact accepted unsigned digest, original-key signing and populated physical-device upgrade/live-provider acceptance remain pending. Keep original signed APKs and independent verified backups. Do not uninstall or overwrite private records. Existing 5.5 feature audit open items remain; passing CI is not proof of complete approved functionality.

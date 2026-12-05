@@ -29,3 +29,7 @@ qa/
 
 # Kotlin Gradle session metadata
 .kotlin/
+
+# Ignore residual outputs from the retired repository-root Android build.
+/app/build/
+/local.properties

@@ -6,14 +6,14 @@ Personal research, derivatives risk and portfolio accounting for **Hindustan Aer
 
 | Application | Source | Version | Storage |
 | --- | --- | --- | --- |
-| Android HAL Atlas | `android/` | **5.4.0 upgrade-test candidate**, versionCode **60** | SQLite real-book schema 4, protected Android Keystore credentials, separate PAPER research cache |
+| Android HAL Atlas | `android/` | **5.5.1 unsigned CI candidate**, versionCode **62** | SQLite real-book schema 4, protected Android Keystore credentials, separate PAPER research cache |
 | Desktop/web HAL viewer | `src/`, `backend/`, `server.ts`, `server.py` | Separate web product | Browser-origin-local portfolio, optional local Python market feed |
 
 **The two apps do not automatically share positions, history, model outputs or subscriptions.** Export/import only through documented, validated formats. The web viewer is not the canonical Android portfolio.
 
 ## Getting started on Android
 
-1. HAL Atlas 5.4.0 targets Android 8.0 and later. Rehearse the upgrade on a backed-up test installation before using a phone that holds the original trading book.
+1. HAL Atlas 5.5.1 targets Android 8.0 and later. Rehearse the upgrade on a backed-up test installation before using a phone that holds the original trading book.
 2. Open Settings to connect your read-only Upstox Analytics Token. Refresh market data and check the displayed timestamps before using marks.
 3. In **Position → Book**, review your existing legs or enter your HAL futures and protective puts. Check expiry, lots, units per lot and entry prices against your records.
 4. Use **Position** for performance, protection gaps, stress scenarios and hedge or rollover comparisons. Open **History** for completed trades, charges, funding and backups.
@@ -36,6 +36,8 @@ Data quality is explicit: retrieval time is not a trade time; incomplete chains 
 ## Run and test
 
 ### Android source
+
+The canonical Android Gradle project is `android/`; root Gradle launchers delegate to its pinned wrapper. See [5.5.1 verification evidence](android/docs/RELEASE-EVIDENCE-5.5.1.md). CI artifacts are unsigned, not approved for installation over a signed app.
 
 Requires **JDK 17**, Android **SDK 35** and Build Tools **35.0.0**, Gradle wrapper **8.10.2**, Node **22** and pinned npm packages.
 
@@ -85,4 +87,4 @@ The 4.6 source refactor removes stale generated files, adds an immutable PAPER l
 
 See [refactor audit and remaining tasks](docs/REFACTOR-4.6.md).
 
-**HAL Atlas 5.3.0 is the restore baseline.** Keep its signed APK and a separately verified data backup. The 5.4.0 candidate uses the same package ID and requires the original signing certificate.
+**HAL Atlas 5.3.0 is the restore baseline.** Keep its signed APK and a separately verified data backup. The 5.5.1 candidate uses the same package ID and requires the original signing certificate.
