@@ -87,9 +87,9 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
   useEffect(() => {
     setSettings(book.hedge);
   }, [hedgeSignature]);
-  const marked = C.mtm(book.legs, snapshot),
+  const marked = C.mtm(book.legs, snapshot, now),
     risk = A.risk(book.legs, snapshot, now),
-    ledger = A.ledger(book, snapshot);
+    ledger = A.ledger(book, snapshot, now);
   const updateLeg = (index: number, key: string, value: any) =>
     setDraft((old: any[]) =>
       old.map((l, i) =>
@@ -123,6 +123,8 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
   const save = () => {
     try {
       if (draft.length) C.validate(draft);
+      if (draft.some((l: any) => l.type === "FUT" && l.manual === 0))
+        throw Error("Manual futures marks must be positive. Clear or correct the zero mark.");
       const b = A.validateBook({ ...book, legs: draft });
       if (!updateBook(b))
         return setMessage(

@@ -204,7 +204,7 @@ export function createApp({
             }
           : null;
         const risk = A.risk(book.legs, effective, now()),
-          ledger = A.ledger(book, effective);
+          ledger = A.ledger(book, effective, now());
         context.market = market
           ? {
               quote: market.quote,
