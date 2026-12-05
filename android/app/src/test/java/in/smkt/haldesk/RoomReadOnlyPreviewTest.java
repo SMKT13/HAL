@@ -158,4 +158,45 @@ public class RoomReadOnlyPreviewTest {
   }
  }
 
+ @Test public void archiveReviewSeparatesMissingChangedIdenticalAndLocalOnlyRows()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.beginTransaction();
+   try{
+    JSONObject current=RoomNativeArchive.read(db);
+    JSONObject backup=new JSONObject(current.toString());
+    backup.getJSONArray("ledger").getJSONObject(0).put("grossPaise","9007199254740993");
+    backup.getJSONArray("positions").put(new JSONObject().put("id","older").put("payload",new JSONObject(backup.getJSONArray("positions").getJSONObject(0).getString("payload")).put("id","older").toString()));
+    db.execSQL("INSERT INTO PriceAlertEntity VALUES('local','above',5000,1)");
+    JSONObject updated=RoomNativeArchive.read(db);
+    JSONObject result=RoomArchiveReview.compare(backup.toString(),updated);
+    assertEquals(1,result.getLong("conflicts"));
+    assertEquals(1,result.getLong("archiveOnly"));
+    assertEquals(1,result.getLong("localOnly"));
+    assertEquals(1,result.getJSONObject("groups").getJSONObject("positions").getInt("identical"));
+    assertEquals(0,result.getInt("writes"));
+    assertEquals(1000L,Long.parseLong(RoomNativeArchive.read(db).getJSONArray("ledger").getJSONObject(0).getString("grossPaise")));
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+  }
+ }
+ @Test public void archiveReviewRejectsMalformedRowsAndNeverTreatsOldControlsAsMissing()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",new Object[]{"closed/NSE_FO|123","{}",1L});
+   db.beginTransaction();
+   try{
+    JSONObject current=RoomNativeArchive.read(db),older=new JSONObject(current.toString());
+    older.put("schema",1);older.remove("controls");
+    JSONObject review=RoomArchiveReview.compare(older.toString(),current);
+    assertFalse(review.getBoolean("controlsCovered"));
+    assertEquals(0,review.getLong("localOnly"));
+    JSONObject bad=new JSONObject(current.toString());
+    bad.getJSONArray("ledger").getJSONObject(0).put("grossPaise",9007199254740993L);
+    assertThrows(Exception.class,()->RoomArchiveReview.compare(bad.toString(),current));
+    bad.getJSONArray("ledger").getJSONObject(0).put("grossPaise","1000");
+    bad.getJSONArray("positions").put(bad.getJSONArray("positions").getJSONObject(0));
+    assertThrows(Exception.class,()->RoomArchiveReview.compare(bad.toString(),current));
+   }finally{db.endTransaction();}
+  }
+ }
+
 }
