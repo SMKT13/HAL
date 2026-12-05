@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 tools="$ANDROID_SDK_ROOT/build-tools/35.0.0"
 version=$(bash build.sh --version)
 python3 -E tests/check_release_identity.py
-out="build/atlas-${version%.*}"
+out="build/atlas-${version}"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.candidate.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT

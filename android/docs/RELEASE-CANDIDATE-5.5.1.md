@@ -1,0 +1,3 @@
+# HAL Atlas 5.5.1 unsigned candidate
+
+Source preparation only. Package in.smkt.haldesk, versionName 5.5.1, versionCode 62. Baseline b8d03da passed full CI run 47518797810. This version change requires fresh CI. Release script output and tested digest are scoped to the full patch version. No database or signer changes. The original signed baseline, actual populated legacy and Room rehearsals, exact unsigned digest, independent content audit and original-certificate signed-device upgrade remain required. Main-branch reconciliation and open financial/feature audit items remain incomplete. This is not a production-release or signing authorization.
