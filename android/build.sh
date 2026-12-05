@@ -29,6 +29,26 @@ fi
 npm test
 npm run test:ui
 if [ -x ./gradlew ]; then gradle_command=./gradlew; else gradle_command=gradle; fi
+# Resolve required SDK jars separately. Maven Central may temporarily throttle
+# large Robolectric downloads; retry only an HTTP 429, not a failed test,
+# compilation, lint, or other dependency error. Never skip SDK verification.
+sdk_log=$(mktemp)
+trap 'rm -f "$sdk_log"' EXIT
+for attempt in 1 2 3; do
+  if "$gradle_command" --no-daemon :app:prepareRobolectricSdks 2>&1 | tee "$sdk_log"; then
+    break
+  else
+    sdk_status=$?
+    if [[ "$attempt" == 3 ]] || ! grep -Eq 'Received status code 429|HTTP (Error )?429|429 Too Many Requests' "$sdk_log"; then
+      exit "$sdk_status"
+    fi
+    delay=$((attempt * 30))
+    echo "Robolectric SDK download rate limited; retrying in ${delay}s" >&2
+    sleep "$delay"
+  fi
+done
+rm -f "$sdk_log"
+trap - EXIT
 "$gradle_command" --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
 mkdir -p build
 "$bt/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "build/HAL-Atlas-v${version}-unsigned.apk"
