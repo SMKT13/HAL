@@ -9,6 +9,23 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 
 
+// Old native books used opened; newer records use openedDate. Conflicting
+// or invalid values are unknown rather than silently selecting one.
+fun recordedOpeningDate(p:JSONObject):java.time.LocalDate? {
+    val a=p.optString("openedDate","").takeUnless{it.isBlank()||it=="null"}
+    val b=p.optString("opened","").takeUnless{it.isBlank()||it=="null"}
+    if(a!=null&&b!=null&&a!=b)return null
+    return runCatching{java.time.LocalDate.parse(a?:b?:return null)}.getOrNull()
+}
+fun nativeExpiryTime(date:String):Long?=runCatching{
+    val d=java.time.LocalDate.parse(date)
+    val close=if(d>=java.time.LocalDate.parse("2026-12-07"))"15:45" else if(d>=java.time.LocalDate.parse("2026-08-03"))"15:40" else "15:30"
+    d.atTime(java.time.LocalTime.parse(close)).atZone(ist).toInstant().toEpochMilli()
+}.getOrNull()
+fun usableNativeMark(p:JSONObject,mark:ContractMark?,now:Long):Boolean {
+    val expiry=nativeExpiryTime(p.optString("expiry"))?:return false
+    return now<=expiry && mark!=null && now-mark.time in 0..180000 && mark.price.isFinite() && mark.price>0
+}
 data class ContractMark(val price:Double,val previous:Double?,val time:Long)
 class Marks(c:Context){
     private val prefs=settings(c)
@@ -33,21 +50,26 @@ class Marks(c:Context){
                     val raw=data.keys().asSequence().mapNotNull { data.optJSONObject(it) }
                         .first { it.optString("instrument_token")==key }
                     val previous=raw.optJSONObject("ohlc")?.optDouble("close")?.takeIf{it.isFinite()&&it>0}
-                    for(leg in legs) put(leg.id,ContractMark(quote.getDouble("last_price"),previous,provider))
+                    for(leg in legs){val p=JSONObject(leg.payload);val m=ContractMark(quote.getDouble("last_price"),previous,provider);if(usableNativeMark(p,m,now))put(leg.id,m)}
                 }
             }
         }
     }
 }
 fun totalMtm(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>):Double?{
-    if(legs.any{it.id !in marks})return null
+    val now=System.currentTimeMillis()
+    if(legs.any{!usableNativeMark(JSONObject(it.payload),marks[it.id],now)})return null
     return legs.sumOf{val j=JSONObject(it.payload);(marks.getValue(it.id).price-j.getDouble("entry"))*quantity(j)}
 }
 fun riskSignals(prefs:android.content.SharedPreferences,legs:List<FoPositionEntity>,ledger:List<TradeLedgerEntity>,marks:Map<String,ContractMark>):Map<String,String>{
     val messages=mutableMapOf<String,String>();val today=java.time.LocalDate.now(ist).toString()
-    var day=ledger.filter{JSONObject(it.payload).optString("date")==today}.sumOf{it.gross-it.fees}/100.0
-    var dayComplete=true
-    for(leg in legs){val p=JSONObject(leg.payload);val mark=marks[leg.id]
+    val now=System.currentTimeMillis()
+    // Native legacy ledger lacks a broker-confirmed prior settlement for
+    // closed overnight legs and fee completeness. Do not issue a daily-loss
+    // alert from lifetime gross. The authoritative session review is WebView.
+    var day=0.0
+    var dayComplete=false
+    for(leg in legs){val p=JSONObject(leg.payload);val mark=marks[leg.id]?.takeIf{usableNativeMark(p,it,now)}
         val qty=quantity(p);val buy=qty>0
         val expiry=java.time.LocalDate.parse(p.getString("expiry")).toEpochDay()-java.time.LocalDate.parse(today).toEpochDay()
         if(expiry in 0..3)messages["expiry/"+leg.id]="HAL "+p.getString("type")+" expires "+p.getString("expiry")
@@ -58,7 +80,7 @@ fun riskSignals(prefs:android.content.SharedPreferences,legs:List<FoPositionEnti
         if(stop.isFinite() && (if(buy)mark.price<=stop else mark.price>=stop))messages["stop/"+leg.id]="HAL stop-loss crossed"
         if(target.isFinite() && (if(buy)mark.price>=target else mark.price<=target))messages["target/"+leg.id]="HAL target reached"
         if(limit>0 && (entry-mark.price)*qty>=limit)messages["risk/"+leg.id]="Per-trade loss cap reached"
-        val reference=if(p.optString("opened")==today)entry else if(p.has("opened") && p.getString("opened")<today)mark.previous else null
+        val reference=if(recordedOpeningDate(p)?.toString()==today)entry else null
         if(reference==null)dayComplete=false else day+=(mark.price-reference)*qty
     }
     val cap=prefs.getString("dailyCap","0")!!.toDouble()

@@ -25,8 +25,8 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
   const [close, setClose] = useState({
       index: 0,
       lots: 1,
-      exit: 0,
-      fees: 0,
+      exit: "",
+      fees: "",
       date: A.istDate(),
     }),
     [cash, setCash] = useState({
@@ -757,7 +757,7 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
                       setClose({
                         ...close,
                         [key]:
-                          key === "date"
+                          key === "date" || key === "exit" || key === "fees"
                             ? e.target.value
                             : Number(e.target.value),
                       })
@@ -775,8 +775,8 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
                       book,
                       close.index,
                       close.lots,
-                      close.exit,
-                      close.fees,
+                      C.value(close.exit),
+                      C.value(close.fees),
                       close.date,
                     ),
                   );

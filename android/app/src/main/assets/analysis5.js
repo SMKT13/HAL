@@ -1,5 +1,6 @@
 /* HAL Desk 5: evidence-led post-market interpretation; read-only, deterministic, offline. */
 (function(root){'use strict';
+const E=typeof module==='object'&&module.exports?require('./engine4.js'):root.HAL4Engine;
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const arr=x=>Array.isArray(x)?x:[];
 const number=x=>finite(x)?x:null;
@@ -40,7 +41,7 @@ function benchmarkReview(m={},asOf,changePct){
  return {nifty,vix,relative,summary:finite(relative)?'HAL '+(relative>=0?'outperformed':'underperformed')+' Nifty 50 by '+Math.abs(relative)+' percentage points in the same-dated session; this is comparison, not proof of why HAL moved.':'Same-date, timestamped benchmark changes are unavailable, so relative outperformance is withheld.'};
 }
 function positionReview(book,valuation,confirmed,now,cached){
- const legs=arr(book?.legs),today=currentDay(now),active=legs.filter(l=>typeof l.expiry==='string'&&l.expiry>=today);
+ const legs=arr(book?.legs),today=currentDay(now),active=legs.filter(l=>E.expiryTime(l.expiry)>=now);
  const qty=l=>finite(l.lots)&&finite(l.lotSize)&&l.lots>0&&l.lotSize>0?l.lots*l.lotSize:0;
  const futures=active.filter(l=>l.type==='FUT'),puts=active.filter(l=>l.type==='PE'),futureUnits=futures.reduce((n,l)=>n+qty(l),0),putUnits=puts.reduce((n,l)=>n+qty(l),0);
  const earliestPut=puts.map(l=>l.expiry).sort()[0]||null;
@@ -50,7 +51,7 @@ function positionReview(book,valuation,confirmed,now,cached){
  const putUnitsAfter=puts.filter(l=>earliestPut&&l.expiry>earliestPut).reduce((n,l)=>n+qty(l),0);
  const gap=earliestPut&&futureUnitsAfter>putUnitsAfter;
  const invalidQuantity=active.some(l=>!qty(l));
- const expiryDays=earliestPut?Math.ceil((Date.parse(earliestPut+'T15:30:00+05:30')-now)/86400000):null;
+ const expiryDays=earliestPut?Math.ceil((E.expiryTime(earliestPut)-now)/86400000):null;
  const messages=[];
  if(legs.length&&!confirmed)messages.push('Saved broker positions are not confirmed; verify exact contracts and quantities before using this review.');
  if(invalidQuantity)messages.push('At least one active leg has invalid or missing lot quantity; coverage cannot be trusted.');

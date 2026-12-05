@@ -89,3 +89,10 @@ test('Saved source timestamps cannot convert stale data to live evidence',()=>{
  assert.equal(r.quality,'Historical / cached evidence');
  assert.equal(r.benchmark.relative,0.68);
 });
+
+test('daily review uses the date-aware derivative expiry boundary',()=>{
+ const expiry='2026-12-29',at=Date.parse(expiry+'T15:45:00+05:30');
+ const book={legs:[{type:'FUT',lots:1,lotSize:150,expiry},{type:'PE',lots:1,lotSize:150,expiry,strike:4400}]};
+ assert.equal(A.build({book,confirmed:true},at-1).position.putUnits,150);
+ assert.equal(A.build({book,confirmed:true},at+1).position.putUnits,0);
+});

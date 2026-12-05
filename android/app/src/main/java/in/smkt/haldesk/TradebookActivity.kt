@@ -56,15 +56,18 @@ class MainViewModel(app:Application):AndroidViewModel(app){
         .stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),DeskState())
     fun act(block:suspend ()->Unit){viewModelScope.launch{try{block()}catch(e:Exception){ui.update{it.copy(message=e.message?:"Operation failed")}}}}
     fun refresh(){if(ui.value.busy)return;ui.update{it.copy(busy=true,message="")};act{val r=research.load();ui.update{it.copy(research=r)}};act{try{val q=repo.refresh();val marks=runCatching{markFeed.load(dao.positions().first())}.getOrDefault(emptyMap());ui.update{it.copy(quote=q,marks=marks)}}finally{ui.update{it.copy(busy=false)}}}}
-    fun close(p:FoPositionEntity,exit:Double)=act{
+    fun close(p:FoPositionEntity,exit:Double,fees:Double,date:LocalDate)=act{
         val j=JSONObject(p.payload)
         require(exit.isFinite() && exit>=0 && (j.getString("type")!="FUT" || exit>0))
+        require(fees.isFinite() && fees>=0 && date<=LocalDate.now(ist))
+        val opened=recordedOpeningDate(j)
+        require(opened==null || !date.isBefore(opened)){"Close date precedes opening date"}
         val gross=(exit-j.getDouble("entry"))*j.getInt("lots")*j.getInt("lotSize")*(if(j.optString("side")=="SELL")-1 else 1)
-        val record=JSONObject().put("leg",j.put("id",p.id)).put("exit",exit).put("kind","close").put("date",LocalDate.now(ist))
+        val record=JSONObject().put("leg",j.put("id",p.id)).put("exit",exit).put("kind","close").put("date",date.toString()).put("fees",fees)
         db.withTransaction{
             check(dao.removeVersion(p.id,p.payload)==1){"Position changed; review before closing"}
             if(j.optString("instrumentKey").isNotBlank())dao.cache(CachedSnapshotEntity("closed/"+j.getString("instrumentKey"),"{}",System.currentTimeMillis()))
-            dao.log(TradeLedgerEntity(UUID.randomUUID().toString(),record.toString(),paise(gross),0))
+            dao.log(TradeLedgerEntity(UUID.randomUUID().toString(),record.toString(),paise(gross),paise(fees)))
         }
     }
 }
@@ -248,23 +251,23 @@ class TradebookActivity:ComponentActivity(){
             if(target!=v || !vm.prefs.contains("openingRows"))anchor=s.ledger.map{it.id}.toSet()
             target=v;vm.prefs.edit().putStringSet("openingRows",anchor).putString("startingLoss",v.toString()).putInt("months",m)
                 .putString("capital",a[2]).putString("dailyCap",a[3]).putString("tradeCap",a[4]).apply();vm.saveGoalSnapshot(JSONObject().put("startingLoss",v).put("months",m).put("capital",a[2]).put("dailyCap",a[3]).put("tradeCap",a[4]).toString())}
-        "close"->Form("Close locally",listOf("Actual exit price"),listOf(""),dismiss){a->val v=a[0].toDouble();require(v.isFinite()&&v>=0);vm.close(chosen!!,v)}
-        "log"->Form("Completed trade",listOf("Gross profit or loss","Charges","Date"),listOf("","0",LocalDate.now(ist).toString()),dismiss){a->
+        "close"->Form("Record completed close",listOf("Actual exit price","Actual charges (enter 0 only if confirmed)","Completed trade date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->val v=a[0].toDouble();val f=a[1].toDouble();val date=LocalDate.parse(a[2]);require(v.isFinite()&&v>=0&&f.isFinite()&&f>=0&&date<=LocalDate.now(ist));vm.close(chosen!!,v,f,date)}
+        "log"->Form("Completed trade",listOf("Gross profit or loss","Charges","Date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->
             val g=paise(a[0].toDouble());val f=paise(a[1].toDouble());require(f>=0 && LocalDate.parse(a[2])<=LocalDate.now(ist))
             vm.act{vm.dao.log(TradeLedgerEntity(UUID.randomUUID().toString(),JSONObject().put("date",a[2]).put("kind","close").toString(),g,f))}}
         "leg"->{val old=chosen?.let{JSONObject(it.payload)}?:JSONObject()
             Form("HAL contract",listOf("BUY or SELL","FUT, CE or PE","Expiry (YYYY-MM-DD)","Strike (options)","Lots","Units per lot","Entry price","Stop-loss (optional)","Target (optional)","Entry date (optional)"),
-                listOf(old.optString("side","BUY"),old.optString("type","FUT"),old.optString("expiry"),old.optString("strike"),old.optString("lots","1"),old.optString("lotSize"),old.optString("entry"),old.optString("stop"),old.optString("target"),old.optString("opened")),dismiss){a->
+                listOf(old.optString("side","BUY"),old.optString("type","FUT"),old.optString("expiry"),old.optString("strike"),old.optString("lots","1"),old.optString("lotSize"),old.optString("entry"),old.optString("stop"),old.optString("target"),(recordedOpeningDate(old)?.toString()?:"")),dismiss){a->
                 val side=a[0].uppercase();val type=a[1].uppercase();require(side in listOf("BUY","SELL") && type in listOf("FUT","CE","PE"))
                 LocalDate.parse(a[2]);val lots=a[4].toInt();val size=a[5].toInt();val entry=a[6].toDouble()
                 require(lots in 1..10000 && size in 1..100000 && entry.isFinite() && entry>=0 && (type!="FUT"||entry>0))
                 val id=chosen?.id?:UUID.randomUUID().toString()
-                if(old.optString("type")!=type || old.optString("expiry")!=a[2] ||
+                if(old.optString("type")!=type || old.optString("expiry")!=a[2] || old.optInt("lotSize")!=size ||
                     (type!="FUT" && old.optDouble("strike")!=a[3].toDoubleOrNull())) {
                     for(key in listOf("instrumentKey","manual","brokerMark","source","retrievedAt")) old.remove(key)
                 }
                 old.put("id",id).put("side",side).put("type",type).put("expiry",a[2]).put("lots",lots).put("lotSize",size).put("entry",entry)
-                if(a[9].isNotBlank()){require(LocalDate.parse(a[9])<=LocalDate.now(ist));old.put("opened",a[9])}else old.remove("opened")
+                if(a[9].isNotBlank()){val opened=LocalDate.parse(a[9]);require(opened<=LocalDate.now(ist)&&opened<=LocalDate.parse(a[2]));old.put("openedDate",a[9]).put("opened",a[9])}else{old.remove("openedDate");old.remove("opened")}
                 for((i,k) in listOf(7 to "stop",8 to "target")){if(a[i].isBlank())old.remove(k) else {val x=a[i].toDouble();require(x.isFinite()&&x>0);old.put(k,x)}}
                 if(type!="FUT"){val k=a[3].toDouble();require(k.isFinite()&&k>0);old.put("strike",k)}else old.remove("strike")
                 vm.saveLeg(FoPositionEntity(id,old.toString()),chosen)

@@ -36,3 +36,14 @@ test('Zero provider LTP is not a usable mark',()=>assert.equal(mark(f,{futures:[
 test('Expired contract with manual or provider mark stays unavailable',()=>{const t=Date.parse('2026-10-28T00:00:00Z');assert.equal(C.mark({...f,manual:5000},fixture,t).price,null);assert.equal(C.mtm([f,p1],fixture,t).total,null);});
 test('Legacy zero futures mark remains stored but unpriced',()=>{assert.equal(mark({...f,manual:0},fixture).price,null);assert.equal(mtm([{...f,manual:0}],fixture).total,null);});
 console.log(`${n} calculation checks passed. Synthetic lot size used only in tests.`);
+
+test('put bid preference never changes futures valuation',()=>{
+ const snap={...fixture,markMode:'bid',futures:[{expiry:f.expiry,lot_size:100,quote:{last_price:5000,bid:4990}}]};
+ assert.equal(mark(f,snap).price,5000);
+});
+test('missing listed lot size and failed refresh withhold automatic marks',()=>{
+ assert.equal(mark(f,{...fixture,futures:[{expiry:f.expiry,quote:{last_price:5000}}]}).price,null);
+ assert.equal(mark(f,{...fixture,researchUnavailable:true}).price,null);
+ assert.equal(mark(p1,{...fixture,failedExpiries:[p1.expiry]}).price,null);
+ assert.equal(mark({...p1,manual:0},{...fixture,researchUnavailable:true}).price,0);
+});

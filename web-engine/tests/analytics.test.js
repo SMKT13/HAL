@@ -22,3 +22,12 @@ test('Technical direction waits for completed history and fresh data',()=>{const
 test('News rejects executable URLs and tolerates malformed timestamps',()=>{assert.equal(A.safeURL('javascript:alert(1)'),null);assert.equal(A.safeURL('https://user:pass@example.com/'),null);const n=A.newsItems({key:[{heading:'HAL results',article_link:'https://example.com/hal',published_time:1e20},{heading:'Bad URL',article_link:'javascript:alert(1)'}]});assert.equal(n.length,1);assert.equal(n[0].published,null);});
 test('News grouping preserves materially different order values',()=>{const a={title:'HAL wins new aircraft order worth 100 crore',url:'https://example.com/1',published:stamp},b={...a,title:'HAL wins new aircraft order worth 200 crore',url:'https://example.com/2'};assert.equal(A.groupNews([a,b]).length,2);assert.equal(A.groupNews([a,{...a,url:'https://example.com/3'}]).length,1);});
 test('Financial ratios require matching quarterly and annual periods',()=>{const d={income:{income_statement:[{category:'revenue',history:[{period:'Q1',value:1000}]},{category:'net_profit',history:[{period:'Q1',value:100}]}]},cash:{cash_flow:[{category:'operating',history:[{period:'FY26',value:200}]}]},annual:{income_statement:[{category:'net_profit',history:[{period:'FY26',value:100}]}]}};assert.equal(A.financialSummary(d).margin,10);assert.equal(A.financialSummary(d).conversion,2);d.income.income_statement[1].history[0].period='Q2';d.annual.income_statement[0].history[0].period='FY25';assert.equal(A.financialSummary(d).margin,null);assert.equal(A.financialSummary(d).conversion,null);});
+
+test('Futures cannot be closed at zero; explicit fees required; zero put exit remains valid',()=>{
+ const b=book();
+ assert.throws(()=>A.closeLeg(b,0,1,0,0,'2026-10-15'),/Check closed/);
+ assert.throws(()=>A.closeLeg(b,0,1,5000,null,'2026-10-15'),/Check closed/);
+ assert.equal(A.closeLeg(b,1,1,0,0,'2026-10-15').journal[0].exit,0);
+ const invalid={...b,journal:[{id:'zero-future',kind:'close',date:'2026-10-15',leg:fut,exit:0,fees:0}]};
+ assert.throws(()=>A.validateBook(invalid),/Invalid close/);
+});

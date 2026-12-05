@@ -36,7 +36,9 @@ function mark(leg,snapshot,now=Date.now()){
  }
  if(finite(lot)&&lot!==leg.lotSize)return {price:null,source:'Lot size differs from the listed contract',mismatch:true};
  if(finite(leg.manual))return {price:leg.manual,source:'Manual mark',stamp:leg.manualAt||null,contract};
- if(snapshot?.markMode==='bid') {quote=contract?.bid;kind='Indicative bid';}else kind='Upstox LTP';
+ if(leg.type==='PE'&&snapshot?.markMode==='bid') {quote=contract?.bid;kind='Indicative bid';}else kind='Upstox LTP';
+ if(!finite(lot)||lot!==leg.lotSize)return {price:null,source:'Exact listed lot size unavailable'};
+ if(snapshot?.researchUnavailable||snapshot?.failedExpiries?.includes(leg.expiry))return {price:null,source:'Contract refresh needs review'};
  if(finite(quote)&&quote>0)return {price:quote,source:kind,stamp,contract};
  return {price:null,source:kind};
 }
