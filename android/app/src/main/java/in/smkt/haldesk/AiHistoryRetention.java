@@ -51,17 +51,43 @@ final class AiHistoryRetention {
         if(!id.matches("[A-Za-z0-9_-]{1,80}"))throw new Exception("Invalid AI history identifier.");
         JSONObject cleaned=prune(doc,now);JSONArray raw=cleaned.getJSONArray("items"),out=new JSONArray();
         boolean pinned=next.optBoolean("pinned",false);
+        String thread=next.optString("conversationId",id),title="";
         for(int i=0;i<raw.length();i++){
             JSONObject item=raw.getJSONObject(i);
+            if(title.isEmpty()&&thread.equals(item.optString("conversationId",item.optString("id",""))))title=item.optString("threadTitle","");
             if(item.optString("id").equals(id)){pinned=pinned||item.optBoolean("pinned",false);continue;}
             out.put(item);
         }
         next.put("pinned",pinned);
+        if(!title.isEmpty())next.put("threadTitle",title);
         out.put(next);
         JSONObject bounded=prune(new JSONObject().put("schema",1).put("items",out),now);
         if(bounded.getJSONArray("items").length()>MAX_RECORDS)
             throw new Exception("AI history record limit reached. Delete or export old reports before saving.");
         return bounded;
+    }
+    static String validatedTitle(String title)throws Exception {
+        if(title==null)throw new Exception("Invalid conversation title.");
+        String clean=title.trim();
+        if(clean.length()>100||clean.codePoints().anyMatch(Character::isISOControl))
+            throw new Exception("Use a conversation title of up to 100 characters without control characters.");
+        return clean;
+    }
+    static JSONObject renameThread(JSONObject doc,String thread,String title,long now)throws Exception {
+        if(thread==null||!thread.matches("[A-Za-z0-9_-]{1,80}"))throw new Exception("Invalid conversation identifier.");
+        String cleanTitle=validatedTitle(title);
+        JSONObject clean=prune(doc,now);
+        JSONArray records=clean.getJSONArray("items");
+        boolean found=false;
+        for(int i=0;i<records.length();i++){
+            JSONObject item=records.getJSONObject(i);
+            if(!thread.equals(item.optString("conversationId",item.optString("id",""))))continue;
+            if(cleanTitle.isEmpty())item.remove("threadTitle");else item.put("threadTitle",cleanTitle);
+            found=true;
+        }
+        if(!found)throw new Exception("Conversation not found.");
+        // Renaming is local metadata, not conversation activity or provider evidence.
+        return clean;
     }
     static JSONObject setPinned(JSONObject doc,String id,boolean pinned,long now)throws Exception {
         JSONObject clean=prune(doc,now);JSONArray records=clean.getJSONArray("items");

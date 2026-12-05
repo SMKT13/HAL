@@ -573,6 +573,10 @@ public final class MainActivity extends Activity {
             try{return aiHistory.list().toString();}
             catch(Exception error){return object("error","Encrypted AI history is unavailable; existing records have not been deleted.").toString();}
         }
+        @JavascriptInterface public String aiHistoryRename(String thread,String title){
+            try{if(!foreground)throw new Exception();return aiHistory.rename(thread,title).toString();}
+            catch(Exception error){return object("error","Conversation could not be renamed. Check the title and saved history.").toString();}
+        }
         @JavascriptInterface public String aiHistoryPin(String id,boolean pinned){
             try{return aiHistory.pin(id,pinned).toString();}
             catch(Exception error){return object("error","Could not update the selected AI history record.").toString();}

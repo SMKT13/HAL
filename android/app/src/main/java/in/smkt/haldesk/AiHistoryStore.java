@@ -147,6 +147,11 @@ final class AiHistoryStore {
                 ||(!java.util.Arrays.asList("local","copilot","research","deliberate","skills").contains(item.optString("mode"))&&!AiPolicy.isAgentMode(item.optString("mode"))))
                 throw new Exception("Invalid AI archive record.");
             Instant.parse(item.getString("createdAt"));
+            if(item.has("threadTitle")){
+                if(!(item.opt("threadTitle") instanceof String))throw new Exception("Invalid conversation title.");
+                String title=AiHistoryRetention.validatedTitle(item.getString("threadTitle"));
+                if(title.isEmpty())item.remove("threadTitle");else item.put("threadTitle",title);
+            }
             if(item.has("structured")&&!item.isNull("structured")&&(item.optJSONObject("structured")==null||item.getJSONObject("structured").toString().length()>16000))
                 throw new Exception("Invalid structured archive record.");
             // Separate imported threads from live conversations; archive content
@@ -180,6 +185,10 @@ final class AiHistoryStore {
         if(!plan.getString("ticket").equals(ticket))throw new Exception("AI history changed. Review the archive again.");
         if(plan.getInt("added")>0)write(plan.getJSONObject("next"));
         plan.remove("next");return plan;
+    }}
+    synchronized JSONObject rename(String thread,String title)throws Exception { synchronized(HISTORY_LOCK){
+        JSONObject next=AiHistoryRetention.renameThread(loadRaw(),thread,title,System.currentTimeMillis());
+        write(next);return next;
     }}
     synchronized JSONObject pin(String id,boolean pinned)throws Exception { synchronized(HISTORY_LOCK){
         JSONObject next=AiHistoryRetention.setPinned(loadRaw(),id,pinned,System.currentTimeMillis());write(next);return next;

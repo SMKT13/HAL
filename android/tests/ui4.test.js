@@ -1000,5 +1000,23 @@ await check('notification inbox includes undated funding warnings and fresh thre
   A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('saved conversation names are searchable and naming never changes the book',async()=>{
+ const x=await pageFor();
+ try{
+  const p=x.page;
+  await p.evaluate(()=>{
+   window.namedItems=[{id:'named1',conversationId:'thread1',question:'Synthetic question',reply:'Synthetic answer',mode:'local',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}];
+   HALNative.aiHistoryList=()=>JSON.stringify({items:namedItems});
+   HALNative.aiHistoryRename=(id,title)=>{namedItems=namedItems.map(x=>x.conversationId===id?{...x,threadTitle:title}:x);return JSON.stringify({items:namedItems});};
+  });
+  await nav(p,'ai','assistant');await click(p,'ai-history');await click(p,'ai-history-rename');
+  await p.locator('#thread-title').fill('December hedge review');await save(p);
+  await click(p,'ai-history');await p.locator('#ai-history-query').fill('December hedge');await click(p,'ai-history-search');
+  A.match(await p.locator('#modal-body').innerText(),/December hedge review/);
+  A.match(await p.locator('#modal-body').innerText(),/Synthetic question/);
+  A.equal(await p.evaluate(()=>rev),0);A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

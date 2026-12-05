@@ -107,4 +107,27 @@ public class AiHistoryStoreTest {
         assertThrows(Exception.class,()->open().reviewArchive(raw.toString()));
         assertEquals(stored,preferences.getString("history",""));
     }
+
+    @Test public void conversationTitleIsEncryptedInheritedAndExcludedFromProviderContext() throws Exception {
+        save(open(),"first");
+        save(open(),"second");
+        String originalTime=open().list().getJSONArray("items").getJSONObject(0).getString("updatedAt");
+        open().rename("thread","PRIVATE_THREAD_TITLE");
+        org.json.JSONArray items=open().list().getJSONArray("items");
+        assertEquals(2,items.length());
+        assertEquals(originalTime,items.getJSONObject(0).getString("updatedAt"));
+        for(int i=0;i<items.length();i++)assertEquals("PRIVATE_THREAD_TITLE",items.getJSONObject(i).getString("threadTitle"));
+        save(open(),"third");
+        items=open().list().getJSONArray("items");
+        assertEquals(3,items.length());
+        for(int i=0;i<items.length();i++)assertEquals("PRIVATE_THREAD_TITLE",items.getJSONObject(i).getString("threadTitle"));
+        assertFalse(preferences.getString("history","").contains("PRIVATE_THREAD_TITLE"));
+        assertFalse(open().context("thread","",true).toString().contains("PRIVATE_THREAD_TITLE"));
+        String ciphertext=preferences.getString("history","");
+        assertThrows(Exception.class,()->open().rename("thread","bad\nname"));
+        assertEquals(ciphertext,preferences.getString("history",""));
+        open().rename("thread","");
+        items=open().list().getJSONArray("items");
+        for(int i=0;i<items.length();i++)assertFalse(items.getJSONObject(i).has("threadTitle"));
+    }
 }

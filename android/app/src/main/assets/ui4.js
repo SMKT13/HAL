@@ -490,16 +490,16 @@ function showAiHistory(query=''){
  const cleaned=String(query||'').trim().slice(0,100);
  const needle=cleaned.toLowerCase();
  const records=aiHistoryRead().filter(item=>
-  !needle||(String(item.question||'')+' '+String(item.reply||'')).toLowerCase().includes(needle));
+  !needle||(String(item.threadTitle||'')+' '+String(item.question||'')+' '+String(item.reply||'')).toLowerCase().includes(needle));
  const content=records.length?records.map(item=>{
   const id=esc(item.id),label=(item.archiveOnly?'Restored archive · read only · ':item.mode==='local'?'On device · never sent as chat context · ':'')+(item.pinned?'Pinned':'Ordinary · expires after 90 days');
-  return '<section class="ai-history-item"><p class="fine">'+esc(when(item.updatedAt))+' · '+esc(label)+'</p><strong>'+esc(item.question||'AI review')+'</strong><p class="fine">'+esc((item.reply||'').slice(0,130))+'</p><div class="toolbar">'+
+  return '<section class="ai-history-item"><p class="fine">'+esc(when(item.updatedAt))+' · '+esc(label)+'</p>'+(item.threadTitle?'<h3>'+esc(item.threadTitle)+'</h3>':'')+'<strong>'+esc(item.question||'AI review')+'</strong><p class="fine">'+esc((item.reply||'').slice(0,130))+'</p><div class="toolbar">'+
     btn('ai-history-open','Read','data-id="'+id+'"')+(item.archiveOnly?'':btn('ai-history-continue','Continue','data-id="'+id+'"'))+
-    btn('ai-history-pin',item.pinned?'Unpin':'Pin','data-id="'+id+'" data-pinned="'+(item.pinned?'true':'false')+'"')+
+    btn('ai-history-rename','Rename conversation','data-id="'+id+'"')+btn('ai-history-pin',item.pinned?'Unpin':'Pin','data-id="'+id+'" data-pinned="'+(item.pinned?'true':'false')+'"')+
     btn('ai-history-delete','Delete','data-id="'+id+'"')+btn('ai-history-share','Share','data-id="'+id+'"')+'</div></section>';
  }).join(''):empty(cleaned?'No matching conversations':'No saved AI reports',cleaned?'Try a different search term.':'Approved AI answers are stored securely on this device.');
  modal('AI history · local only','<p class="fine">Ordinary reports expire 90 days after their last activity. Pinned reports remain until deleted. Deleting these records does not affect the HAL tradebook.</p>'+
-  '<label>Search saved questions and answers<input id="ai-history-query" maxlength="100" value="'+esc(cleaned)+'" placeholder="Search on this device"></label>'+
+  '<label>Search titles, questions and answers<input id="ai-history-query" maxlength="100" value="'+esc(cleaned)+'" placeholder="Search on this device"></label>'+
   '<div class="toolbar">'+btn('ai-history-search','Search')+btn('ai-history-reset','Show all')+'</div>'+
   '<div class="toolbar">'+btn('ai-archive-export','Encrypted AI archive')+btn('ai-archive-import','Restore AI archive')+'</div>'+content+(aiHistoryRead().length?'<div class="toolbar">'+btn('ai-history-clear','Delete all AI history')+'</div>':''),null,null);
 }
@@ -510,10 +510,21 @@ function aiHistoryUpdate(action,id,pin){
  if(action==='aiHistoryDelete')ui.localTurns=(ui.localTurns||[]).filter(x=>x.id!==id);
  showAiHistory();
 }
+function renameConversation(id){
+ const item=aiHistoryRead().find(x=>x.id===id);
+ if(!item)throw Error('Saved conversation not found.');
+ if(typeof N?.aiHistoryRename!=='function')throw Error('Conversation naming is available in the installed Android app.');
+ modal('Rename conversation','<p class="fine">Changes the local title for every saved turn in this conversation. Leave it blank to clear the title. This does not change the question, response, retention date or provider context.</p><label>Conversation title<input id="thread-title" maxlength="100" value="'+esc(item.threadTitle||'')+'"></label>','Save title',()=>{
+  const out=JSON.parse(N.aiHistoryRename(item.conversationId||item.id,text('thread-title')));
+  if(out.error)throw Error(out.error);
+  render();toast('Conversation title saved.');
+ });
+}
 function continueAI(id){
  const item=aiHistoryRead().find(x=>x.id===id);
  if(!item)throw Error('Saved conversation not found.');
  if(item.archiveOnly)throw Error('Restored archives are read-only and cannot become remote chat context.');
+ if(ui.pendingAI)native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;ui.share=false;
  ui.localTurns=[];ui.localThreadId='';ui.saveLocal=false;
  if(item.mode==='local'){
   ui.localThreadId=item.conversationId||item.id;
@@ -542,7 +553,7 @@ function aiConversationTranscript(){
   const navigation=pageCount>1?'<div class="toolbar">'+
    (page+1<pageCount?btn('ai-transcript-page','Older turns','data-page="'+(page+1)+'"'):'')+
    (page>0?btn('ai-transcript-page','Newer turns','data-page="'+(page-1)+'"'):'')+'</div>':'';
-  return card('Conversation · historical context','<div class="ai-thread">'+turns.map(item=>
+  return card(records[0].threadTitle||'Conversation · historical context','<div class="ai-thread">'+turns.map(item=>
    '<section class="ai-thread-turn"><div class="ai-thread-question">'+esc(item.question||'Question unavailable')+'</div>'+
    '<div class="ai-thread-response">'+aiStructuredView(item)+'</div>'+
    '<p class="fine">'+esc(when(item.updatedAt))+' · Historical answer, not a live market observation'+
@@ -1030,7 +1041,7 @@ function quickScenario(kind){
  ui.screen='position';ui.position='stress';ui.plan='stress';ui.result=E.scenario(book,m,scenarioParams());ui.resultAt=stamp();ui.reduction=null;
  if(!ui.result.complete)ui.advanced=true;render();window.scrollTo(0,0);
 }
-const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.page);render();},'ai-model-check':()=>{ui.aiModelCheck=null;native('aiModelCheck');toast('Checking Gemini model availability…');},'ai-history':()=>showAiHistory(),'ai-archive-export':()=>portableAI(null),'room-archive':()=>portableRoom(null),'ai-archive-import':()=>native('importBackup'),'ai-history-search':()=>showAiHistory($('ai-history-query')?.value||''),'ai-history-reset':()=>showAiHistory(),'ai-new-chat':()=>{if(ui.pendingAI)native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;ui.localTurns=[];ui.localThreadId='';ui.saveLocal=false;ui.share=false;ui.aiConversationId='';ui.includeChat=false;ui.ai=null;ui.question='';ui.aiError='';render();},'ai-history-continue':b=>continueAI(b.dataset.id),'ai-history-share':b=>native('aiHistoryShare',b.dataset.id),'ai-history-open':b=>showSavedAI(b.dataset.id),'ai-history-pin':b=>aiHistoryUpdate('aiHistoryPin',b.dataset.id,b.dataset.pinned!=='true'),'ai-history-delete':b=>aiHistoryUpdate('aiHistoryDelete',b.dataset.id),'ai-history-clear':()=>modal('Delete all AI history?','<p>This permanently deletes saved AI analysis and pinned research, but leaves all financial records unchanged.</p>','Delete',()=>{const out=JSON.parse(N.aiHistoryClear());if(out.error)throw Error(out.error);ui.localTurns=[];ui.localThreadId='';ui.aiConversationId='';ui.ai=null;ui.includeChat=false;ui.saveLocal=false;render();toast('AI history deleted.');}),'ai-brief':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'copilot',question:'Prepare my daily HAL intelligence brief. Explain verified market signals, my position and hedge risks, lifetime recovery implications only when supported, contrary evidence and next review conditions. Do not invent missing financial figures.'})},'ai-deep':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'deliberate',includePortfolio:ui.share,question:'Review my HAL position, market evidence, hedge and lifetime recovery from six perspectives. Compare alternatives and highlight invalidation and missing data.'})},'go-history':()=>navigate('history'),'bt-load':()=>request('candles','D',true),'bt-run':()=>{
+const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.page);render();},'ai-model-check':()=>{ui.aiModelCheck=null;native('aiModelCheck');toast('Checking Gemini model availability…');},'ai-history':()=>showAiHistory(),'ai-archive-export':()=>portableAI(null),'room-archive':()=>portableRoom(null),'ai-archive-import':()=>native('importBackup'),'ai-history-search':()=>showAiHistory($('ai-history-query')?.value||''),'ai-history-reset':()=>showAiHistory(),'ai-new-chat':()=>{if(ui.pendingAI)native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;ui.localTurns=[];ui.localThreadId='';ui.saveLocal=false;ui.share=false;ui.aiConversationId='';ui.includeChat=false;ui.ai=null;ui.question='';ui.aiError='';render();},'ai-history-continue':b=>continueAI(b.dataset.id),'ai-history-rename':b=>renameConversation(b.dataset.id),'ai-history-share':b=>native('aiHistoryShare',b.dataset.id),'ai-history-open':b=>showSavedAI(b.dataset.id),'ai-history-pin':b=>aiHistoryUpdate('aiHistoryPin',b.dataset.id,b.dataset.pinned!=='true'),'ai-history-delete':b=>aiHistoryUpdate('aiHistoryDelete',b.dataset.id),'ai-history-clear':()=>modal('Delete all AI history?','<p>This permanently deletes saved AI analysis and pinned research, but leaves all financial records unchanged.</p>','Delete',()=>{const out=JSON.parse(N.aiHistoryClear());if(out.error)throw Error(out.error);ui.localTurns=[];ui.localThreadId='';ui.aiConversationId='';ui.ai=null;ui.includeChat=false;ui.saveLocal=false;render();toast('AI history deleted.');}),'ai-brief':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'copilot',question:'Prepare my daily HAL intelligence brief. Explain verified market signals, my position and hedge risks, lifetime recovery implications only when supported, contrary evidence and next review conditions. Do not invent missing financial figures.'})},'ai-deep':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'deliberate',includePortfolio:ui.share,question:'Review my HAL position, market evidence, hedge and lifetime recovery from six perspectives. Compare alternatives and highlight invalidation and missing data.'})},'go-history':()=>navigate('history'),'bt-load':()=>request('candles','D',true),'bt-run':()=>{
  const p=D.rawCandles(s,'D');
  if(p.error)throw Error('Daily candle request failed. Refresh provider data before backtesting.');
  const cleaned=E.candles(p.raw),bars=E.completed(cleaned,'D',Date.now()).slice(-2000);
