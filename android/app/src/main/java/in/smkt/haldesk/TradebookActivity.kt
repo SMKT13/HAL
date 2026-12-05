@@ -32,14 +32,31 @@ private val green=Color(0xff00d084)
 private val red=Color(0xffff4d5e)
 private fun currency(x:Double)="₹%,.2f".format(java.util.Locale.forLanguageTag("en-IN"),x)
 data class DeskState(val positions:List<FoPositionEntity> = emptyList(),val bookReady:Boolean=false,val ledger:List<TradeLedgerEntity> = emptyList(),
-    val quote:Quote?=null,val message:String="",val busy:Boolean=false,val research:ResearchData?=null,val marks:Map<String,ContractMark> = emptyMap())
+    val quote:Quote?=null,val message:String="",val busy:Boolean=false,val research:ResearchData?=null,val marks:Map<String,ContractMark> = emptyMap(), val syncBusy:Boolean=false)
 class MainViewModel(app:Application):AndroidViewModel(app){
     private val db=TradebookDb.get(app)
     val dao=db.book()
     val prefs=settings(app)
     private val markFeed=Marks(app)
     private val broker=Broker(app,db)
-    fun sync()=act{val n=broker.sync();ui.update{it.copy(message="Broker sync reviewed "+n+" HAL contracts")}}
+    private val pendingSync=MutableStateFlow<BrokerPreview?>(null)
+    internal val syncReview=pendingSync.asStateFlow()
+    fun sync(){
+        if(ui.value.syncBusy)return
+        pendingSync.value=null
+        ui.update{it.copy(syncBusy=true,message="Retrieving read-only broker preview…")}
+        act{try{pendingSync.value=broker.preview();ui.update{it.copy(message="Review broker differences before saving")}}
+            finally{ui.update{it.copy(syncBusy=false)}}}
+    }
+    fun cancelSync(){if(!ui.value.syncBusy){pendingSync.value=null;ui.update{it.copy(message="Broker preview cancelled; no changes applied")}}}
+    fun approveSync(){
+        if(ui.value.syncBusy)return
+        val preview=pendingSync.value?:return
+        pendingSync.value=null
+        ui.update{it.copy(syncBusy=true)}
+        act{try{val n=broker.apply(preview);ui.update{it.copy(message="Applied "+n+" explicitly approved broker records",marks=emptyMap())}}
+            finally{ui.update{it.copy(syncBusy=false)}}}
+    }
     fun test()=act{broker.test();ui.update{it.copy(message="Upstox profile connected")}}
     private val research=Research(app)
     fun saveLeg(row:FoPositionEntity,before:FoPositionEntity?)=act{db.withTransaction{
@@ -98,6 +115,7 @@ class TradebookActivity:ComponentActivity(){
 }
 @Composable private fun Terminal(vm:MainViewModel,initialTab:Int){
     val s by vm.state.collectAsState()
+    val brokerReview by vm.syncReview.collectAsState()
     var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(initialTab)}
     var dialog by remember{mutableStateOf("")}
     var chosen by remember{mutableStateOf<FoPositionEntity?>(null)}
@@ -174,7 +192,7 @@ class TradebookActivity:ComponentActivity(){
                 }}
             }
             2->{Panel("Portfolio overview"){StatTiles(listOf("Net live MTM" to (totalMtm(s.positions,freshMarks)?.let(::currency)?:"Marks pending"),"Open legs" to s.positions.size.toString()))
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={chosen=null;dialog="leg"}){Text("Add leg")};OutlinedButton(onClick={vm.sync()}){Text("Sync Upstox")}}}
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={chosen=null;dialog="leg"}){Text("Add leg")};OutlinedButton(onClick={vm.sync()},enabled=!s.syncBusy){Text(if(s.syncBusy)"Retrieving…" else "Review Upstox sync")}}}
                 val legs=s.positions.map{JSONObject(it.payload)}
                 if(q!=null && freshSpot!=null && legs.isNotEmpty()){
                     val gs=legs.map{j->val iv=s.research?.takeUnless{it.note.startsWith("Cached")}?.chain?.takeIf{it.expiry==j.getString("expiry")}?.rows?.singleOrNull{it.strike==j.optDouble("strike")}?.let{if(j.optString("type")=="PE") it.iv else it.callIv}
@@ -237,6 +255,17 @@ class TradebookActivity:ComponentActivity(){
                 Details("Free data"){var yahoo by remember{mutableStateOf(vm.prefs.getBoolean("yahoo",true))};for((key,label) in listOf("nse" to "NSE Public","news" to "Google News RSS")){var active by remember{mutableStateOf(vm.prefs.getBoolean(key,true))};Text(label);Switch(active,{active=it;vm.prefs.edit().putBoolean(key,it).apply()})};Text("Yahoo Finance");Switch(yahoo,{yahoo=it;vm.prefs.edit().putBoolean("yahoo",it).apply()})}}
         }
     }}}
+    brokerReview?.let{preview->
+        val plan=preview.plan
+        AlertDialog(onDismissRequest={vm.cancelSync()},title={Text("Review read-only Upstox import")},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("No broker orders are sent. Saved positions are never closed or removed by sync.")
+                plan.review.forEach{Text(it)}
+                plan.conflicts.forEach{Text(it,color=red)}
+                Text(if(plan.conflicts.isNotEmpty())"Resolve these differences manually before applying any records." else "${plan.writes.size} proposed local changes. Review expires after two minutes.")
+            }},confirmButton={TextButton(onClick={vm.approveSync()},enabled=!s.syncBusy&&plan.conflicts.isEmpty()&&plan.writes.isNotEmpty()){Text("Apply reviewed changes")}},
+            dismissButton={TextButton(onClick={vm.cancelSync()}){Text("Cancel")}})
+    }
     val dismiss={dialog=""}
     when(dialog){
         "alert"->Form("HAL spot alert",listOf("Condition: above / below / mtm above / mtm below","Threshold"),listOf("above",""),dismiss){a->
