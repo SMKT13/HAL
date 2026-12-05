@@ -457,7 +457,27 @@ await check('AI exact evidence consent, portfolio opt-out, reply and cancellatio
 await check('FinBERT stays opt-in and light/dark responsive layouts fit',async()=>{A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='finbertInstall'))).length,0);await nav(p,'research','news');await click(p,'model-install');A.equal((await p.evaluate(()=>calls.filter(c=>c[0]==='finbertInstall'))).length,1);await p.locator('#settings').click();await p.getByText('Appearance',{exact:true}).click();await p.locator('#theme').selectOption('light');await save(p);A.ok(await p.locator('body.light').count());for(const width of [320,390,768]){await p.setViewportSize({width,height:844});await nav(p,'position','overview');A.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))}const qa=path.resolve(__dirname,'../../qa');fs.mkdirSync(qa,{recursive:true});await p.setViewportSize({width:390,height:844});await p.screenshot({path:qa+'/today-light.png',fullPage:true});await p.locator('#settings').click();await p.getByText('Appearance',{exact:true}).click();await p.locator('#theme').selectOption('dark');await save(p);await p.screenshot({path:qa+'/today-dark.png',fullPage:true});A.deepEqual(x.errors,[])});
 
 await check('hedge assumptions survive refresh rendering',async()=>{await nav(p,'position','hedge');await p.locator('#hg-budget').fill('12345');await p.locator('#hg-through').fill('2026-11-23');await p.locator('#hg-budget').blur();await emit(p,'research',{section:'status',fetched_at_iso:ts,data:{status:'NORMAL_OPEN'}});A.equal(await p.locator('#hg-budget').inputValue(),'12345');A.equal(await p.locator('#hg-through').inputValue(),'2026-11-23');await emit(p,'idle',{});A.equal(await p.locator('#hg-budget').inputValue(),'12345');A.equal(await p.locator('#hg-through').inputValue(),'2026-11-23');});
-await check('resume clears a cancelled loading state',async()=>{await emit(p,'loading',{});A.equal(await p.locator('#refresh').isDisabled(),true);await emit(p,'lifecycle',{state:'resumed'});A.equal(await p.locator('#refresh').isDisabled(),false)});
+await check('resume clears a cancelled loading state without disrupting a focused hedge input',async()=>{
+ const input=p.locator('#hg-budget');
+ await input.focus();
+ const before=await input.inputValue();
+ await emit(p,'loading',{});
+ A.equal(await p.locator('#refresh').isDisabled(),true);
+ A.equal(await input.inputValue(),before);
+ A.equal(await input.evaluate(el=>document.activeElement===el),true);
+ await emit(p,'lifecycle',{state:'resumed'});
+ A.equal(await p.locator('#refresh').isDisabled(),false);
+ A.equal(await input.inputValue(),before);
+ A.equal(await input.evaluate(el=>document.activeElement===el),true);
+ await emit(p,'loading',{});
+ await emit(p,'error',{code:'network_unavailable'});
+ A.equal(await p.locator('#refresh').isDisabled(),false);
+ A.match(await p.locator('#notice').innerText(),/Network unavailable/);
+ A.equal(await input.inputValue(),before);
+ A.equal(await input.evaluate(el=>document.activeElement===el),true);
+ await input.blur();
+ await emit(p,'snapshot',snap);
+});
 await check('option chain displays nested provider volume and OI',async()=>{await emit(p,'snapshot',snap);await nav(p,'technicals','markets');const card=p.locator('section.card').filter({has:p.getByRole('heading',{name:'Option chain',exact:true})});A.match(await card.innerText(),/1,000/);A.match(await card.innerText(),/5,000/);});
 await check('new quote invalidates prior computed scenario',async()=>{await nav(p,'position','stress');await p.locator('#sc-spot').fill('4800');await p.locator('#scenario-advanced').evaluate(el=>el.open=true);await p.locator('#sc-iv').fill('30');await click(p,'scenario');A.match(await p.locator('main').innerText(),/Scenario results/);await emit(p,'snapshot',snap);A.match(await p.locator('main').innerText(),/Choose a question to begin/);});
 await check('failed persistence keeps saved book intact',async()=>{await nav(p,'position','book');const before=await p.evaluate(()=>JSON.stringify(saved));await click(p,'edit');await p.locator('#leg-entry').fill('4000');await p.evaluate(()=>window.forceSaveFailure=true);await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/synthetic disk failure/);A.equal(await p.evaluate(()=>JSON.stringify(saved)),before);await p.evaluate(()=>window.forceSaveFailure=false);await p.locator('#modal-cancel').click();});
