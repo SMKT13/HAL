@@ -1,13 +1,9 @@
-const KEY = "hal_viewer_session";
+let currentViewerKey = "";
 export function viewerKey() {
-  try {
-    return sessionStorage.getItem(KEY) || "";
-  } catch {
-    return "";
-  }
+  return currentViewerKey;
 }
 export function setViewerKey(value: string) {
-  sessionStorage.setItem(KEY, value.trim());
+  currentViewerKey = value.trim();
 }
 export async function api(path: string, body?: any) {
   const response = await fetch(path, {

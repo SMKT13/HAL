@@ -59,22 +59,27 @@ export function MarketsView({
     : null;
   useEffect(() => {
     if (tab !== "chart" || !container.current) return;
-    const el = container.current,
-      style = getComputedStyle(document.documentElement);
+    const el = container.current;
+    const themeOptions = () => {
+      const style = getComputedStyle(document.documentElement);
+      return {
+        layout: {
+          background: {
+            type: ColorType.Solid,
+            color: style.getPropertyValue("--card").trim(),
+          },
+          textColor: style.getPropertyValue("--mut").trim(),
+        },
+        grid: {
+          vertLines: { visible: false },
+          horzLines: { color: style.getPropertyValue("--line").trim() },
+        },
+      };
+    };
     const chart = createChart(el, {
       height: 420,
       width: el.clientWidth,
-      layout: {
-        background: {
-          type: ColorType.Solid,
-          color: style.getPropertyValue("--card").trim(),
-        },
-        textColor: style.getPropertyValue("--mut").trim(),
-      },
-      grid: {
-        vertLines: { visible: false },
-        horzLines: { color: style.getPropertyValue("--line").trim() },
-      },
+      ...themeOptions(),
       timeScale: { timeVisible: frame !== "D" },
       localization: {
         locale: "en-IN",
@@ -134,7 +139,15 @@ export function MarketsView({
       chart.applyOptions({ width: el.clientWidth }),
     );
     observer.observe(el);
+    const themeObserver = new MutationObserver(() =>
+      chart.applyOptions(themeOptions()),
+    );
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
     return () => {
+      themeObserver.disconnect();
       observer.disconnect();
       chart.remove();
     };

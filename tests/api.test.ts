@@ -255,7 +255,7 @@ test("structured perspectives cannot overwrite server provenance", async () => {
       book: A.emptyBook(),
     });
     assert.equal(r.status, 200);
-    assert.equal(r.data.source, "gemini-3.8-flash");
+    assert.equal(r.data.source, "gemini-2.5-flash");
     assert.equal(r.data.grounded, false);
   } finally {
     await f.close();

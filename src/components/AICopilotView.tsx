@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { api, when } from "../utils/api";
 import { Panel, Notice, Tabs, Field, Link } from "./UI";
 export function AICopilotView({ book, initialMode = "deliberate" }: any) {
@@ -10,6 +10,10 @@ export function AICopilotView({ book, initialMode = "deliberate" }: any) {
     [result, setResult] = useState<any>(null),
     [config, setConfig] = useState<any>(null);
   const requestRevision = useRef(0);
+  const bookSignature = useMemo(() => JSON.stringify(book), [book]);
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
   useEffect(() => {
     api("/api/config")
       .then(setConfig)
@@ -25,7 +29,7 @@ export function AICopilotView({ book, initialMode = "deliberate" }: any) {
     return () => {
       requestRevision.current++;
     };
-  }, [mode, JSON.stringify(book)]);
+  }, [mode, bookSignature]);
   const run = async () => {
     const revision = ++requestRevision.current;
     setBusy(true);

@@ -15,7 +15,18 @@ function validate(legs){
  }
  return legs;
 }
-function mark(leg,snapshot){
+// Preserve legacy saved marks, but never value expired unreconciled legs or zero futures.
+// HAL is an NSE single-stock derivative, not an index derivative.
+// Normal session cutoff only; special exchange sessions may need an override.
+// NSE/FAOP/74467 (effective 2026-08-03); NSE/FAOP/77356 (2026-12-07).
+const expiryTime=d=>{
+ if(!validDate(d))return NaN;
+ const close=d>='2026-12-07'?'15:45:00':d>='2026-08-03'?'15:40:00':'15:30:00';
+ return Date.parse(d+'T'+close+'+05:30');
+};
+function mark(leg,snapshot,now=Date.now()){
+ if(!Number.isFinite(now)||!Number.isFinite(expiryTime(leg.expiry))||expiryTime(leg.expiry)<now)return {price:null,source:'Expired or invalid contract; reconcile actual close'};
+ if(leg.type==='FUT'&&leg.manual===0)return {price:null,source:'Manual futures mark must be positive'};
  let quote=null,lot=null,kind='Unavailable',stamp=null,contract=null;
  if(leg.type==='FUT'){
   const c=(snapshot?.futures||[]).find(x=>x.expiry===leg.expiry);contract=c?.quote;quote=c?.quote?.last_price;lot=c?.lot_size;stamp=c?.quote?.quote_as_of;
@@ -29,8 +40,8 @@ function mark(leg,snapshot){
  if(finite(quote)&&quote>0)return {price:quote,source:kind,stamp,contract};
  return {price:null,source:kind};
 }
-function mtm(legs,snapshot){
- const rows=legs.map(l=>{const m=mark(l,snapshot);return {...l,...m,pnl:finite(m.price)?(m.price-l.entry)*l.lots*l.lotSize:null};});
+function mtm(legs,snapshot,now=Date.now()){
+ const rows=legs.map(l=>{const m=mark(l,snapshot,now);return {...l,...m,pnl:finite(m.price)?(m.price-l.entry)*l.lots*l.lotSize:null};});
  const complete=rows.length>0&&rows.every(x=>finite(x.pnl));
  return {rows,complete,total:complete?rows.reduce((sum,l)=>sum+l.pnl,0):null};
 }
@@ -52,6 +63,6 @@ function freshness(snapshot,now=Date.now()){
  if(times.some(t=>t>now+60000))return 'Check device/provider clock';
  return times.some(t=>now-t>120000)?'Older market quote':'Recent market quote';
 }
-const api={finite,value,validDate,validate,mark,mtm,payoff,lotFor,freshness};
+const api={finite,value,validDate,expiryTime,validate,mark,mtm,payoff,lotFor,freshness};
 if(typeof module!=='undefined'&&typeof require==='function')module.exports=api;root.HALCore=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

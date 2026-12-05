@@ -35,11 +35,24 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
       date: A.istDate(),
       note: "",
     });
+  const legsSignature = useMemo(() => JSON.stringify(book.legs), [book.legs]);
+  const fundingSignature = useMemo(
+    () => JSON.stringify(book.funding),
+    [book.funding],
+  );
+  const hedgeSignature = useMemo(
+    () => JSON.stringify(book.hedge),
+    [book.hedge],
+  );
   useEffect(() => {
     setDraft(structuredClone(book.legs));
     setHedge(null);
     setScenarioResult(null);
-  }, [JSON.stringify(book.legs)]);
+    setClose((old) => ({
+      ...old,
+      index: book.legs.length ? Math.min(old.index, book.legs.length - 1) : 0,
+    }));
+  }, [legsSignature]);
   const latestBook = useRef(book);
   latestBook.current = book;
   const comparisonContext = useMemo(
@@ -70,13 +83,13 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
   const hedge = inputsChanged || expired ? null : comparison;
   useEffect(() => {
     setFunding(book.funding);
-  }, [JSON.stringify(book.funding)]);
+  }, [fundingSignature]);
   useEffect(() => {
     setSettings(book.hedge);
-  }, [JSON.stringify(book.hedge)]);
-  const marked = C.mtm(book.legs, snapshot),
+  }, [hedgeSignature]);
+  const marked = C.mtm(book.legs, snapshot, now),
     risk = A.risk(book.legs, snapshot, now),
-    ledger = A.ledger(book, snapshot);
+    ledger = A.ledger(book, snapshot, now);
   const updateLeg = (index: number, key: string, value: any) =>
     setDraft((old: any[]) =>
       old.map((l, i) =>
@@ -110,6 +123,8 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
   const save = () => {
     try {
       if (draft.length) C.validate(draft);
+      if (draft.some((l: any) => l.type === "FUT" && l.manual === 0))
+        throw Error("Manual futures marks must be positive. Clear or correct the zero mark.");
       const b = A.validateBook({ ...book, legs: draft });
       if (!updateBook(b))
         return setMessage(
@@ -445,10 +460,15 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
                   )
                 )
                   return setMessage("Enter non-negative funding values.");
-                updateBook({
+                const saved = updateBook({
                   ...book,
                   funding: { ...funding, at: new Date().toISOString() },
                 });
+                if (!saved)
+                  return setMessage(
+                    "Funding snapshot was not saved. Your inputs have been retained; retry saving.",
+                  );
+                setMessage("Funding snapshot saved.");
               }}
             >
               Save funding snapshot
@@ -747,6 +767,7 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
               ))}
             </div>
             <button
+              disabled={!book.legs.length}
               onClick={() => {
                 try {
                   const saved = updateBook(
@@ -809,7 +830,7 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
             <button
               onClick={() => {
                 try {
-                  updateBook(
+                  const saved = updateBook(
                     A.validateBook({
                       ...book,
                       journal: [
@@ -818,6 +839,12 @@ export function PositionsView({ book, updateBook, snapshot, goAI }: any) {
                       ],
                     }),
                   );
+                  if (!saved)
+                    return setMessage(
+                      "Journal entry was not saved. Your inputs have been retained; retry saving.",
+                    );
+                  setCash((old) => ({ ...old, amount: 0, note: "" }));
+                  setMessage("Journal entry added.");
                 } catch (e: any) {
                   setMessage(e.message);
                 }

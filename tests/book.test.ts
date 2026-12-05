@@ -35,6 +35,7 @@ const legacy = () => ({
   realized: -7000,
   costs: 50,
 });
+const valuationTime = Date.parse("2026-10-17T04:03:00Z");
 const leg = () => ({
   type: "FUT",
   expiry: "2026-12-31",
@@ -128,8 +129,8 @@ test("bid marking uses provider bid and never changes entry or quantities", () =
         },
       ],
     };
-  assert.equal(C.mtm([l], s).total, 15000);
-  assert.equal(C.mtm([l], { ...s, markMode: "bid" }).total, 13500);
+  assert.equal(C.mtm([l], s, valuationTime).total, 15000);
+  assert.equal(C.mtm([l], { ...s, markMode: "bid" }, valuationTime).total, 13500);
   assert.equal(l.entry, 5000);
 });
 test("legacy realized totals survive subsequent actual close without double-counting settlements", () => {
@@ -171,10 +172,10 @@ test("full option quotes retain their own provider price and timestamp", () => {
       },
     ],
   };
-  const result = C.mark(l, s);
+  const result = C.mark(l, s, valuationTime);
   assert.equal(result.price, 100);
   assert.equal(result.stamp, "2026-10-17T04:01:00Z");
-  assert.equal(C.mark(l, { ...s, markMode: "bid" }).price, 99);
+  assert.equal(C.mark(l, { ...s, markMode: "bid" }, valuationTime).price, 99);
 });
 
 test("option marks never substitute retrieval time for an unknown provider time", () => {
@@ -189,10 +190,10 @@ test("option marks never substitute retrieval time for an unknown provider time"
       ],
     };
     for (const snapshot of [chain, { chains: { [l.expiry]: chain } }]) {
-      const result = C.mark(l, snapshot);
+      const result = C.mark(l, snapshot, valuationTime);
       assert.equal(result.price, quote ? 100 : 90);
       assert.equal(result.stamp, null);
-      const bid = C.mark(l, { ...snapshot, markMode: "bid" });
+      const bid = C.mark(l, { ...snapshot, markMode: "bid" }, valuationTime);
       assert.equal(bid.price, quote ? 99 : 89);
       assert.equal(bid.stamp, null);
     }

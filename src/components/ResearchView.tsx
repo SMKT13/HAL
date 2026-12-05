@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { A } from "../utils/engine";
 import { number, when } from "../utils/api";
 import { Panel, Notice, Tabs, Metric, Field, Link } from "./UI";
@@ -19,15 +19,21 @@ export function ResearchView({
       category: "Other",
       date: A.istDate(),
     });
+  const requestRevision = useRef(0);
   const packet = research["fundamentals:D:" + statement],
     summary = A.financialSummary(packet?.data);
-  const refresh = () =>
-    fetchResearch("fundamentals", "D", statement).catch((e: any) =>
-      setError(e.message),
-    );
-  useEffect(() => {
+  const refresh = () => {
+    const revision = ++requestRevision.current;
     setError("");
+    return fetchResearch("fundamentals", "D", statement).catch((e: any) => {
+      if (revision === requestRevision.current) setError(e.message);
+    });
+  };
+  useEffect(() => {
     refresh();
+    return () => {
+      requestRevision.current++;
+    };
   }, [statement]);
   return (
     <div className="view-stack">

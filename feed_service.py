@@ -1,6 +1,5 @@
 """Private loopback worker. The Node gateway is the only public listener."""
 import json
-import os
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
 import server

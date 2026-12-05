@@ -158,7 +158,6 @@ try {
   });
   await context.addInitScript(
     ({ book }) => {
-      sessionStorage.setItem("hal_viewer_session", "qa-viewer");
       if (!localStorage.getItem("hal_desk_v2"))
         localStorage.setItem("hal_desk_v2", JSON.stringify(book));
     },
@@ -287,6 +286,9 @@ try {
   });
   await page.clock.install({ time: new Date(now) });
   await page.goto(base);
+  await page.getByRole("button", { name: "Desk settings" }).click();
+  await page.getByLabel("Viewer key").fill("qa-viewer");
+  await page.getByRole("button", { name: "Connect & refresh" }).click();
   await page
     .getByRole("heading", { name: "Clarity for your HAL book." })
     .waitFor();
@@ -641,6 +643,9 @@ try {
   assert.equal(saved.journal[0].amount, 25);
   assert.equal(saved.notes[0].text, "Retained after reload");
   assert.equal(saved.preferences.theme, "light");
+  // Viewer credentials intentionally live only in memory, unlike the saved book.
+  await page.getByText("Connect your viewer key in Desk Settings to load market data.", {exact:true}).waitFor();
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("hal_viewer_session")), null);
   assert.ok(
     await page.evaluate(() => !!localStorage.getItem("hal_before_import_v2")),
   );
@@ -659,7 +664,9 @@ try {
     12,
   );
   await page.getByLabel("Theme", { exact: true }).selectOption("dark");
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  assert.equal(await page.getByLabel("Viewer key").inputValue(), "");
+  await page.getByLabel("Viewer key").fill("qa-viewer");
+  await page.getByRole("button", { name: "Connect & refresh" }).click();
   // Freshness also advances on the overview and open book without a comparison.
   for (const screen of ["Overview", "Position Desk"]) {
     await nav(screen);

@@ -103,20 +103,26 @@ def load(section="candles", frame="D", statement="consolidated"):
         raise upstox_feed.FeedError("invalid_research_request")
     if section == "patterns" and frame != "D":
         raise upstox_feed.FeedError("invalid_research_request")
-    token = os.environ.get("UPSTOX_ACCESS_TOKEN", "")
+    token = os.environ.get("UPSTOX_ACCESS_TOKEN", "").strip()
     # A token rotation invalidates cached responses without logging the credential.
     cache_key = (section, frame, statement, hashlib.sha256(token.encode()).hexdigest())
     ttl = 21600 if section == "fundamentals" else 30 if section == "hedges" else 60 if section in ("status", "chain") else 900
     with LOCK:
         old = CACHE.get(cache_key)
-        if old and time.time() - old[0] < ttl:
+        if old and time.monotonic() - old[0] < ttl:
             return old[1]
     data, errors = {}, {}
-    def field(name, path, params=None):
+    def fetch_field(name, path, params=None):
         try:
-            data[name] = api(path, params or {}, token)
+            return name, api(path, params or {}, token), None
         except upstox_feed.FeedError as exc:
-            errors[name] = str(exc)
+            return name, None, str(exc)
+    def field(name, path, params=None):
+        _, value, err = fetch_field(name, path, params)
+        if err is None:
+            data[name] = value
+        else:
+            errors[name] = err
     if section == "filings":
         data, errors = filings()
     elif section == "chain":
@@ -140,7 +146,12 @@ def load(section="candles", frame="D", statement="consolidated"):
                 jobs.append((name, endpoint, {"type": statement, "fs": "true"} if name in ("cash", "balance") else {}))
             # Three concurrent read-only requests bound the nine-feed response time.
             with ThreadPoolExecutor(max_workers=3) as pool:
-                list(pool.map(lambda job: field(job[0], base + job[1], job[2]), jobs))
+                results = list(pool.map(lambda job: fetch_field(job[0], base + job[1], job[2]), jobs))
+            for name, value, err in results:
+                if err is None:
+                    data[name] = value
+                else:
+                    errors[name] = err
         elif section in ("candles", "patterns"):
             today = dt.datetime.now(IST).date()
             unit, interval, days = {"D": ("days", 1, 450), "15m": ("minutes", 15, 25), "1h": ("hours", 1, 80)}[frame]
@@ -157,5 +168,5 @@ def load(section="candles", frame="D", statement="consolidated"):
         with LOCK:
             if len(CACHE) > 32:
                 CACHE.clear()
-            CACHE[cache_key] = (time.time(), result)
+            CACHE[cache_key] = (time.monotonic(), result)
     return result

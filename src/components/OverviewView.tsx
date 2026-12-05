@@ -6,7 +6,7 @@ import { useFreshnessClock } from "../utils/useFreshnessClock";
 export function OverviewView({ market, snapshot, book, goAI, navigate }: any) {
   const now = useFreshnessClock(!!snapshot);
   const risk = A.risk(book.legs, snapshot, now),
-    ledger = A.ledger(book, snapshot);
+    ledger = A.ledger(book, snapshot, now);
   const spot = snapshot?.spot?.last_price ?? market?.quote?.price,
     prev = snapshot?.spot?.prev_close ?? market?.quote?.prev_close;
   const change = spot && prev ? (spot / prev - 1) * 100 : null;
