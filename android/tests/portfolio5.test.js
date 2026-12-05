@@ -89,3 +89,49 @@ test('no open book has zero net, not fabricated open positions',()=>{
  A.equal(r.complete,true);A.equal(r.net,0);
  A.equal(r.rows.length,0);
 });
+
+const sessionDay='2026-11-16',priorDay='2026-11-13',sessionNow=Date.parse(sessionDay+'T11:00:00+05:30');
+function sessionFixture(){
+ const f0={...f(null),manualAt:null,instrumentKey:'F'},p0={...put(null),manualAt:null,instrumentKey:'P'};
+ let b={...E.emptyBook(),legs:[f0,p0]};
+ b=E.closeLeg(b,'f',1,5050,100,sessionDay,{now:sessionNow,id:'session-close'});
+ b=E.recordCash(b,'fee',25,sessionDay,'',{now:sessionNow});
+ b=E.recordCash(b,'settlement',20000,sessionDay,'',{now:sessionNow});
+ b=E.recordCash(b,'funding',50000,sessionDay,'',{now:sessionNow});
+ const at=new Date(sessionNow-1000).toISOString(),q=price=>({price,quoteAt:at,tradeAt:at,retrievedAt:at,source:'REST'});
+ const market={contracts:[{...f0},{...p0}],quotes:{F:q(5100),P:q(25)}};
+ const input={priorDate:priorDay,confirmed:true,charges:150,rows:[{id:'f',openingLots:2,priorMark:5000},{id:'p',openingLots:0,priorMark:null}]};
+ return {b,market,input};
+}
+test('session review uses overnight settlement basis, today's new trades, partial closes and exact actual costs',()=>{
+ const {b,market,input}=sessionFixture(),before=JSON.stringify(b);
+ const review=P.prepareSession(b,input,sessionNow),v=P.sessionPnl(b,market,review,sessionNow);
+ A.equal(v.complete,true, v.reason);near(v.gross,(5100-5000)*150+(5050-5000)*150+(25-38.9)*150);
+ near(v.net,v.gross-150);near(v.charges,150);
+ A.equal(v.rows.find(r=>r.id==='f').closedLots,1);
+ A.equal(v.rows.find(r=>r.id==='p').boughtLots,1);
+ A.equal(JSON.stringify(b),before);
+});
+test('session review rejects missing consent, unknown or insufficient charges and impossible opening quantities',()=>{
+ const {b,input}=sessionFixture();
+ for(const patch of [{confirmed:false},{charges:null},{charges:124},{priorDate:sessionDay},{rows:[{id:'f',openingLots:3,priorMark:5000},input.rows[1]]},{rows:[{id:'f',openingLots:2,priorMark:null},input.rows[1]]}]){
+  A.throws(()=>P.prepareSession(b,{...input,...patch},sessionNow));
+ }
+});
+test('session review withholds stale, manual, wrong-day and changed-book valuations',()=>{
+ const {b,market,input}=sessionFixture(),review=P.prepareSession(b,input,sessionNow);
+ A.equal(P.sessionPnl(b,market,null,sessionNow).net,null);
+ A.equal(P.sessionPnl(b,market,review,sessionNow+E.DAY).net,null);
+ A.equal(P.sessionPnl(b,market,review,sessionNow+121000).net,null);
+ A.equal(P.sessionPnl(b,{...market,failure:'market_integrity_review'},review,sessionNow).net,null);
+ const manual={...b,legs:b.legs.map(l=>({...l,manual:1}))};
+ A.equal(P.sessionPnl(manual,market,review,sessionNow).net,null);
+ const changed={...b,legs:b.legs.map(l=>({...l,entry:l.entry+1}))};
+ A.equal(P.sessionPnl(changed,market,review,sessionNow).net,null);
+});
+test('fully closed same-day put with explicit zero overnight lots needs no live mark',()=>{
+ const p={...put(null),manualAt:null};
+ const b=E.closeLeg({...E.emptyBook(),legs:[p]},'p',1,50,10,sessionDay,{now:sessionNow,id:'done'});
+ const review=P.prepareSession(b,{priorDate:priorDay,confirmed:true,charges:10,rows:[{id:'p',openingLots:0,priorMark:null}]},sessionNow);
+ const v=P.sessionPnl(b,{},review,sessionNow);A.equal(v.complete,true,v.reason);near(v.net,(50-38.9)*150-10);
+});

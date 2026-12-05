@@ -569,9 +569,32 @@ const sectionGroups = {
  position: [['book','Active positions'],['risk','Risk and hedge management'],['hedge','Find a hedge'],['stress','Stress test'],['break-even','Lifetime recovery'],['history','Trade history'],['journal','Journal and funding']]
 };
 function portfolioOverview(l,r){
- const audit=P5.audit(book,l);
- return card('Trading P&L',tile('Open P&L',money(audit.consistent?audit.open:null))+tile('Today’s P&L','Unavailable','Comparable prior-session marks and executions required')+tile('Lifetime net realised',money(audit.consistent?audit.bookedNet:null))+tile('Lifetime net P&L',money(audit.consistent?audit.net:null))+`<details id="portfolio-accounting"${ui.accountingOpen?' open':''}><summary>Accounting details</summary>${v5PortfolioPanel(book,l)}${row('Margin',money(book.funding.margin))}</details>`)+row('Hedge quantity coverage',pct(r.coverage))+(r.warnings.length?reviews(r.warnings.slice(0,1)):'')+
+ const audit=P5.audit(book,l),session=P5.sessionPnl(book,market(),ui.sessionReview);
+ return card('Trading P&L',tile('Open P&L',money(audit.consistent?audit.open:null))+`<div id="session-pnl">${tile('Today’s P&L',money(session.net),session.complete?'Manually reconciled saved book · current REST marks':session.reason)}${session.complete?row('Session gross',money(session.gross))+row('Actual session charges',money(session.charges))+row('Prior session',date(session.priorDate)):''}${btn('session-reconcile',session.complete?'Review session inputs':'Reconcile session')}</div>`+tile('Lifetime net realised',money(audit.consistent?audit.bookedNet:null))+tile('Lifetime net P&L',money(audit.consistent?audit.net:null))+`<details id="portfolio-accounting"${ui.accountingOpen?' open':''}><summary>Accounting details</summary>${v5PortfolioPanel(book,l)}${row('Margin',money(book.funding.margin))}</details>`)+row('Hedge quantity coverage',pct(r.coverage))+(r.warnings.length?reviews(r.warnings.slice(0,1)):'')+
  (book.legs.length?`<details class="card disclosure" id="portfolio-expiry"${ui.expiryReviewOpen?' open':''}><summary>Expiry and settlement details</summary>${v5ExpiryPanel(false)}</details><details class="card disclosure" id="portfolio-review"${ui.visitReviewOpen?' open':''}><summary>Review changes since last visit</summary>${card('Since your last visit',changeView())}<p class="fine">Not today's P&L. The comparison uses two compatible recorded observations, not an exchange-session accounting period.</p>${btn('period-review','Review checkpoints')}</details>`:'');
+}
+function reconcileSession(){
+ if(storageError)throw Error('Recover the saved book before reconciliation.');
+ const inv=P5.sessionInventory(book);
+ if(inv.errors.length)throw Error(inv.errors.join(' '));
+ const previous=ui.sessionReview?.day===inv.day&&ui.sessionReview.signature===inv.signature?ui.sessionReview:null;
+ const fields=inv.rows.map((g,i)=>{
+  const old=previous?.rows.find(x=>x.id===g.id);
+  return '<section class="review-item"><strong>'+esc((g.type==='FUT'?'Future':num(g.strike)+' PE')+' · '+date(g.expiry))+'</strong>'+
+   row('Recorded entry / premium',money(g.entry))+row('Remaining / closed today',g.openLots+' / '+g.closedLots+' lots × '+g.lotSize)+
+   input('session-lots-'+i,'Lots carried in from previous session',old?.openingLots??'')+
+   input('session-mark-'+i,'Previous session close / futures settlement (₹)',old?.priorMark??'')+'</section>';
+ }).join('');
+ modal('Reconcile today’s trading session','<p class="fine">Use your broker statement to enter the actual preceding trading-session date, carried-in lots and exact contract marks. Enter 0 carried-in lots for today-only trades. All remaining and closed lots must be recorded in this saved book. Today-only buys are inferred from that confirmed quantity identity, not from a market-price guess.</p>'+
+  input('session-prior','Previous trading-session date',previous?.priorDate??'','date')+
+  fields+row('Already itemised charges today',money(inv.recordedFees))+input('session-charges','Total actual session charges (₹)',previous?.charges??'')+
+  '<p class="fine">Enter all charges, including opening fees. This is a separate review only, not a new ledger fee. Funding/settlement cash is excluded. Unrecorded/native-only trades and imported aggregate history are not valued here; confirm all activity is represented before using this figure. Current-session REST marks must be fresh. Review inputs remain in this session and are not a permanent statement.</p>'+
+  '<label><input type="checkbox" id="session-confirm">I checked the exchange session dates, all opening lots and exact prior marks, today’s entries/exits, and complete charges against broker records. No omitted or duplicate transactions (including native-only or undated imported records).</label>',
+  'Calculate session P&L',()=>{
+   if(P5.sessionInventory(book).signature!==inv.signature)throw Error('The saved trades changed. Reopen session reconciliation.');
+   ui.sessionReview=P5.prepareSession(book,{priorDate:text('session-prior'),charges:value('session-charges'),confirmed:$('session-confirm').checked,rows:inv.rows.map((g,i)=>({id:g.id,openingLots:value('session-lots-'+i),priorMark:value('session-mark-'+i)}))});
+   render();
+  });
 }
 function marketOverview(m){
  const expiries=[...new Set(m.contracts.filter(c=>c.type==='FUT'&&E.expiryTime(c.expiry)>=Date.now()).map(c=>c.expiry))].sort();
@@ -881,6 +904,7 @@ const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.pag
 
 Object.assign(actions,{
  'go-book':()=>navigate('position','book'),'go-risk':()=>navigate('position','risk'),
+ 'session-reconcile':reconcileSession,
  'go-analysis':()=>navigate('technicals','analysis'),
  'chart-range':b=>{if(!['1D','1W','1M','3M','1Y'].includes(b.dataset.id))return;ui.chartRange=b.dataset.id;request('candles',chartFrame());render();},
  'chart-style':b=>{if(!['line','candles'].includes(b.dataset.id))return;ui.chartStyle=b.dataset.id;render();},

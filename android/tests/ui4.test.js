@@ -798,5 +798,31 @@ await check('settings are committed atomically; a failed database write does not
   A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('session P&L requires explicitly reconciled lots, marks and charges; does not write book',async()=>{
+ const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
+ try{
+  const p=x.page;await emit(p,'snapshot',snap);await nav(p,'position','overview');
+  const report=p.locator('#session-pnl');
+  A.match(await report.innerText(),/Unavailable/);
+  await click(p,'session-reconcile');
+  await p.locator('#session-prior').fill('2026-10-30');
+  await p.locator('#session-lots-0').fill('2');
+  await p.locator('#session-mark-0').fill('4900');
+  await p.locator('#session-lots-1').fill('0');
+  await p.locator('#session-charges').fill('100');
+  await p.locator('#modal-save').click();
+  A.match(await p.locator('#modal-error').innerText(),/Confirm/);
+  await p.locator('#session-confirm').check();await save(p);
+  A.match(await report.innerText(),/31,565\.00/);
+  A.match(await report.innerText(),/Manually reconciled/);
+  A.equal(await p.evaluate(()=>rev),0);
+  await emit(p,'error',{code:'network_unavailable'});
+  A.match(await report.innerText(),/Unavailable/);
+  A.match(await report.innerText(),/Market refresh needs review/);
+  A.equal(await p.evaluate(()=>rev),0);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
