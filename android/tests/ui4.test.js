@@ -400,7 +400,38 @@ await check('destructive import previews ledger loss and failed native save neve
  await ic.close();
 });
 await check('REST multi-leg accounting and missing data state',async()=>{await emit(p,'snapshot',snap);await nav(p,'position','overview');A.match(await p.locator('main').innerText(),/23,460/);await emit(p,'snapshot',{...snap,option_rows:[]});A.match(await p.locator('main').innerText(),/Unavailable/);await emit(p,'snapshot',snap)});
-await check('mixed-expiry scenario rejects later horizon, zero spot remains zero',async()=>{await nav(p,'position','stress');await p.locator('#sc-horizon').fill('2026-12-01');await p.locator('#scenario-advanced').evaluate(el=>el.open=true);await p.locator('#sc-iv').fill('30');await click(p,'scenario');A.match(await p.locator('main').innerText(),/Scenario unavailable/);await p.locator('#sc-horizon').fill('');await p.locator('#sc-spot').fill('0');await click(p,'scenario');A.ok(!(await p.locator('main').innerText()).includes('23,460.00'))});
+await check('mixed-expiry scenario rejects later horizon, zero spot remains zero without changing live P&L',async()=>{
+ const before=await p.evaluate(()=>JSON.stringify(saved));
+ await nav(p,'position','stress');
+ const output=p.locator('[data-calculation-output]');
+ await p.locator('#sc-horizon').fill('2026-12-01');
+ await p.locator('#scenario-advanced').evaluate(el=>el.open=true);
+ await p.locator('#sc-iv').fill('30');
+ await click(p,'scenario');
+ A.match(await output.innerText(),/Scenario unavailable/);
+ A.match(await output.innerText(),/Horizon exceeds an open-leg expiry/);
+ await p.locator('#sc-horizon').fill('');
+ await p.locator('#sc-spot').fill('0');
+ await click(p,'scenario');
+ A.equal(await p.locator('#sc-spot').inputValue(),'0');
+ A.match(await output.innerText(),/Scenario results/);
+ // The observed constant futures basis is 5000 - 4950 = 50.
+ // Zero hypothetical spot must therefore produce a 50 futures model
+ // price, not the current 5000 mark. The real portfolio remains priced
+ // independently above the stress-test disclosure.
+ const future=output.locator('tbody tr').filter({has:p.getByRole('cell',{name:'Future',exact:true})});
+ A.equal(await future.locator('td').nth(1).innerText(),'₹50.00');
+ A.equal(await future.locator('td').nth(2).innerText(),'300');
+ const numeric=text=>Number(text.replace(/[₹,]/g,'').replace('−','-').trim());
+ A.ok(Math.abs(numeric(await future.locator('td').nth(3).innerText())-(50-4927.35)*300)<0.01);
+ const put=output.locator('tbody tr').filter({has:p.getByRole('cell',{name:'4500 PE',exact:true})});
+ const modelPut=numeric(await put.locator('td').nth(1).innerText());
+ const expectedPut=4500*Math.exp(-0.06*(E.expiryTime(PUT.expiry)-now)/(365*E.DAY));
+ A.ok(Math.abs(modelPut-expectedPut)<0.1,'Zero-spot put model must match discounted strike');
+ A.ok(Math.abs(numeric(await output.locator('.hero-value').innerText())-((50-4927.35)*300+(expectedPut-38.9)*150))<1);
+ A.match(await p.locator('section.card').filter({has:p.getByRole('heading',{name:'Trading P&L',exact:true})}).innerText(),/23,460\.00/);
+ A.equal(await p.evaluate(()=>JSON.stringify(saved)),before);
+});
 await check('failed refresh visibly retains observations',async()=>{await emit(p,'error',{code:'network_unavailable'});A.match(await p.locator('#notice').innerText(),/Network unavailable/)});
 await check('completed candles render the chart without obsolete scanner controls',async()=>{const candles=Array.from({length:260},(_,i)=>{const c=4000+i*3+Math.sin(i/5)*40;return [new Date(now-(260-i)*E.DAY).toISOString(),c-2,c+15,c-12,c,1000+i]});for(const section of ['candles','patterns'])await emit(p,'research',{section,frame:'D',fetched_at_iso:ts,data:{history:{candles}}});await nav(p,'technicals','markets');A.ok(await p.locator('#market-chart canvas').count());A.ok(!(await p.locator('#toast').innerText()).includes('is not a function'));A.equal(await p.evaluate(()=>document.querySelector('#market-chart').querySelectorAll('canvas').length>=2),true);A.equal(await p.locator('[data-action="patterns"]').count(),0);A.ok(!(await p.locator('main').innerText()).includes('1970'));A.deepEqual(x.errors,[])});
 await check('evidence-led HAL daily analysis renders and never changes the broker book',async()=>{
