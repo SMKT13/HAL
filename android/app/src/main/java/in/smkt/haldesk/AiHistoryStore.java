@@ -104,6 +104,15 @@ final class AiHistoryStore {
         }
         write(AiHistoryRetention.upsert(loadRaw(),item,System.currentTimeMillis()));
     }}
+    /** Local deterministic answers share encrypted retention, never provider context. */
+    synchronized void saveLocal(String id,String threadId,String question,String reply)throws Exception {
+        if(id==null||!id.startsWith("local-")||threadId==null||!threadId.startsWith("local-")
+                ||question==null||question.trim().isEmpty()||reply==null||reply.trim().isEmpty())
+            throw new Exception("Invalid local conversation.");
+        save(id,threadId,question,"local",new JSONObject().put("reply",reply)
+            .put("source","On device").put("generatedAt",Instant.now().toString()),
+            new JSONObject().put("portfolioIncluded",true));
+    }
     synchronized JSONObject pin(String id,boolean pinned)throws Exception { synchronized(HISTORY_LOCK){
         JSONObject next=AiHistoryRetention.setPinned(loadRaw(),id,pinned,System.currentTimeMillis());write(next);return next;
     }}

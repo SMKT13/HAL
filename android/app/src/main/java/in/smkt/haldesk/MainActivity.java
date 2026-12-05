@@ -542,6 +542,15 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void aiHistoryShare(String id){
             runOnUiThread(()->shareAiHistory(id));
         }
+        @JavascriptInterface public String aiSaveLocal(String id,String threadId,String question,String reply){
+            try {
+                if(!foreground)throw new Exception("App not in foreground.");
+                aiHistory.saveLocal(id,threadId,question,reply);
+                return object("ok",true).toString();
+            } catch(Exception error){
+                return object("error","Local conversation could not be saved securely. Existing history is preserved.").toString();
+            }
+        }
         @JavascriptInterface public String aiHistoryList(){
             try{return aiHistory.list().toString();}
             catch(Exception error){return object("error","Encrypted AI history is unavailable; existing records have not been deleted.").toString();}

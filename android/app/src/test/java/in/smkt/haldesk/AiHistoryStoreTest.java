@@ -49,6 +49,20 @@ public class AiHistoryStoreTest {
         assertEquals(0, open().list().getJSONArray("items").length());
     }
 
+    @Test public void localTurnsAreEncryptedAndNeverSharedAsProviderContext() throws Exception {
+        open().saveLocal("local-first","local-thread","Private local question","Private local answer");
+        String encrypted=preferences.getString("history","");
+        assertFalse(encrypted.contains("Private local"));
+        JSONObject item=open().list().getJSONArray("items").getJSONObject(0);
+        assertEquals("local",item.getString("mode"));
+        assertEquals("Private local answer",item.getString("reply"));
+        assertTrue(item.getBoolean("portfolioIncluded"));
+        assertEquals(0,open().context("local-thread","",true).getJSONArray("conversation").length());
+        assertEquals(0,open().context("local-thread","",false).getJSONArray("conversation").length());
+        assertThrows(Exception.class,()->open().saveLocal("remote-id","local-thread","q","a"));
+        assertEquals(1,open().list().getJSONArray("items").length());
+    }
+
     @Test public void wrongKeyCannotOverwriteUnreadableHistory() throws Exception {
         save(open(), "report1");
         String original = preferences.getString("history", "");

@@ -160,6 +160,15 @@ function reviewSummary(input,checkpoints,period='since-review',now=Date.now()){
  if(!E.finite(changes.bookedNet))result.warnings.push('At least one checkpoint lacks a recorded realised balance or charge total.');
  return result;
 }
-const api={latestReview,canCaptureReview,strategy,priority,compareReduction,businessReview,reviewSummary,reviewPeriods};
+// No background scheduling: policy gates already-observed market notifications.
+// Portfolio expiry/settlement warnings are not hidden by market quiet hours.
+function marketAlertAllowed(items,trigger,now=Date.now(),quiet=true){
+ if(!Number.isFinite(now)||typeof trigger!=='string'||!trigger||!Array.isArray(items))return false;
+ const ist=new Date(now+330*60000),hour=ist.getUTCHours();
+ if(quiet&&(hour>=22||hour<8))return false;
+ return !items.some(x=>x&&x.group==='Market'&&(x.trigger||x.id)===trigger&&
+  Number.isFinite(Date.parse(x.at))&&now-Date.parse(x.at)<3600000);
+}
+const api={marketAlertAllowed,latestReview,canCaptureReview,strategy,priority,compareReduction,businessReview,reviewSummary,reviewPeriods};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;root.HAL4Workflow=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

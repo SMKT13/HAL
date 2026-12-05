@@ -25,6 +25,11 @@ final class AiConversationContext {
             if (item == null) continue;
             String thread = item.optString("conversationId", item.optString("id", ""));
             if (!conversationId.equals(thread)) continue;
+            // Local deterministic answers and their questions are never remote context.
+            if ("local".equals(item.optString("mode")) || thread.startsWith("local-")) {
+                excluded++;
+                continue;
+            }
             if (item.optBoolean("portfolioIncluded", false) &&
                 (!allowPortfolio || activeRevision == null || !activeRevision.equals(item.optString("bookRevision", "")))) {
                 excluded++;

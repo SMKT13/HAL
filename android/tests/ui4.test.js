@@ -699,5 +699,44 @@ await (async()=>{
     });
   }finally{await run.context.close();}
 })();
+await browser.close();browser=await launch();
+await check('on-device chat is temporary by default and saved only to the private history bridge on opt-in',async()=>{
+ const x=await pageFor();
+ try{
+  const p=x.page;
+  await p.evaluate(()=>{
+   window.localHistoryFixture=[];
+   HALNative.aiHistoryList=()=>JSON.stringify({items:localHistoryFixture});
+   HALNative.aiSaveLocal=(id,threadId,question,reply)=>{
+    if(window.rejectLocalHistory)return JSON.stringify({error:'synthetic encrypted storage failure'});
+    localHistoryFixture.push({id,conversationId:threadId,question,reply,mode:'local',source:'On device',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+    return JSON.stringify({ok:true});
+   };
+  });
+  await nav(p,'ai','assistant');
+  A.equal(await p.locator('#ai-save-local').isChecked(),false);
+  await p.getByRole('button',{name:'Review my hedge',exact:true}).click();
+  A.match(await p.locator('main').innerText(),/Temporary/);
+  A.equal(await p.evaluate(()=>localHistoryFixture.length),0);
+  await p.locator('#ai-save-local').check();
+  await p.getByRole('button',{name:'Review my hedge',exact:true}).click();
+  A.match(await p.locator('main').innerText(),/Saved securely/);
+  A.equal(await p.evaluate(()=>localHistoryFixture.length),1);
+  await p.getByRole('button',{name:'New conversation',exact:true}).click();
+  A.equal(await p.locator('#ai-save-local').isChecked(),false);
+  await p.getByRole('button',{name:'History',exact:true}).click();
+  A.match(await p.locator('#modal-body').innerText(),/never sent as chat context/);
+  await click(p,'ai-history-continue');
+  A.match(await p.locator('main').innerText(),/Saved securely/);
+  A.equal(await p.locator('#ai-use-history').count(),0);
+  await p.locator('#ai-save-local').check();
+  await p.evaluate(()=>window.rejectLocalHistory=true);
+  await p.getByRole('button',{name:'Review my hedge',exact:true}).click();
+  A.match(await p.locator('#toast').innerText(),/not saved/);
+  A.equal(await p.evaluate(()=>localHistoryFixture.length),1);
+  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='ai').length),0);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

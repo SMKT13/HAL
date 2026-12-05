@@ -177,3 +177,17 @@ test('expired unreconciled positions outrank missing prices and connection warni
  const connected=W.priority({book:expired,risk,valuation,market:m},true,NOW);
  A.equal(connected.action,'go-book');A.match(connected.title,/expired/i);
 });
+
+test('market alert quiet hours in IST and per-trigger cooldown are deterministic',()=>{
+ const at=s=>Date.parse('2026-11-02T'+s+':00+05:30');
+ A.equal(W.marketAlertAllowed([],'up',at('07:59')),false);
+ A.equal(W.marketAlertAllowed([],'up',at('08:00')),true);
+ A.equal(W.marketAlertAllowed([],'up',at('21:59')),true);
+ A.equal(W.marketAlertAllowed([],'up',at('22:00')),false);
+ A.equal(W.marketAlertAllowed([],'up',at('22:00'),false),true);
+ const prior=[{group:'Market',trigger:'up',at:new Date(at('10:00')).toISOString()}];
+ A.equal(W.marketAlertAllowed(prior,'up',at('10:59')),false);
+ A.equal(W.marketAlertAllowed(prior,'up',at('11:00')),true);
+ A.equal(W.marketAlertAllowed(prior,'down',at('10:01')),true);
+ A.equal(W.marketAlertAllowed(prior,'up',NaN),false);
+});
