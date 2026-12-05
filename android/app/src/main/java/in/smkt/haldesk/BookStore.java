@@ -3,6 +3,7 @@ import android.content.*;
 import android.database.Cursor;
 import android.database.sqlite.*;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 /** Atomic snapshots. Never wipes legacy WebView data or silently resets corrupt records. */
@@ -77,8 +78,92 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
  }
  synchronized JSONObject save(String payload,long expected)throws Exception{
   JSONObject valid=BookValidator.parse(payload);if(expected<0)throw new Exception("invalid_revision");SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
-  try{if(db.getVersion()!=schemaAtOpen)throw new Exception("revision_conflict_reload_required");if(schemaAtOpen==2 && (seen<0 || seen!=AtlasCompat.serial(db)))throw new Exception("revision_conflict_reload_required");JSONObject old=read(db,"book");long rev=old.getLong("revision");if(rev!=expected)throw new Exception("revision_conflict_reload_required");if(!old.isNull("book"))db.execSQL("INSERT OR REPLACE INTO recovery SELECT * FROM book WHERE id=1");
+  try{if(db.getVersion()!=schemaAtOpen)throw new Exception("revision_conflict_reload_required");if(schemaAtOpen==2 && (seen<0 || seen!=AtlasCompat.serial(db)))throw new Exception("revision_conflict_reload_required");JSONObject old=read(db,"book");long rev=old.getLong("revision");if(rev!=expected)throw new Exception("revision_conflict_reload_required");if(!old.isNull("book")){
+    if(schemaAtOpen==1)archiveCurrent(db);
+    db.execSQL("INSERT OR REPLACE INTO recovery SELECT * FROM book WHERE id=1");
+   }
    long next=rev+1,now=System.currentTimeMillis();valid.put("revision",next);String encoded=valid.toString();ContentValues v=new ContentValues();v.put("id",1);v.put("revision",next);v.put("payload",encoded);v.put("digest",digest(encoded));v.put("updated_at",now);if(db.insertWithOnConflict("book",null,v,SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new Exception("book_save_failed");if(schemaAtOpen==2){AtlasCompat.write(db,valid);seen=AtlasCompat.serial(db);}db.setTransactionSuccessful();return new JSONObject().put("ok",true).put("revision",next).put("updatedAt",now);
+  }finally{db.endTransaction();}
+ }
+ // Keep three prior persisted v1 book revisions. The old singleton remains
+ // readable by older APKs. Do not reinterpret or archive Room v2 mirrors.
+ private boolean hasArchive(SQLiteDatabase db){
+  try(Cursor c=db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name='atlas_recovery'",null)){return c.moveToFirst();}
+ }
+ private void archiveCurrent(SQLiteDatabase db){
+  db.execSQL("CREATE TABLE IF NOT EXISTS atlas_recovery(revision INTEGER PRIMARY KEY,payload TEXT NOT NULL,digest TEXT NOT NULL,updated_at INTEGER NOT NULL)");
+  db.execSQL("INSERT OR IGNORE INTO atlas_recovery(revision,payload,digest,updated_at) SELECT revision,payload,digest,updated_at FROM recovery WHERE id=1");
+  db.execSQL("INSERT OR IGNORE INTO atlas_recovery(revision,payload,digest,updated_at) SELECT revision,payload,digest,updated_at FROM book WHERE id=1");
+  db.execSQL("DELETE FROM atlas_recovery WHERE revision NOT IN (SELECT revision FROM atlas_recovery ORDER BY revision DESC LIMIT 3)");
+ }
+ private String copiesQuery(SQLiteDatabase db){
+  String old="SELECT revision,payload,digest,updated_at FROM recovery WHERE id=1";
+  return hasArchive(db)? "SELECT revision,payload,digest,updated_at FROM atlas_recovery UNION ALL "+old+" AND revision NOT IN (SELECT revision FROM atlas_recovery)":old;
+ }
+ synchronized JSONObject recoveryCopies()throws Exception{
+  if(schemaAtOpen!=1)return new JSONObject().put("ok",true).put("supported",false);
+  SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
+  try{
+   if(db.getVersion()!=1)throw new Exception("revision_conflict_reload_required");
+   long current=currentRevision();if(current<0)throw new Exception("storage_unavailable");
+   JSONArray items=new JSONArray();
+   try(Cursor c=db.rawQuery("SELECT * FROM ("+copiesQuery(db)+") ORDER BY revision DESC LIMIT 3",null)){
+    while(c.moveToNext()){
+     JSONObject item=new JSONObject().put("revision",c.getLong(0)).put("updatedAt",c.getLong(3));
+     try{
+      String raw=c.getString(1),sha=c.getString(2);
+      if(!digest(raw).equals(sha))throw new Exception("checksum_mismatch");
+      JSONObject b=BookValidator.parse(raw);
+      item.put("valid",true).put("legs",b.getJSONArray("legs").length()).put("journal",b.getJSONArray("journal").length());
+     }catch(Exception invalid){item.put("valid",false);}
+     items.put(item);
+    }
+   }
+   db.setTransactionSuccessful();
+   return new JSONObject().put("ok",true).put("supported",true).put("revision",current).put("items",items);
+  }finally{db.endTransaction();}
+ }
+ private JSONObject copyAt(SQLiteDatabase db,long selected)throws Exception{
+  try(Cursor c=db.rawQuery("SELECT * FROM ("+copiesQuery(db)+") WHERE revision=? ORDER BY revision DESC LIMIT 1",new String[]{Long.toString(selected)})){
+   if(!c.moveToFirst())throw new Exception("no_recovery_copy");
+   String raw=c.getString(1),sha=c.getString(2);
+   if(!digest(raw).equals(sha))throw new Exception("book_corrupted_recovery_available");
+   return new JSONObject().put("ok",true).put("revision",selected).put("digest",sha).put("updatedAt",c.getLong(3)).put("book",BookValidator.parse(raw));
+  }
+ }
+ synchronized JSONObject recoveryCopy(long selected,long expected)throws Exception{
+  if(schemaAtOpen!=1)throw new Exception("recovery_scope_unsupported");
+  SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
+  try{
+   if(db.getVersion()!=1||currentRevision()!=expected||selected>=expected||selected<1)throw new Exception("revision_conflict_reload_required");
+   JSONObject out=copyAt(db,selected);db.setTransactionSuccessful();return out;
+  }finally{db.endTransaction();}
+ }
+ synchronized JSONObject restoreCopy(long selected,String reviewedDigest,long expected)throws Exception{
+  if(schemaAtOpen!=1)throw new Exception("recovery_scope_unsupported");
+  SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+  try{
+   if(db.getVersion()!=1||currentRevision()!=expected||selected>=expected||selected<1)throw new Exception("revision_conflict_reload_required");
+   JSONObject snapshot=copyAt(db,selected);
+   if(!snapshot.getString("digest").equals(reviewedDigest))throw new Exception("revision_conflict_reload_required");
+   JSONObject valid=snapshot.getJSONObject("book");
+   // Quarantine exact current bytes, even if unreadable. Retain a verified
+   // current book as another recovery revision; never archive corrupt bytes
+   // as a valid snapshot.
+   db.execSQL("CREATE TABLE IF NOT EXISTS quarantine (id INTEGER PRIMARY KEY AUTOINCREMENT,revision INTEGER NOT NULL,payload TEXT NOT NULL,digest TEXT NOT NULL,updated_at INTEGER NOT NULL)");
+   db.execSQL("INSERT INTO quarantine(revision,payload,digest,updated_at) SELECT revision,payload,digest,updated_at FROM book WHERE id=1");
+   boolean currentValid=false;
+   try{currentValid=!read(db,"book").isNull("book");}catch(Exception invalid){}
+   if(currentValid){
+    archiveCurrent(db);
+    db.execSQL("INSERT OR REPLACE INTO recovery SELECT * FROM book WHERE id=1");
+   }
+   JSONObject risk=valid.optJSONObject("riskProfile");if(risk!=null){risk.put("confirmedAt",JSONObject.NULL);risk.put("confirmedBook",JSONObject.NULL);}
+   long next=expected+1,now=System.currentTimeMillis();valid.put("revision",next);
+   String encoded=valid.toString();ContentValues v=new ContentValues();
+   v.put("id",1);v.put("revision",next);v.put("payload",encoded);v.put("digest",digest(encoded));v.put("updated_at",now);
+   if(db.insertWithOnConflict("book",null,v,SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new Exception("book_save_failed");
+   db.setTransactionSuccessful();return new JSONObject().put("ok",true).put("revision",next).put("book",valid).put("updatedAt",now);
   }finally{db.endTransaction();}
  }
  boolean requiresReopen(Context context){return schemaAtOpen!=schemaOf(context);}

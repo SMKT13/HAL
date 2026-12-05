@@ -1,20 +1,29 @@
 plugins { id 'com.google.devtools.ksp'; id 'com.android.application'; id 'com.google.protobuf'; id 'org.jetbrains.kotlin.android'; id 'org.jetbrains.kotlin.plugin.compose' }
 // Resolve the exact Robolectric 4.14.1 SDK jars through Gradle's dependency
 // cache before the test workers start. No runtime Maven downloads or skipped SDKs.
-def robolectricSdkJars = configurations.create('robolectricSdkJars') {
-    canBeConsumed = false
-    canBeResolved = true
-    transitive = false
+// Each SDK is a different version of the same Maven module. Resolve each
+// independently so Gradle conflict resolution cannot discard older SDK jars.
+def robolectricSdkVersions = [
+    '8.0.0_r4-robolectric-r1-i7',
+    '9-robolectric-4913185-2-i7',
+    '15-robolectric-12650502-i7'
+]
+def robolectricSdkJars = robolectricSdkVersions.collect { sdk ->
+    def sdkConfiguration = configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:${sdk}"))
+    sdkConfiguration.transitive = false
+    return sdkConfiguration
 }
 def robolectricSdkDir = layout.buildDirectory.dir('robolectric-sdk-jars')
-dependencies {
-    add('robolectricSdkJars', 'org.robolectric:android-all-instrumented:8.0.0_r4-robolectric-r1-i7')
-    add('robolectricSdkJars', 'org.robolectric:android-all-instrumented:9-robolectric-4913185-2-i7')
-    add('robolectricSdkJars', 'org.robolectric:android-all-instrumented:15-robolectric-12650502-i7')
-}
 def prepareRobolectricSdks = tasks.register('prepareRobolectricSdks', Sync) {
-    from(robolectricSdkJars)
+    robolectricSdkJars.each { sdk -> from(sdk) }
     into(robolectricSdkDir)
+    doLast {
+        robolectricSdkVersions.each { sdk ->
+            if (!new File(robolectricSdkDir.get().asFile, "android-all-instrumented-${sdk}.jar").isFile()) {
+                throw new GradleException("Missing Robolectric SDK ${sdk}")
+            }
+        }
+    }
 }
 android {
     namespace 'in.smkt.haldesk'

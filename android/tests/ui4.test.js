@@ -850,5 +850,45 @@ await check('redacted diagnostics preview and export exclude raw provider errors
   A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('three-copy recovery requires exact reviewed snapshot, current revision and explicit confirmation',async()=>{
+ const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
+ try{
+  const p=x.page;
+  await p.evaluate(()=>{
+   const old={...saved,legs:[saved.legs[0]],journal:[]};
+   window.copyCalls=[];
+   HALNative.recoveryCopies=()=>JSON.stringify({ok:true,supported:true,revision:rev,items:[
+    {revision:4,updatedAt:Date.now(),valid:true,legs:2,journal:0},
+    {revision:3,updatedAt:Date.now()-1000,valid:true,legs:1,journal:0},
+    {revision:2,updatedAt:Date.now()-2000,valid:false}]});
+   HALNative.recoveryCopy=(selected,expected)=>JSON.stringify({ok:selected===3&&expected===5,book:old,digest:'synthetic-digest'});
+   HALNative.restoreRecoveryCopy=(selected,digest,expected)=>{
+    copyCalls.push([selected,digest,expected]);
+    if(selected!==3||digest!=='synthetic-digest'||expected!==rev)return JSON.stringify({ok:false,message:'conflict'});
+    saved=old;return JSON.stringify({ok:true,book:saved,revision:++rev});
+   };
+  });
+  // Establish five revisions through the ordinary saved settings workflow.
+  for(let i=0;i<5;i++){
+   await p.locator('#settings').click();await save(p);
+  }
+  await p.evaluate(()=>{HALNative.recoveryCopies=()=>JSON.stringify({ok:true,supported:true,revision:rev,items:[
+    {revision:4,updatedAt:Date.now(),valid:true,legs:2,journal:0},
+    {revision:3,updatedAt:Date.now()-1000,valid:true,legs:1,journal:0},
+    {revision:2,updatedAt:Date.now()-2000,valid:false}]});});
+  await p.locator('#settings').click();await p.getByText('Backup and restore',{exact:true}).click();await click(p,'recovery');
+  A.equal(await p.locator('[data-action="recovery-copy-preview"]').count(),2);
+  A.match(await p.locator('#modal-body').innerText(),/Invalid checksum or content/);
+  await p.locator('[data-action="recovery-copy-preview"][data-id="3"]').click();
+  await p.locator('#modal-save').click();
+  A.match(await p.locator('#modal-error').innerText(),/Confirm replacement/);
+  A.equal(await p.evaluate(()=>copyCalls.length),0);
+  await p.locator('#restore-copy-confirm').check();await save(p);
+  A.deepEqual(await p.evaluate(()=>copyCalls),[[3,'synthetic-digest',5]]);
+  A.equal(await p.evaluate(()=>saved.legs.length),1);
+  A.equal(await p.evaluate(()=>rev),6);A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
