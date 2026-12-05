@@ -22,7 +22,7 @@ fun nativeExpiryTime(date:String):Long?=runCatching{
     val close=if(d>=java.time.LocalDate.parse("2026-12-07"))"15:45" else if(d>=java.time.LocalDate.parse("2026-08-03"))"15:40" else "15:30"
     d.atTime(java.time.LocalTime.parse(close)).atZone(ist).toInstant().toEpochMilli()
 }.getOrNull()
-/** Identity of the saved contract when the quote was requested; not independent exchange metadata proof. */
+/** Economic contract identity compared against the independently fetched listed instrument. */
 data class NativeMarkIdentity(val key:String,val type:String,val expiry:String,val lotSize:Int,val strike:Double?)
 fun nativeMarkIdentity(p:JSONObject):NativeMarkIdentity?=runCatching{
     val key=p.getString("instrumentKey")
@@ -48,19 +48,29 @@ fun usableNativeMark(p:JSONObject,mark:ContractMark?,now:Long):Boolean {
 data class ContractMark(val price:Double,val previous:Double?,val time:Long,val identity:NativeMarkIdentity?=null,val lastTradeTime:Long=0)
 class Marks(c:Context){
     private val prefs=settings(c)
-    private val http=OkHttpClient.Builder().followRedirects(false).build()
+    private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(45,java.util.concurrent.TimeUnit.SECONDS).build()
+    private val listed=NativeListedContracts(http)
     suspend fun load(rows:List<FoPositionEntity>):Map<String,ContractMark> = withContext(Dispatchers.IO){
         val token=prefs.getString("token","").orEmpty()
         if(token.isBlank())return@withContext emptyMap()
         val byKey=rows.mapNotNull{row->nativeMarkIdentity(JSONObject(row.payload))?.let{it.key to row}}.groupBy({it.first},{it.second})
         if(byKey.isEmpty())return@withContext emptyMap()
-        val url="https://api.upstox.com/v2/market-quote/quotes".toHttpUrl().newBuilder().addQueryParameter("instrument_key",byKey.keys.joinToString(",")).build()
+        val identities=listed.load(byKey.keys)
+        val verified=byKey.filter{(key,legs)->
+            val master=identities[key]
+            master!=null&&legs.all{nativeMarkIdentity(JSONObject(it.payload))==master}
+        }
+        if(verified.isEmpty())return@withContext emptyMap()
+        val url="https://api.upstox.com/v2/market-quote/quotes".toHttpUrl().newBuilder().addQueryParameter("instrument_key",verified.keys.joinToString(",")).build()
         val req=Request.Builder().url(url).header("Authorization","Bearer "+token).build()
         http.newCall(req).execute().use{r->
-            require(r.isSuccessful);val data=JSONObject(r.body!!.string()).getJSONObject("data")
+            require(r.isSuccessful);val response=JSONObject(r.body!!.string())
+            require(response.optString("status")=="success")
+            val data=response.getJSONObject("data")
+            if(token!=prefs.getString("token","").orEmpty())return@withContext emptyMap()
             buildMap{
                 val now=System.currentTimeMillis()
-                for((key,legs) in byKey){
+                for((key,legs) in verified){
                     val quote=MarketClient.quote(data,key,now) ?: continue
                     if(quote.optString("quality")!="recent") continue
                     val provider=MarketClient.epoch(quote.opt("quote_as_of"))
@@ -70,11 +80,10 @@ class Marks(c:Context){
                         .filter { it.optString("instrument_token")==key }.singleOrNull()?:continue
                     val previous=raw.optJSONObject("ohlc")?.optDouble("close")?.takeIf{it.isFinite()&&it>0}
                     // Conflicting saved descriptions of the same key cannot share a quote.
-                    val identities=legs.map{nativeMarkIdentity(JSONObject(it.payload))}.distinct()
-                    if(identities.size!=1||identities.single()==null)continue
+                    val identity=identities[key]?:continue
                     for(leg in legs){
                         val p=JSONObject(leg.payload)
-                        val m=ContractMark(quote.getDouble("last_price"),previous,provider,identities.single(),trade)
+                        val m=ContractMark(quote.getDouble("last_price"),previous,provider,identity,trade)
                         if(usableNativeMark(p,m,now))put(leg.id,m)
                     }
                 }
