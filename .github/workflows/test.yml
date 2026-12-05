@@ -5,7 +5,7 @@ name: HAL desktop, finance and Android regression tests
 # Run on main, on ready-for-review PR changes, or deliberately via Actions UI.
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/hal-atlas-ai-desk-5.4.0']
   pull_request:
     branches: [main]
   workflow_dispatch:
