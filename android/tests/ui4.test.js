@@ -983,5 +983,22 @@ await check('Room archive encrypts native-only records and opens in inspection-o
   A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('notification inbox includes undated funding warnings and fresh threshold prompts without duplicate entries',async()=>{
+ const b=E.emptyBook();b.legs=[FUT,PUT];b.riskProfile.reviewBelow=5000;
+ const x=await pageFor({book:b});
+ try{
+  const p=x.page;await emit(p,'snapshot',snap);
+  await p.locator('#notifications').click();
+  A.match(await p.locator('#modal-body').innerText(),/Margin and liquidity snapshot not recorded/);
+  A.match(await p.locator('#modal-body').innerText(),/Lower review threshold crossed/);
+  A.equal(await p.locator('#modal-body h2').filter({hasText:'Lower review threshold crossed'}).count(),1);
+  await p.locator('#modal-cancel').click();
+  await emit(p,'snapshot',snap);await p.locator('#notifications').click();
+  A.equal(await p.locator('#modal-body h2').filter({hasText:'Lower review threshold crossed'}).count(),1);
+  A.equal(await p.evaluate(()=>rev),0);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

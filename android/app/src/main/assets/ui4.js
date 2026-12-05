@@ -42,8 +42,20 @@ const market=()=>D.market(s),ledger=()=>E.ledger(book,market()),risk=()=>{const 
 function technical(frame='D'){const p=D.rawCandles(s,frame),t=E.technicals(p.raw,frame,Date.now(),p.retrievedAt);if(p.error){t.stale=true;t.bias='Refresh failed';}return t;}
 function evidence(){return {book,valuation:ledger(),risk:risk(),market:market(),technical:technical(),fundamentals:I.providerFundamentals(D.packet(s,'fundamentals','D',ui.statement)),news:news(),scenarios:ui.result&&!Array.isArray(ui.result)?[ui.result]:[],funding:book.funding};}
 const checkpoint=()=>I.checkpoint(evidence()),changes=()=>I.changes(reviewBaseline,checkpoint(),news());
-function request(section,frame='D',force=false){if(!configured&&section!=='filings')return;const k=D.key(section,frame,ui.statement),h=s.health[k]||{},ttl=section==='fundamentals'?21600000:['candles','patterns','news','filings'].includes(section)?900000:60000;if(h.pending||!force&&h.lastSuccess&&Date.now()-Date.parse(h.lastSuccess)<ttl)return;if(h.lastAttempt&&Date.now()-Date.parse(h.lastAttempt)<10000)return;s.health[k]={...h,pending:stamp(),lastAttempt:stamp()};native('research',JSON.stringify({section,frame,type:ui.statement,...(section==='contracts'?{legs:book.legs.map(l=>({type:l.type,expiry:l.expiry,strike:l.strike,lotSize:l.lotSize,...(l.instrumentKey?{instrument_key:l.instrumentKey}:{})}))}:{})}));}
+function request(section,frame='D',force=false){if(!configured&&section!=='filings')return;const k=D.key(section,frame,ui.statement),h=s.health[k]||{};if(!W.refreshDue(section,frame,h,Date.now(),force))return;s.health[k]={...h,pending:stamp(),lastAttempt:stamp()};native('research',JSON.stringify({section,frame,type:ui.statement,...(section==='contracts'?{legs:book.legs.map(l=>({type:l.type,expiry:l.expiry,strike:l.strike,lotSize:l.lotSize,...(l.instrumentKey?{instrument_key:l.instrumentKey}:{})}))}:{})}));}
 function refresh(force=true){if(s.loading)return;if(!configured){native('settings');return;}native('refresh',ui.expiry||'');request('status','D',force);request('context','D',force);if(book.legs.length)request('contracts','D',force);for(const d of [...new Set(book.legs.filter(l=>l.type==='PE'&&E.expiryTime(l.expiry)>Date.now()).map(l=>l.expiry))])request('hedges',d,force);}
+// Feed freshness is checked by request(), so these periodic calls do not
+// duplicate healthy or pending research. No background work is started.
+function refreshResearch(){
+ request('news');request('filings');request('fundamentals');request('candles','D');
+ if(ui.screen==='technicals'&&ui.technicals==='markets'){
+  request('candles',chartFrame());
+  if(ui.expiry)request('hedges',ui.expiry);
+ }
+ if(ui.screen==='technicals'&&ui.technicals==='indicators'){
+  request('candles','15m');request('candles','1h');
+ }
+}
 function navigate(screen,sub){
   if(screen==='history'){screen='position';sub='history';}
   if(screen==='research'&&['company','news'].includes(sub)){screen='technicals';}
@@ -904,13 +916,23 @@ function recordAlert(id,title,detail,group,trigger=id){
 }
 function observeAlerts(){
  const day=E.istDate();
- const agenda=X5.agenda(book,day);
+ if(storageError)return;
+ const m=market(),agenda=X5.agenda(book,day);
  for(const alert of agenda.alerts){
-   const days=(Date.parse(alert.date)-Date.parse(day))/86400000;
-   if([7,3,1,0].includes(days)||days<0)recordAlert(alert.code+'-'+(days<0?'expired':day),alert.title,alert.detail,'Portfolio');
+   const days=alert.date==null?null:(Date.parse(alert.date)-Date.parse(day))/86400000;
+   // Funding/reserve/confirmation warnings have no expiry date. Do not
+   // discard them through Date.parse(null). Reminders are once per day.
+   if(days===null||[7,3,1,0].includes(days)||days<0)recordAlert(alert.code+'-'+(days<0&&days!==null?'expired':day),alert.title,alert.detail,'Portfolio');
  }
- const q=market().spot;
- if(s.failure==='market_integrity_review'||s.cached||!q||!E.quoteQuality(q,{requireFresh:true,requireTrade:true}).valid||!E.finite(q.previousClose)||q.previousClose<=0||!q.tradeAt||E.istDate(Date.parse(q.tradeAt))!==day)return;
+ for(const alert of W.riskAlerts(book,{...m,failure:s.cached?'cached':m.failure})){
+   if(!['loss_limit','lower_review','upper_review','contract_mismatch','overhedged'].includes(alert.code))continue;
+   // Risk review prompts are retained in the portfolio inbox. Price-based
+   // prompts require usable live evidence; quiet hours apply to those too.
+   if(['loss_limit','lower_review','upper_review'].includes(alert.code)&&!W.marketAlertAllowed([],'risk-'+alert.code,Date.now(),readDisplayPreference('quiet','on')==='on'))continue;
+   recordAlert('risk-'+alert.code+'-'+day,alert.title,alert.detail,'Portfolio');
+ }
+ const q=m.spot;
+ if(s.failure||s.cached||!q||!E.quoteQuality(q,{requireFresh:true,requireTrade:true}).valid||!E.finite(q.previousClose)||q.previousClose<=0||!q.tradeAt||E.istDate(Date.parse(q.tradeAt))!==day)return;
  const sensitivity=readDisplayPreference('sensitivity','Balanced');
  const threshold={Essential:5,Balanced:2,Detailed:1}[sensitivity]||2;
  const change=(q.price/q.previousClose-1)*100;
@@ -919,8 +941,8 @@ function observeAlerts(){
 function showNotifications(){
  observeAlerts();
  const all=alertInbox(),filter=ui.notificationFilter||'All';
- const items=all.filter(x=>filter==='All'||filter==='Unread'&&!x.read||x.group===filter);
- const body=select('notification-filter','Show',['All','Unread','Market','Portfolio'].map(x=>[x,x]),filter)+items.filter(x=>(filter==='All'||filter==='Unread'&&!x.read||filter===x.group)&&(readDisplayPreference('privacy','off')!=='on'||x.group==='Market')).map(x=>card(x.title,row('Observed',when(x.at))+'<p>'+esc(x.detail)+'</p>'+btn('read-alert',x.read?'Read':'Mark read','data-alert="'+esc(x.id)+'"')+btn(x.group==='Market'?'alert-analysis':'alert-portfolio','Open '+x.group))).join('');
+ const items=all.filter(x=>(filter==='All'||filter==='Unread'&&!x.read||x.group===filter)&&(readDisplayPreference('privacy','off')!=='on'||x.group==='Market'));
+ const body=select('notification-filter','Show',['All','Unread','Market','Portfolio'].map(x=>[x,x]),filter)+items.map(x=>card(x.title,row('Observed',when(x.at))+'<p>'+esc(x.detail)+'</p>'+btn('read-alert',x.read?'Read':'Mark read','data-alert="'+esc(x.id)+'"')+btn(x.group==='Market'?'alert-analysis':'alert-portfolio','Open '+x.group))).join('');
  modal('Notifications',body+(items.length?'':empty('No matching alerts')));
 }
 
@@ -1107,6 +1129,7 @@ function receive(event,data){
  if(event==='ai_error'&&ui.pendingAI?.id===data.id){ui.aiError=data.message||'Gemini request failed.';ui.pendingAI=null;}
  if(event==='finbert_status')ui.finbert={...ui.finbert,...data};if(event==='finbert_error')ui.finbert={state:'error',message:data.message};if(event==='finbert_results')for(const x of data.items||[])if(['positive','negative','neutral'].includes(x.label)&&E.finite(x.confidence))ui.sentiments[x.id]=x;
  if(['snapshot','research'].includes(event))captureReview();
+ if(['snapshot','research','error','research_error'].includes(event))try{observeAlerts();}catch(_){}
  // Do not interrupt editing or a consent preview while new market data arrives.
  syncMarketHeader();
  if(!document.activeElement?.matches('main input,main select,main textarea'))render();
@@ -1116,7 +1139,7 @@ try{const x=D.loadBook(N,localStorage);book=x.book;revision=x.revision;if(x.migr
 try{let raw;if(N?.cacheGet){const r=JSON.parse(N.cacheGet('snapshot'));raw=r.ok?r.data:null;}else raw=JSON.parse(localStorage.getItem('hal_cache_v4')||'null');if(!raw){const old=JSON.parse(localStorage.getItem('hal_cache_v2')||'null');if(old)raw={snapshot:old.snapshot,research:old.research,lastSuccess:old.snapshot?.fetched_at_iso};}s=D.restoreCache(raw);}catch(_){s=D.empty();}
 beginReview();
 if(s.snapshot?.option_expiry&&E.expiryTime(s.snapshot.option_expiry)>=Date.now())ui.expiry=s.snapshot.option_expiry;theme();render();native('ready');native('finbertStatus');
-setInterval(()=>{if(document.visibilityState==='visible'&&book.preferences.auto&&configured){refresh(false);}},60000);
+setInterval(()=>{if(document.visibilityState==='visible'&&book.preferences.auto&&configured){refresh(false);refreshResearch();}},60000);
 setInterval(()=>{for(const [k,h]of Object.entries(s.health))if(h.pending&&Date.now()-Date.parse(h.pending)>180000)s=D.ingest(s,'research_error',{key:k,code:'network_unavailable'});if(document.visibilityState==='visible'&&!document.activeElement?.matches('input,select,textarea')&&$('modal').hidden)render();},30000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){hiddenAt=Date.now();native('streamStop');s.loading=false;for(const h of Object.values(s.health))if(h.pending){h.pending=null;h.lastAttempt=null;}invalidateCalculations();if(ui.pendingAI){native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;ui.aiError='Cancelled when the app left the foreground.';}}});
 const colorScheme=matchMedia('(prefers-color-scheme: light)'),themeChanged=()=>{theme();render();};if(colorScheme.addEventListener)colorScheme.addEventListener('change',themeChanged);else colorScheme.addListener(themeChanged);window.addEventListener('resize',()=>{if(chart)chart.applyOptions({width:$('market-chart').clientWidth});});

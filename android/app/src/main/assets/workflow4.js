@@ -169,6 +169,25 @@ function marketAlertAllowed(items,trigger,now=Date.now(),quiet=true){
  return !items.some(x=>x&&x.group==='Market'&&(x.trigger||x.id)===trigger&&
   Number.isFinite(Date.parse(x.at))&&now-Date.parse(x.at)<3600000);
 }
-const api={marketAlertAllowed,latestReview,canCaptureReview,strategy,priority,compareReduction,businessReview,reviewSummary,reviewPeriods};
+// Automatic refresh is foreground-only. Respect request-in-flight state,
+// per-feed freshness and a bounded retry delay after failures.
+function refreshDue(section,frame,health={},now=Date.now(),force=false){
+ if(!Number.isFinite(now)||health.pending)return false;
+ const ttl=section==='fundamentals'?21600000:section==='news'||section==='filings'?900000:
+  section==='candles'||section==='patterns'?(frame==='D'?900000:180000):
+  section==='hedges'||section==='chain'?120000:60000;
+ const attempt=Date.parse(health.lastAttempt),success=Date.parse(health.lastSuccess),failure=Date.parse(health.lastFailure);
+ if(Number.isFinite(attempt)&&now-attempt<15000)return false;
+ if(!force&&Number.isFinite(failure)&&(!Number.isFinite(success)||failure>=success)&&now-failure<Math.min(ttl,300000))return false;
+ return force||!Number.isFinite(success)||now-success>=ttl;
+}
+function riskAlerts(book,market,now=Date.now()){
+ if(!book?.legs?.length)return [];
+ const blocked=!!market?.failure||!!market?.failureReason;
+ const risk=E.risk(book,market,now);
+ const allowed=new Set(['quantity_gap','expiry_gap','overhedged','contract_mismatch','reserve','loss_limit','lower_review','upper_review']);
+ return risk.warnings.filter(w=>allowed.has(w.code)&&(!blocked||!['loss_limit','lower_review','upper_review'].includes(w.code)));
+}
+const api={refreshDue,riskAlerts,marketAlertAllowed,latestReview,canCaptureReview,strategy,priority,compareReduction,businessReview,reviewSummary,reviewPeriods};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;root.HAL4Workflow=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
