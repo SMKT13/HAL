@@ -119,6 +119,21 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
    db.setTransactionSuccessful();return review;
   }finally{db.endTransaction();}
  }
+ synchronized JSONObject roomEncryptedCopies()throws Exception{
+  if(schemaAtOpen!=2)return new JSONObject().put("ok",true).put("supported",false);
+  SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
+  try{JSONObject out=RoomEncryptedCopies.list(db);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
+ }
+ synchronized JSONObject saveRoomEncryptedCopy(String raw)throws Exception{
+  if(schemaAtOpen!=2)throw new Exception("recovery_scope_unsupported");
+  SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+  try{JSONObject out=RoomEncryptedCopies.save(db,raw);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
+ }
+ synchronized JSONObject readRoomEncryptedCopy(String id)throws Exception{
+  if(schemaAtOpen!=2)throw new Exception("recovery_scope_unsupported");
+  SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
+  try{JSONObject out=RoomEncryptedCopies.read(db,id);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
+ }
  synchronized JSONObject recoveryCopies()throws Exception{
   if(schemaAtOpen!=1)return new JSONObject().put("ok",true).put("supported",false);
   SQLiteDatabase db=getReadableDatabase();db.beginTransaction();

@@ -765,14 +765,16 @@ function editJournal(id){const j=book.journal.find(j=>j.id===id);modal('Correct 
 function funding(){modal('Manual funding snapshot',input('fund-margin','Current margin recorded (₹)',book.funding.margin)+input('fund-free','Available funds recorded (₹)',book.funding.free)+'<p class="fine">Timestamped now. This is your manual observation; the app does not access broker funds.</p>','Save snapshot',()=>{const margin=value('fund-margin'),free=value('fund-free');if(margin===null||free===null||margin<0||free<0)throw Error('Enter both non-negative balances.');commit({...book,funding:{margin,free,at:stamp()}});});}
 function limits(){const fields={capital:'Allocated capital',maxLoss:'Strategy loss review threshold',hedgeBudget:'Hedge budget',reserve:'Minimum cash reserve',reviewBelow:'Review below spot',reviewAbove:'Review above spot'};modal('Personal risk limits','<div class="form-grid">'+Object.entries(fields).map(([k,v])=>input('limit-'+k,v+' (₹)',book.riskProfile[k])).join('')+'</div><p class="fine">Review thresholds, not automatic stops or guaranteed loss limits.</p>','Save',()=>{const b=clone(book);for(const k of Object.keys(fields))b.riskProfile[k]=value('limit-'+k);commit(b);});}
 function noteEditor(id){const n=book.notes.find(n=>n.id===id)||{title:'',text:'',date:E.istDate(),category:'Other',url:'',eventDate:''};modal('Business note',input('note-title','Title',n.title,'text')+`<label>Private business note<textarea id="note-text" maxlength="3000">${esc(n.text)}</textarea></label>`+select('note-category','Category',['Order book','Deliveries','Guidance','Results','Operations','Other'].map(x=>[x,x]),n.category)+input('note-url','Verified source HTTPS URL',n.url,'url')+input('note-event','Event date · optional',n.eventDate,'date'),'Save note',()=>{if(!text('note-title').trim())throw Error('Enter a title.');if(text('note-url')&&!E.safeURL(text('note-url')))throw Error('Use a valid HTTPS source link.');const next={...n,id:n.id||'note-'+Date.now(),date:E.istDate(),title:text('note-title'),text:text('note-text'),category:text('note-category'),url:text('note-url'),eventDate:text('note-event')||null},b=clone(book);if(n.id)b.notes=b.notes.map(x=>x.id===n.id?next:x);else b.notes.push(next);commit(b);});}
-function portableRoom(envelope){
- const label=envelope?'Inspect encrypted Room archive':'Preserve native Room trading records';
+function portableRoom(envelope,local=false){
+ const label=envelope?'Inspect encrypted Room archive':local?'Save encrypted local Room copy':'Preserve native Room trading records';
  modal(label,'<p class="fine">Preserves native Room v2 positions (including shorts and calls), exact ledger payloads and paise, saved Room price alerts, closed-contract markers and saved recovery-goal snapshots. Does not include market caches, legacy-only book, native preference values, AI history or credentials. This is a preservation export; automatic restoration is not supported. Keep the password and file safely.</p>'+
  '<label>Archive password<input type="password" id="room-password" autocomplete="off"></label>'+
- (envelope?'':'<label>Confirm password<input type="password" id="room-repeat" autocomplete="new-password"></label>'),label,()=>{
+ (envelope?'':'<label>Confirm password<input type="password" id="room-repeat" autocomplete="new-password"></label>')+
+ (local&&!envelope?'<p class="fine">Only the latest three explicitly saved local copies are retained. A new copy can rotate out the oldest. These copies are stored on this device, not an off-device backup.</p><label><input type="checkbox" id="room-copy-confirm">Save this encrypted copy and retain the newest three.</label>':''),label,()=>{
   const password=text('room-password');
   if(!envelope&&password!==text('room-repeat'))throw Error('Passwords differ.');
   if(!envelope&&password.length<10)throw Error('Use at least ten characters.');
+  if(local&&!envelope&&!$('room-copy-confirm').checked)throw Error('Confirm local snapshot retention.');
   if(envelope){
    HALPortable.unlockRoom(envelope,password).then(doc=>{
     if(![1,2].includes(doc.schema)||doc.roomSchema!==2||!Array.isArray(doc.positions)||!Array.isArray(doc.ledger)||!Array.isArray(doc.alerts)||(doc.schema===2&&!Array.isArray(doc.controls)))throw Error('Unsupported Room archive.');
@@ -798,7 +800,16 @@ function portableRoom(envelope){
    const result=JSON.parse(N.roomNativeArchive());
    if(!result.ok)throw Error(result.message||'Native archive unavailable.');
    if(!result.supported)throw Error('No Room v2 database is installed. Use the regular saved-book backup.');
-   HALPortable.sealRoom(result.archive,password).then(data=>native('exportBackup',JSON.stringify(data))).catch(()=>toast('Encrypted Room archive could not be created.'));
+   HALPortable.sealRoom(result.archive,password).then(async data=>{
+    if(!local){native('exportBackup',JSON.stringify(data));return;}
+    if(typeof N?.saveRoomEncryptedCopy!=='function')throw Error('Local Room copies unavailable.');
+    // Authenticate a round-trip before allowing rotation. Password never crosses the bridge.
+    const decoded=await HALPortable.unlockRoom(data,password);
+    if(JSON.stringify(decoded)!==JSON.stringify(result.archive))throw Error('Archive roundtrip mismatch.');
+    const saved=JSON.parse(N.saveRoomEncryptedCopy(JSON.stringify(data)));
+    if(!saved.ok)throw Error('Local snapshot failed.');
+    toast('Encrypted Room copy saved. '+saved.retained+' retained.');
+   }).catch(()=>toast('Encrypted Room archive could not be created.'));
   }
   $('room-password').value='';if($('room-repeat'))$('room-repeat').value='';
  });
@@ -882,6 +893,18 @@ function importPreview(raw){
    commit(b);ui.hedgeDraft=null;toast('Backup imported. Reconcile restored entries against broker records.');
   });
 }
+function roomEncryptedCopies(){
+ if(typeof N?.roomEncryptedCopies!=='function')throw Error('Local Room copies unavailable.');
+ const r=JSON.parse(N.roomEncryptedCopies());
+ if(!r.ok||!r.supported)throw Error('No compatible Room v2 database.');
+ const items=r.items||[];
+ modal('Encrypted native recovery copies','<p class="fine">Latest three manually saved copies. A valid stored checksum does not authenticate an archive; unlock with its original password to inspect and rehearse recovery.</p>'+btn('room-local-save','Save current encrypted copy')+(items.length?items.map(item=>row('Copy '+item.id,when(new Date(item.createdAt).toISOString()))+(item.valid?btn('room-local-inspect','Unlock and review','data-id="'+esc(item.id)+'"'):badge('Invalid checksum or envelope','unavailable'))).join(''):'<p>No local Room copies saved.</p>'),null,null);
+}
+function inspectRoomEncryptedCopy(button){
+ const r=JSON.parse(N.readRoomEncryptedCopy(button.dataset.id));
+ if(!r.ok||!r.envelope)throw Error('Copy unavailable or invalid.');
+ portableRoom(r.envelope);
+}
 function recovery(){
  if(typeof N?.recoveryCopies==='function'){
   const copies=JSON.parse(N.recoveryCopies());
@@ -926,7 +949,7 @@ function settings(){
  const alerts=select('alert-sensitivity','Sensitivity',['Essential','Balanced','Detailed'].map(x=>[x,x]),readDisplayPreference('sensitivity','Balanced'))+
  '<label><input id="quiet-hours" type="checkbox" '+(readDisplayPreference('quiet','on')==='on'?'checked':'')+'>Quiet hours · 10 PM–8 AM IST (market alerts)</label>'+
  '<p class="fine">Market alerts use a 60-minute per-trigger cooldown. Expiry/settlement warnings remain visible in the inbox. Foreground observations only; background delivery is not guaranteed.</p>'+btn('review-alerts','View notifications');
- const backup='<p>Password-protected saved book. Legacy JSON imports are supported. Store an independent copy off the device.</p>'+btn('export','Export book')+btn('import','Import book')+btn('room-archive','Preserve native Room records')+btn('recovery','Recovery copies')+btn('csv','Journal CSV');
+ const backup='<p>Password-protected saved book. Legacy JSON imports are supported. Store an independent copy off the device.</p>'+btn('export','Export book')+btn('import','Import book')+btn('room-archive','Preserve native Room records')+btn('room-local-list','Native encrypted recovery copies')+btn('recovery','Recovery copies')+btn('csv','Journal CSV');
  modal('HAL Atlas · Settings',category('Data connections',data)+category('AI and privacy',btn('ai-settings','Gemini settings'))+category('Alerts and notifications',alerts)+category('Appearance',appearance)+category('Backup and restore',backup)+category('About and diagnostics',row('HAL Atlas','5.5.1 (62)')+btn('health','Data health')+btn('diagnostics','Export redacted diagnostics')),'Save preferences',()=>{commit({...book,preferences:{...book.preferences,privacy:$('financial-privacy').checked?'on':'off',density:text('display-density'),sensitivity:text('alert-sensitivity'),quiet:$('quiet-hours').checked?'on':'off',theme:text('theme'),markMode:text('mark-mode'),auto:$('auto-refresh').checked}});});
 }
 function readDisplayPreference(key,fallback){
@@ -1061,7 +1084,7 @@ function quickScenario(kind){
  ui.screen='position';ui.position='stress';ui.plan='stress';ui.result=E.scenario(book,m,scenarioParams());ui.resultAt=stamp();ui.reduction=null;
  if(!ui.result.complete)ui.advanced=true;render();window.scrollTo(0,0);
 }
-const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.page);render();},'ai-model-check':()=>{ui.aiModelCheck=null;native('aiModelCheck');toast('Checking Gemini model availability…');},'ai-history':()=>showAiHistory(),'ai-archive-export':()=>portableAI(null),'room-archive':()=>portableRoom(null),'ai-archive-import':()=>native('importBackup'),'ai-history-search':()=>showAiHistory($('ai-history-query')?.value||''),'ai-history-reset':()=>showAiHistory(),'ai-new-chat':()=>{if(ui.pendingAI)native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;ui.localTurns=[];ui.localThreadId='';ui.saveLocal=false;ui.share=false;ui.aiConversationId='';ui.includeChat=false;ui.ai=null;ui.question='';ui.aiError='';render();},'ai-history-continue':b=>continueAI(b.dataset.id),'ai-history-rename':b=>renameConversation(b.dataset.id),'ai-history-share':b=>native('aiHistoryShare',b.dataset.id),'ai-history-open':b=>showSavedAI(b.dataset.id),'ai-history-pin':b=>aiHistoryUpdate('aiHistoryPin',b.dataset.id,b.dataset.pinned!=='true'),'ai-history-delete':b=>aiHistoryUpdate('aiHistoryDelete',b.dataset.id),'ai-history-clear':()=>modal('Delete all AI history?','<p>This permanently deletes saved AI analysis and pinned research, but leaves all financial records unchanged.</p>','Delete',()=>{const out=JSON.parse(N.aiHistoryClear());if(out.error)throw Error(out.error);ui.localTurns=[];ui.localThreadId='';ui.aiConversationId='';ui.ai=null;ui.includeChat=false;ui.saveLocal=false;render();toast('AI history deleted.');}),'ai-brief':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'copilot',question:'Prepare my daily HAL intelligence brief. Explain verified market signals, my position and hedge risks, lifetime recovery implications only when supported, contrary evidence and next review conditions. Do not invent missing financial figures.'})},'ai-deep':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'deliberate',includePortfolio:ui.share,question:'Review my HAL position, market evidence, hedge and lifetime recovery from six perspectives. Compare alternatives and highlight invalidation and missing data.'})},'go-history':()=>navigate('history'),'bt-load':()=>request('candles','D',true),'bt-run':()=>{
+const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.page);render();},'ai-model-check':()=>{ui.aiModelCheck=null;native('aiModelCheck');toast('Checking Gemini model availability…');},'ai-history':()=>showAiHistory(),'ai-archive-export':()=>portableAI(null),'room-archive':()=>portableRoom(null),'room-local-list':roomEncryptedCopies,'room-local-save':()=>portableRoom(null,true),'room-local-inspect':inspectRoomEncryptedCopy,'ai-archive-import':()=>native('importBackup'),'ai-history-search':()=>showAiHistory($('ai-history-query')?.value||''),'ai-history-reset':()=>showAiHistory(),'ai-new-chat':()=>{if(ui.pendingAI)native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;ui.localTurns=[];ui.localThreadId='';ui.saveLocal=false;ui.share=false;ui.aiConversationId='';ui.includeChat=false;ui.ai=null;ui.question='';ui.aiError='';render();},'ai-history-continue':b=>continueAI(b.dataset.id),'ai-history-rename':b=>renameConversation(b.dataset.id),'ai-history-share':b=>native('aiHistoryShare',b.dataset.id),'ai-history-open':b=>showSavedAI(b.dataset.id),'ai-history-pin':b=>aiHistoryUpdate('aiHistoryPin',b.dataset.id,b.dataset.pinned!=='true'),'ai-history-delete':b=>aiHistoryUpdate('aiHistoryDelete',b.dataset.id),'ai-history-clear':()=>modal('Delete all AI history?','<p>This permanently deletes saved AI analysis and pinned research, but leaves all financial records unchanged.</p>','Delete',()=>{const out=JSON.parse(N.aiHistoryClear());if(out.error)throw Error(out.error);ui.localTurns=[];ui.localThreadId='';ui.aiConversationId='';ui.ai=null;ui.includeChat=false;ui.saveLocal=false;render();toast('AI history deleted.');}),'ai-brief':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'copilot',question:'Prepare my daily HAL intelligence brief. Explain verified market signals, my position and hedge risks, lifetime recovery implications only when supported, contrary evidence and next review conditions. Do not invent missing financial figures.'})},'ai-deep':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'deliberate',includePortfolio:ui.share,question:'Review my HAL position, market evidence, hedge and lifetime recovery from six perspectives. Compare alternatives and highlight invalidation and missing data.'})},'go-history':()=>navigate('history'),'bt-load':()=>request('candles','D',true),'bt-run':()=>{
  const p=D.rawCandles(s,'D');
  if(p.error)throw Error('Daily candle request failed. Refresh provider data before backtesting.');
  const cleaned=E.candles(p.raw),bars=E.completed(cleaned,'D',Date.now()).slice(-2000);

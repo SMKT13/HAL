@@ -519,6 +519,15 @@ public final class MainActivity extends Activity {
             try{if(!foreground)throw new Exception("storage_unavailable");return books.reviewNativeArchive(raw).toString();}
             catch(Exception e){return storeFailure(e);}
         }
+        @JavascriptInterface public String roomEncryptedCopies(){
+            try{if(!foreground)throw new Exception("storage_unavailable");return books.roomEncryptedCopies().toString();}catch(Exception e){return storeFailure(e);}
+        }
+        @JavascriptInterface public String saveRoomEncryptedCopy(String raw){
+            try{if(!foreground)throw new Exception("storage_unavailable");return books.saveRoomEncryptedCopy(raw).toString();}catch(Exception e){return storeFailure(e);}
+        }
+        @JavascriptInterface public String readRoomEncryptedCopy(String id){
+            try{if(!foreground)throw new Exception("storage_unavailable");return books.readRoomEncryptedCopy(id).toString();}catch(Exception e){return storeFailure(e);}
+        }
         @JavascriptInterface public String recoveryCopies(){try{return books.recoveryCopies().toString();}catch(Exception e){return storeFailure(e);}}
         @JavascriptInterface public String recoveryCopy(long selected,long expected){try{return books.recoveryCopy(selected,expected).toString();}catch(Exception e){return storeFailure(e);}}
         @JavascriptInterface public String restoreRecoveryCopy(long selected,String digest,long expected){

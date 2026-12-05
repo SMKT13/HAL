@@ -228,4 +228,35 @@ public class RoomReadOnlyPreviewTest {
   }
  }
 
+ private String sampleEnvelope(int sequence)throws Exception{
+  byte[] bytes=new byte[32];bytes[0]=(byte)sequence;
+  return new JSONObject().put("format","HAL Atlas encrypted Room archive").put("version",1)
+   .put("salt",android.util.Base64.encodeToString(new byte[16],android.util.Base64.NO_WRAP))
+   .put("iv",android.util.Base64.encodeToString(new byte[12],android.util.Base64.NO_WRAP))
+   .put("ciphertext",android.util.Base64.encodeToString(bytes,android.util.Base64.NO_WRAP)).toString();
+ }
+ @Test public void encryptedCopiesRotateAtomicallyAndPreserveTradingRows()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.beginTransaction();
+   try{
+    JSONObject before=RoomNativeArchive.read(db);
+    assertEquals(0,RoomEncryptedCopies.list(db).getJSONArray("items").length());
+    for(int i=1;i<=4;i++)RoomEncryptedCopies.save(db,sampleEnvelope(i));
+    org.json.JSONArray copies=RoomEncryptedCopies.list(db).getJSONArray("items");
+    assertEquals(3,copies.length());
+    assertEquals("4",copies.getJSONObject(0).getString("id"));
+    assertEquals("2",copies.getJSONObject(2).getString("id"));
+    assertEquals(new JSONObject(sampleEnvelope(4)).getString("ciphertext"),RoomEncryptedCopies.read(db,"4").getJSONObject("envelope").getString("ciphertext"));
+    assertThrows(Exception.class,()->RoomEncryptedCopies.read(db,"1"));
+    assertThrows(Exception.class,()->RoomEncryptedCopies.save(db,"{\"plaintext\":\"private\"}"));
+    assertEquals(3,RoomEncryptedCopies.list(db).getJSONArray("items").length());
+    db.execSQL("UPDATE atlas_room_encrypted_copies SET digest='broken' WHERE id=4");
+    assertFalse(RoomEncryptedCopies.list(db).getJSONArray("items").getJSONObject(0).getBoolean("valid"));
+    assertThrows(Exception.class,()->RoomEncryptedCopies.read(db,"4"));
+    assertEquals(0,RoomArchiveReview.compare(before.toString(),RoomNativeArchive.read(db)).getLong("conflicts"));
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+  }
+ }
+
 }
