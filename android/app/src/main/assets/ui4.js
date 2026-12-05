@@ -480,16 +480,16 @@ function showAiHistory(query=''){
  const records=aiHistoryRead().filter(item=>
   !needle||(String(item.question||'')+' '+String(item.reply||'')).toLowerCase().includes(needle));
  const content=records.length?records.map(item=>{
-  const id=esc(item.id),label=(item.mode==='local'?'On device · never sent as chat context · ':'')+(item.pinned?'Pinned':'Ordinary · expires after 90 days');
+  const id=esc(item.id),label=(item.archiveOnly?'Restored archive · read only · ':item.mode==='local'?'On device · never sent as chat context · ':'')+(item.pinned?'Pinned':'Ordinary · expires after 90 days');
   return '<section class="ai-history-item"><p class="fine">'+esc(when(item.updatedAt))+' · '+esc(label)+'</p><strong>'+esc(item.question||'AI review')+'</strong><p class="fine">'+esc((item.reply||'').slice(0,130))+'</p><div class="toolbar">'+
-    btn('ai-history-open','Read','data-id="'+id+'"')+btn('ai-history-continue','Continue','data-id="'+id+'"')+
+    btn('ai-history-open','Read','data-id="'+id+'"')+(item.archiveOnly?'':btn('ai-history-continue','Continue','data-id="'+id+'"'))+
     btn('ai-history-pin',item.pinned?'Unpin':'Pin','data-id="'+id+'" data-pinned="'+(item.pinned?'true':'false')+'"')+
     btn('ai-history-delete','Delete','data-id="'+id+'"')+btn('ai-history-share','Share','data-id="'+id+'"')+'</div></section>';
  }).join(''):empty(cleaned?'No matching conversations':'No saved AI reports',cleaned?'Try a different search term.':'Approved AI answers are stored securely on this device.');
  modal('AI history · local only','<p class="fine">Ordinary reports expire 90 days after their last activity. Pinned reports remain until deleted. Deleting these records does not affect the HAL tradebook.</p>'+
   '<label>Search saved questions and answers<input id="ai-history-query" maxlength="100" value="'+esc(cleaned)+'" placeholder="Search on this device"></label>'+
   '<div class="toolbar">'+btn('ai-history-search','Search')+btn('ai-history-reset','Show all')+'</div>'+
-  content+(aiHistoryRead().length?'<div class="toolbar">'+btn('ai-history-clear','Delete all AI history')+'</div>':''),null,null);
+  '<div class="toolbar">'+btn('ai-archive-export','Encrypted AI archive')+btn('ai-archive-import','Restore AI archive')+'</div>'+content+(aiHistoryRead().length?'<div class="toolbar">'+btn('ai-history-clear','Delete all AI history')+'</div>':''),null,null);
 }
 function aiHistoryUpdate(action,id,pin){
  if(!N||typeof N[action]!=='function')throw Error('Android AI history service unavailable.');
@@ -501,6 +501,7 @@ function aiHistoryUpdate(action,id,pin){
 function continueAI(id){
  const item=aiHistoryRead().find(x=>x.id===id);
  if(!item)throw Error('Saved conversation not found.');
+ if(item.archiveOnly)throw Error('Restored archives are read-only and cannot become remote chat context.');
  ui.localTurns=[];ui.localThreadId='';ui.saveLocal=false;
  if(item.mode==='local'){
   ui.localThreadId=item.conversationId||item.id;
@@ -735,6 +736,34 @@ function editJournal(id){const j=book.journal.find(j=>j.id===id);modal('Correct 
 function funding(){modal('Manual funding snapshot',input('fund-margin','Current margin recorded (₹)',book.funding.margin)+input('fund-free','Available funds recorded (₹)',book.funding.free)+'<p class="fine">Timestamped now. This is your manual observation; the app does not access broker funds.</p>','Save snapshot',()=>{const margin=value('fund-margin'),free=value('fund-free');if(margin===null||free===null||margin<0||free<0)throw Error('Enter both non-negative balances.');commit({...book,funding:{margin,free,at:stamp()}});});}
 function limits(){const fields={capital:'Allocated capital',maxLoss:'Strategy loss review threshold',hedgeBudget:'Hedge budget',reserve:'Minimum cash reserve',reviewBelow:'Review below spot',reviewAbove:'Review above spot'};modal('Personal risk limits','<div class="form-grid">'+Object.entries(fields).map(([k,v])=>input('limit-'+k,v+' (₹)',book.riskProfile[k])).join('')+'</div><p class="fine">Review thresholds, not automatic stops or guaranteed loss limits.</p>','Save',()=>{const b=clone(book);for(const k of Object.keys(fields))b.riskProfile[k]=value('limit-'+k);commit(b);});}
 function noteEditor(id){const n=book.notes.find(n=>n.id===id)||{title:'',text:'',date:E.istDate(),category:'Other',url:'',eventDate:''};modal('Business note',input('note-title','Title',n.title,'text')+`<label>Private business note<textarea id="note-text" maxlength="3000">${esc(n.text)}</textarea></label>`+select('note-category','Category',['Order book','Deliveries','Guidance','Results','Operations','Other'].map(x=>[x,x]),n.category)+input('note-url','Verified source HTTPS URL',n.url,'url')+input('note-event','Event date · optional',n.eventDate,'date'),'Save note',()=>{if(!text('note-title').trim())throw Error('Enter a title.');if(text('note-url')&&!E.safeURL(text('note-url')))throw Error('Use a valid HTTPS source link.');const next={...n,id:n.id||'note-'+Date.now(),date:E.istDate(),title:text('note-title'),text:text('note-text'),category:text('note-category'),url:text('note-url'),eventDate:text('note-event')||null},b=clone(book);if(n.id)b.notes=b.notes.map(x=>x.id===n.id?next:x);else b.notes.push(next);commit(b);});}
+function portableAI(envelope){
+ const label=envelope?'Unlock encrypted AI archive':'Encrypt saved AI history';
+ modal(label,'<p class="fine">Separate from the portfolio backup. Includes private conversation text and may include financial context previously shared with AI. Restored records are read-only, never selected for remote context. Save independently and keep the password secure.</p>'+
+ '<label>Archive password<input type="password" id="archive-password" autocomplete="off"></label>'+
+ (envelope?'':'<label>Confirm password<input type="password" id="archive-repeat" autocomplete="new-password"></label>'),label,()=>{
+  const password=text('archive-password');
+  if(!envelope&&password!==text('archive-repeat'))throw Error('Passwords differ.');
+  if(!envelope&&password.length<10)throw Error('Use at least ten characters.');
+  if(envelope){
+   HALPortable.unlockArchive(envelope,password).then(doc=>{
+    const raw=JSON.stringify(doc),plan=JSON.parse(N.aiArchiveReview(raw));
+    if(plan.error)throw Error(plan.error);
+    modal('Review AI archive merge',row('New saved reports',plan.added)+row('Existing IDs kept unchanged',plan.duplicates)+row('Expired reports excluded',plan.expired)+
+     '<p class="fine">Existing records are not replaced. Normal 90-day retention applies. Archived conversations remain separate from current chat and never become remote context.</p><label><input type="checkbox" id="archive-confirm">I reviewed the merge and authorize saving these private reports on this device.</label>',
+     'Merge archive',()=>{
+      if(!$('archive-confirm').checked)throw Error('Confirm archive merge.');
+      const result=JSON.parse(N.aiArchiveMerge(raw,plan.ticket));if(result.error)throw Error(result.error);
+      toast('AI archive merged: '+result.added+' reports added.');render();
+     });
+   }).catch(()=>toast('Archive unlock or review failed. Existing history remains intact.'));
+  }else{
+   const doc={schema:1,items:aiHistoryRead()};
+   if(!doc.items.length)throw Error('No saved AI history to export.');
+   HALPortable.sealArchive(doc,password).then(data=>native('exportBackup',JSON.stringify(data))).catch(()=>toast('Encrypted AI archive could not be created.'));
+  }
+  $('archive-password').value='';if($('archive-repeat'))$('archive-repeat').value='';
+ });
+}
 function portableBook(envelope){
  const revisionAtStart=revision;
  const label=envelope?'Unlock backup':'Encrypt saved book';
@@ -955,7 +984,7 @@ function quickScenario(kind){
  ui.screen='position';ui.position='stress';ui.plan='stress';ui.result=E.scenario(book,m,scenarioParams());ui.resultAt=stamp();ui.reduction=null;
  if(!ui.result.complete)ui.advanced=true;render();window.scrollTo(0,0);
 }
-const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.page);render();},'ai-model-check':()=>{ui.aiModelCheck=null;native('aiModelCheck');toast('Checking Gemini model availability…');},'ai-history':()=>showAiHistory(),'ai-history-search':()=>showAiHistory($('ai-history-query')?.value||''),'ai-history-reset':()=>showAiHistory(),'ai-new-chat':()=>{if(ui.pendingAI)native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;ui.localTurns=[];ui.localThreadId='';ui.saveLocal=false;ui.share=false;ui.aiConversationId='';ui.includeChat=false;ui.ai=null;ui.question='';ui.aiError='';render();},'ai-history-continue':b=>continueAI(b.dataset.id),'ai-history-share':b=>native('aiHistoryShare',b.dataset.id),'ai-history-open':b=>showSavedAI(b.dataset.id),'ai-history-pin':b=>aiHistoryUpdate('aiHistoryPin',b.dataset.id,b.dataset.pinned!=='true'),'ai-history-delete':b=>aiHistoryUpdate('aiHistoryDelete',b.dataset.id),'ai-history-clear':()=>modal('Delete all AI history?','<p>This permanently deletes saved AI analysis and pinned research, but leaves all financial records unchanged.</p>','Delete',()=>{const out=JSON.parse(N.aiHistoryClear());if(out.error)throw Error(out.error);ui.localTurns=[];ui.localThreadId='';ui.aiConversationId='';ui.ai=null;ui.includeChat=false;ui.saveLocal=false;render();toast('AI history deleted.');}),'ai-brief':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'copilot',question:'Prepare my daily HAL intelligence brief. Explain verified market signals, my position and hedge risks, lifetime recovery implications only when supported, contrary evidence and next review conditions. Do not invent missing financial figures.'})},'ai-deep':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'deliberate',includePortfolio:ui.share,question:'Review my HAL position, market evidence, hedge and lifetime recovery from six perspectives. Compare alternatives and highlight invalidation and missing data.'})},'go-history':()=>navigate('history'),'bt-load':()=>request('candles','D',true),'bt-run':()=>{
+const actions={'ai-transcript-page':b=>{ui.aiTranscriptPage=Number(b.dataset.page);render();},'ai-model-check':()=>{ui.aiModelCheck=null;native('aiModelCheck');toast('Checking Gemini model availability…');},'ai-history':()=>showAiHistory(),'ai-archive-export':()=>portableAI(null),'ai-archive-import':()=>native('importBackup'),'ai-history-search':()=>showAiHistory($('ai-history-query')?.value||''),'ai-history-reset':()=>showAiHistory(),'ai-new-chat':()=>{if(ui.pendingAI)native('aiCancel',ui.pendingAI.id);ui.pendingAI=null;ui.localTurns=[];ui.localThreadId='';ui.saveLocal=false;ui.share=false;ui.aiConversationId='';ui.includeChat=false;ui.ai=null;ui.question='';ui.aiError='';render();},'ai-history-continue':b=>continueAI(b.dataset.id),'ai-history-share':b=>native('aiHistoryShare',b.dataset.id),'ai-history-open':b=>showSavedAI(b.dataset.id),'ai-history-pin':b=>aiHistoryUpdate('aiHistoryPin',b.dataset.id,b.dataset.pinned!=='true'),'ai-history-delete':b=>aiHistoryUpdate('aiHistoryDelete',b.dataset.id),'ai-history-clear':()=>modal('Delete all AI history?','<p>This permanently deletes saved AI analysis and pinned research, but leaves all financial records unchanged.</p>','Delete',()=>{const out=JSON.parse(N.aiHistoryClear());if(out.error)throw Error(out.error);ui.localTurns=[];ui.localThreadId='';ui.aiConversationId='';ui.ai=null;ui.includeChat=false;ui.saveLocal=false;render();toast('AI history deleted.');}),'ai-brief':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'copilot',question:'Prepare my daily HAL intelligence brief. Explain verified market signals, my position and hedge risks, lifetime recovery implications only when supported, contrary evidence and next review conditions. Do not invent missing financial figures.'})},'ai-deep':()=>{ui.aiConversationId='';ui.includeChat=false;aiReview({mode:'deliberate',includePortfolio:ui.share,question:'Review my HAL position, market evidence, hedge and lifetime recovery from six perspectives. Compare alternatives and highlight invalidation and missing data.'})},'go-history':()=>navigate('history'),'bt-load':()=>request('candles','D',true),'bt-run':()=>{
  const p=D.rawCandles(s,'D');
  if(p.error)throw Error('Daily candle request failed. Refresh provider data before backtesting.');
  const cleaned=E.candles(p.raw),bars=E.completed(cleaned,'D',Date.now()).slice(-2000);
@@ -1047,7 +1076,7 @@ function receive(event,data){
  if(['loading','idle','snapshot','error','research','research_error'].includes(event)){s=D.ingest(s,event,data);if(event==='snapshot'){const dates=(data.available_expiries||[]).filter(E.validDate);if(!ui.expiry||dates.length&&!dates.includes(ui.expiry)){ui.expiry=dates.includes(data.option_expiry)?data.option_expiry:dates[0]||'';if(ui.expiry&&ui.expiry!==data.option_expiry)request('hedges',ui.expiry,true);}if(!ui.scenario.spot)ui.scenario.spot=data.spot?.last_price??'';}if(['snapshot','research','error','research_error'].includes(event))cache();}
  if(event==='stream'){s=D.ingest(s,event,data);if($('stream-view'))$('stream-view').innerHTML=streamView();return;}
  if(event==='reset'){s=D.empty();invalidateCalculations();ui.pattern=null;cache();}
- if(event==='import_preview'){try{if(data?.format===HALPortable.format)portableBook(data);else importPreview(data);}catch(e){toast('Backup rejected: '+e.message);}return;}
+ if(event==='import_preview'){try{if(data?.format===HALPortable.aiFormat)portableAI(data);else if(data?.format===HALPortable.format)portableBook(data);else importPreview(data);}catch(e){toast('Backup rejected: '+e.message);}return;}
  if(event==='file_saved')toast('File saved.');if(event==='file_error')toast(data.message||'File operation failed.');
  if(event==='ai_result'&&ui.pendingAI?.id===data.id){if(data.data?.historySaved===false)toast('AI answer received but local encrypted history could not be saved.');ui.aiTranscriptPage=0;ui.aiConversationId=ui.pendingAI.conversationId;const p=ui.pendingAI.evidence;ui.ai={...data.data,historyId:data.id,evidenceAt:data.data?.evidenceGeneratedAt||p.generatedAt,bookRevision:data.data?.bookRevision||p.bookRevision,portfolioIncluded:data.data?.portfolioIncluded??p.portfolioIncluded};ui.pendingAI=null;}
  if(event==='ai_progress'&&ui.pendingAI?.id===data.id){ui.pendingAI.stage=data.data?.stage;ui.pendingAI.label=data.data?.label;}

@@ -922,5 +922,41 @@ await check('linked futures and put rollover comparison is read-only and recordi
   A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
+await browser.close();browser=await launch();
+await check('encrypted AI archive is separate from book backup and restored only after merge consent',async()=>{
+ const x=await pageFor({book:{...E.emptyBook(),legs:[FUT,PUT]}});
+ try{
+  const p=x.page,password='synthetic-archive-password';
+  await p.evaluate(()=>{
+   window.archiveItems=[{id:'a1',conversationId:'a-thread',question:'PRIVATE_ARCHIVE_QUESTION',reply:'PRIVATE_ARCHIVE_ANSWER',mode:'copilot',source:'Synthetic',pinned:true,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}];
+   HALNative.aiHistoryList=()=>JSON.stringify({schema:1,items:archiveItems});
+   HALNative.aiArchiveReview=raw=>JSON.stringify({added:1,duplicates:0,expired:0,ticket:'synthetic-review'});
+   HALNative.aiArchiveMerge=(raw,ticket)=>{calls.push(['archiveMerge',ticket]);archiveItems=JSON.parse(raw).items.map(x=>({...x,archiveOnly:true}));return JSON.stringify({added:1});};
+  });
+  await nav(p,'ai','assistant');await click(p,'ai-history');await click(p,'ai-archive-export');
+  await p.locator('#archive-password').fill(password);await p.locator('#archive-repeat').fill(password);await save(p);
+  let envelope=null;const deadline=Date.now()+15000;
+  do{
+   envelope=await p.evaluate(()=>{const c=calls.find(c=>c[0]==='exportBackup');return c?JSON.parse(c[1]):null;});
+   if(envelope)break;
+   await new Promise(resolve=>setTimeout(resolve,50));
+  }while(Date.now()<deadline);
+  A.ok(envelope);A.equal(envelope.format,'HAL Atlas encrypted AI archive');
+  A.ok(!JSON.stringify(envelope).includes('PRIVATE_ARCHIVE'));
+  const doc=await p.evaluate(({envelope,password})=>HALPortable.unlockArchive(envelope,password),{envelope,password});
+  A.equal(doc.items[0].reply,'PRIVATE_ARCHIVE_ANSWER');
+  A.equal(await p.evaluate(async({envelope,password})=>{try{await HALPortable.unlock({...envelope,format:HALPortable.format},password);return false;}catch(_){return true;}},{envelope,password}),true);
+  await emit(p,'import_preview',envelope);
+  await p.locator('#archive-password').fill(password);await save(p);
+  await p.locator('#archive-confirm').waitFor({state:'visible',timeout:15000});
+  await p.locator('#modal-save').click();A.match(await p.locator('#modal-error').innerText(),/Confirm/);
+  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='archiveMerge').length),0);
+  await p.locator('#archive-confirm').check();await save(p);
+  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='archiveMerge').length),1);
+  await click(p,'ai-history');A.match(await p.locator('#modal-body').innerText(),/Restored archive/);
+  A.equal(await p.locator('[data-action="ai-history-continue"]').count(),0);
+  A.equal(await p.evaluate(()=>rev),0);A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 console.log(`${checks} UI integration checks passed (synthetic bridge, not Android device tests).`)
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

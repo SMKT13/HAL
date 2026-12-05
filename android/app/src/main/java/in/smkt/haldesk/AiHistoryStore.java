@@ -113,6 +113,74 @@ final class AiHistoryStore {
             .put("source","On device").put("generatedAt",Instant.now().toString()),
             new JSONObject().put("portfolioIncluded",true));
     }
+    // Explicit archive review and merge. Existing IDs are never overwritten.
+    // Bind both the archive bytes and existing encrypted state to the review.
+    private String archiveTicket(String raw)throws Exception {
+        java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
+        md.update(preferences.getString(DATA,"").getBytes(StandardCharsets.UTF_8));
+        md.update((byte)0);
+        byte[] bytes=md.digest(raw.getBytes(StandardCharsets.UTF_8));
+        StringBuilder out=new StringBuilder();
+        for(byte b:bytes)out.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+        return out.toString();
+    }
+    private JSONObject archivePlan(String raw)throws Exception {
+        if(raw==null||raw.getBytes(StandardCharsets.UTF_8).length>524288)throw new Exception("Invalid or oversized AI archive.");
+        JSONObject imported=new JSONObject(raw);
+        if(imported.optInt("schema")!=1)throw new Exception("Unsupported AI archive schema.");
+        JSONArray items=imported.getJSONArray("items");
+        if(items.length()>AiHistoryRetention.MAX_RECORDS)throw new Exception("Too many AI archive items.");
+        BookValidator.rejectCredentials(imported,0);
+        long now=System.currentTimeMillis();
+        JSONObject current=AiHistoryRetention.prune(loadRaw(),now);
+        JSONArray merged=current.getJSONArray("items");
+        java.util.Set<String> existing=new java.util.HashSet<>(),seen=new java.util.HashSet<>();
+        for(int i=0;i<merged.length();i++)existing.add(merged.getJSONObject(i).getString("id"));
+        for(int i=0;i<items.length();i++){
+            JSONObject item=items.getJSONObject(i);
+            String id=item.getString("id"),thread=item.optString("conversationId",id);
+            if(!id.matches("[A-Za-z0-9_-]{1,80}")||!thread.matches("[A-Za-z0-9_-]{1,80}")||!seen.add(id)
+                ||!(item.opt("question") instanceof String)||item.getString("question").length()>2000
+                ||!(item.opt("reply") instanceof String)||item.getString("reply").length()>24000
+                ||!(item.opt("pinned") instanceof Boolean)
+                ||AiHistoryRetention.time(item)<0||AiHistoryRetention.time(item)>now+86400000L
+                ||(!java.util.Arrays.asList("local","copilot","research","deliberate","skills").contains(item.optString("mode"))&&!AiPolicy.isAgentMode(item.optString("mode"))))
+                throw new Exception("Invalid AI archive record.");
+            Instant.parse(item.getString("createdAt"));
+            if(item.has("structured")&&!item.isNull("structured")&&(item.optJSONObject("structured")==null||item.getJSONObject("structured").toString().length()>16000))
+                throw new Exception("Invalid structured archive record.");
+            // Separate imported threads from live conversations; archive content
+            // is read-only context and is never sent to a remote model.
+            if(!item.optBoolean("archiveOnly",false)){
+                byte[] hashed=java.security.MessageDigest.getInstance("SHA-256").digest(thread.getBytes(StandardCharsets.UTF_8));
+                StringBuilder key=new StringBuilder("archive-");
+                for(byte v:hashed)key.append(String.format(java.util.Locale.ROOT,"%02x",v&255));
+                item.put("conversationId",key.toString());
+            }else if(!thread.matches("archive-[a-f0-9]{64}"))throw new Exception("Invalid archived thread.");
+            item.put("archiveOnly",true);
+        }
+        JSONArray retained=AiHistoryRetention.prune(imported,now).getJSONArray("items");
+        int duplicates=0,added=0;
+        for(int i=0;i<retained.length();i++){
+            JSONObject item=retained.getJSONObject(i);
+            if(existing.contains(item.getString("id"))){duplicates++;continue;}
+            merged.put(item);added++;
+        }
+        JSONObject next=AiHistoryRetention.prune(current,now);
+        if(next.getJSONArray("items").length()>AiHistoryRetention.MAX_RECORDS||next.toString().getBytes(StandardCharsets.UTF_8).length>524288)
+            throw new Exception("AI history capacity exceeded. Existing records were preserved.");
+        return new JSONObject().put("ticket",archiveTicket(raw+"\n"+added+":"+duplicates+":"+(items.length()-retained.length())+":"+next.getJSONArray("items").length())).put("added",added).put("duplicates",duplicates)
+            .put("expired",items.length()-retained.length()).put("next",next);
+    }
+    synchronized JSONObject reviewArchive(String raw)throws Exception { synchronized(HISTORY_LOCK){
+        JSONObject plan=archivePlan(raw);plan.remove("next");return plan;
+    }}
+    synchronized JSONObject mergeArchive(String raw,String ticket)throws Exception { synchronized(HISTORY_LOCK){
+        JSONObject plan=archivePlan(raw);
+        if(!plan.getString("ticket").equals(ticket))throw new Exception("AI history changed. Review the archive again.");
+        if(plan.getInt("added")>0)write(plan.getJSONObject("next"));
+        plan.remove("next");return plan;
+    }}
     synchronized JSONObject pin(String id,boolean pinned)throws Exception { synchronized(HISTORY_LOCK){
         JSONObject next=AiHistoryRetention.setPinned(loadRaw(),id,pinned,System.currentTimeMillis());write(next);return next;
     }}

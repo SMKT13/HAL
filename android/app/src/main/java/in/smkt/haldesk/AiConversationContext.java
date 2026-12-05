@@ -26,7 +26,7 @@ final class AiConversationContext {
             String thread = item.optString("conversationId", item.optString("id", ""));
             if (!conversationId.equals(thread)) continue;
             // Local deterministic answers and their questions are never remote context.
-            if ("local".equals(item.optString("mode")) || thread.startsWith("local-")) {
+            if (item.optBoolean("archiveOnly",false) || "local".equals(item.optString("mode")) || thread.startsWith("local-")) {
                 excluded++;
                 continue;
             }

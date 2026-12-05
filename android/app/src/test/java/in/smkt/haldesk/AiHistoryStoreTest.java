@@ -72,4 +72,39 @@ public class AiHistoryStoreTest {
         assertEquals(original, preferences.getString("history", ""));
         assertEquals(1, open().list().getJSONArray("items").length());
     }
+
+    @Test public void archiveMergeIsBoundToReviewAndPreservesExistingIds() throws Exception {
+        save(open(),"existing");
+        JSONObject imported=open().list();
+        JSONObject incoming=new JSONObject(imported.getJSONArray("items").getJSONObject(0).toString())
+            .put("id","imported").put("reply","archived-private-answer");
+        imported.getJSONArray("items").put(incoming);
+        String raw=imported.toString();
+        JSONObject review=open().reviewArchive(raw);
+        assertEquals(1,review.getInt("added"));
+        assertEquals(1,review.getInt("duplicates"));
+        assertEquals(1,open().list().getJSONArray("items").length());
+        save(open(),"changed");
+        assertThrows(Exception.class,()->open().mergeArchive(raw,review.getString("ticket")));
+        JSONObject fresh=open().reviewArchive(raw);
+        assertEquals(1,open().mergeArchive(raw,fresh.getString("ticket")).getInt("added"));
+        org.json.JSONArray items=open().list().getJSONArray("items");
+        assertEquals(3,items.length());
+        JSONObject restored=null;
+        for(int j=0;j<items.length();j++)if("imported".equals(items.getJSONObject(j).getString("id")))restored=items.getJSONObject(j);
+        assertNotNull(restored);
+        assertTrue(restored.getBoolean("archiveOnly"));
+        assertEquals("archived-private-answer",restored.getString("reply"));
+        assertEquals(0,open().context(restored.getString("conversationId"),"",true).getJSONArray("conversation").length());
+        assertFalse(preferences.getString("history","").contains("archived-private-answer"));
+        assertEquals(0,open().reviewArchive(raw).getInt("added"));
+    }
+    @Test public void malformedArchiveFailsWithoutChangingEncryptedHistory() throws Exception {
+        save(open(),"original");
+        String stored=preferences.getString("history","");
+        JSONObject raw=open().list();
+        raw.getJSONArray("items").getJSONObject(0).put("mode","invalid");
+        assertThrows(Exception.class,()->open().reviewArchive(raw.toString()));
+        assertEquals(stored,preferences.getString("history",""));
+    }
 }

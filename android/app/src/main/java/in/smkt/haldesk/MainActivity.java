@@ -557,6 +557,14 @@ public final class MainActivity extends Activity {
                 return object("error","Local conversation could not be saved securely. Existing history is preserved.").toString();
             }
         }
+        @JavascriptInterface public String aiArchiveReview(String json){
+            try{if(!foreground)throw new Exception();return aiHistory.reviewArchive(json).toString();}
+            catch(Exception error){return object("error","AI archive is invalid, too large, or history is unavailable. Existing records preserved.").toString();}
+        }
+        @JavascriptInterface public String aiArchiveMerge(String json,String ticket){
+            try{if(!foreground)throw new Exception();return aiHistory.mergeArchive(json,ticket).toString();}
+            catch(Exception error){return object("error","AI archive could not be merged. Review again; existing records preserved.").toString();}
+        }
         @JavascriptInterface public String aiHistoryList(){
             try{return aiHistory.list().toString();}
             catch(Exception error){return object("error","Encrypted AI history is unavailable; existing records have not been deleted.").toString();}
