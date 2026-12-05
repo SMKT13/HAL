@@ -766,6 +766,11 @@ await check('chart ranges, default line, optional candle/volume/overlays and ful
   await p.locator('#chart-overlays').check();
   await p.getByRole('button',{name:'Fullscreen',exact:true}).click();
   A.equal(await p.locator('.atlas-chart-panel.is-fullscreen').count(),1);
+  await p.setViewportSize({width:768,height:500});
+  await p.waitForFunction(()=>{const e=document.querySelector('#market-chart');return e?.firstElementChild&&Math.abs(e.clientWidth-e.firstElementChild.clientWidth)<=1;});
+  await chart.evaluate(e=>{e.style.width='240px';});
+  await p.waitForFunction(()=>{const e=document.querySelector('#market-chart');return e?.firstElementChild&&e.clientWidth===240&&Math.abs(e.firstElementChild.clientWidth-240)<=1;});
+  await p.setViewportSize({width:390,height:844});
   await p.evaluate(()=>HALApp.back());
   A.equal(await p.locator('.atlas-chart-panel.is-fullscreen').count(),0);
   A.equal(await p.locator('#chart-overlays').isChecked(),true);
