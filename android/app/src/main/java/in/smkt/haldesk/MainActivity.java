@@ -127,12 +127,14 @@ public final class MainActivity extends Activity {
         web.setBackgroundColor(Color.rgb(11,16,32));
         WebView.setWebContentsDebuggingEnabled(false);
         WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
+        settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setAllowFileAccessFromFileURLs(false);settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);settings.setSupportMultipleWindows(false);
         settings.setSafeBrowsingEnabled(true);settings.setSaveFormData(false);settings.setJavaScriptCanOpenWindowsAutomatically(false);settings.setMediaPlaybackRequiresUserGesture(true);
         web.addJavascriptInterface(new Bridge(),"HALNative");
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){return true;}
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return true;}
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest request){
                 String url=request.getUrl().toString();String asset="";String mime="text/plain";
                 for(String name:new String[]{"index.html","desk4.js","nse4.js","style4.css"})if(url.equals(ORIGIN+name)){asset=name;mime=name.endsWith(".html")?"text/html":name.endsWith(".css")?"text/css":"application/javascript";break;}

@@ -36,6 +36,7 @@ public class PlatformSafetyTest {
   WebView web=(WebView)field.get(controller.get());WebSettings settings=web.getSettings();
   assertEquals("https://appassets.androidplatform.net/index.html",web.getUrl());
   assertFalse(settings.getAllowFileAccess());assertFalse(settings.getAllowContentAccess());
+  assertFalse(settings.getAllowFileAccessFromFileURLs());assertFalse(settings.getAllowUniversalAccessFromFileURLs());
   assertFalse(settings.getJavaScriptCanOpenWindowsAutomatically());
   assertEquals(WebSettings.MIXED_CONTENT_NEVER_ALLOW,settings.getMixedContentMode());
   controller.pause().stop().destroy();

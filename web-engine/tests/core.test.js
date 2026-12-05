@@ -4,14 +4,16 @@ const f={type:'FUT',expiry:'2026-10-27',lots:2,lotSize:100,entry:5124.9,strike:n
 const p1={type:'PE',expiry:'2026-10-27',lots:1,lotSize:100,entry:24.1,strike:4300,manual:null};
 const p2={type:'PE',expiry:'2026-10-27',lots:1,lotSize:100,entry:57.4,strike:4500,manual:null};
 const fixture={spot:{last_price:5000,quote_as_of:'2026-10-15T10:00:00Z',last_trade_at:'2026-10-15T10:00:00Z'},futures:[{expiry:'2026-10-27',lot_size:100,quote:{last_price:5000}}],option_expiry:'2026-10-27',option_rows:[{strike:4300,put:{ltp:13.2,lot_size:100}},{strike:4500,put:{ltp:37.15,lot_size:100}}]};
+const valuationTime=Date.parse('2026-10-15T10:00:30Z');
+const mark=(l,s)=>C.mark(l,s,valuationTime),mtm=(l,s)=>C.mtm(l,s,valuationTime);
 let n=0;function test(name,fn){fn();n++;console.log('PASS '+name);}
 const near=(a,b)=>assert.ok(Math.abs(a-b)<0.000001,`${a} != ${b}`);
-test('Known 3-leg P&L uses per-leg quantities',()=>near(C.mtm([f,p1,p2],fixture).total,-28095));
-test('Missing mark does not become zero',()=>assert.equal(C.mtm([f,p1,p2],{...fixture,option_rows:[]}).total,null));
-test('Expiry mismatch never reuses a different chain',()=>assert.equal(C.mark({...p1,expiry:'2026-11-24'},fixture).price,null));
-test('Exact put strike required',()=>assert.equal(C.mark({...p1,strike:4400},fixture).price,null));
-test('Manual zero mark is valid',()=>assert.equal(C.mark({...p1,manual:0},fixture).price,0));
-test('Lot mismatch blocks automatic P&L',()=>assert.equal(C.mark({...p1,lotSize:150},fixture).price,null));
+test('Known 3-leg P&L uses per-leg quantities',()=>near(mtm([f,p1,p2],fixture).total,-28095));
+test('Missing mark does not become zero',()=>assert.equal(mtm([f,p1,p2],{...fixture,option_rows:[]}).total,null));
+test('Expiry mismatch never reuses a different chain',()=>assert.equal(mark({...p1,expiry:'2026-11-24'},fixture).price,null));
+test('Exact put strike required',()=>assert.equal(mark({...p1,strike:4400},fixture).price,null));
+test('Manual zero mark is valid',()=>assert.equal(mark({...p1,manual:0},fixture).price,0));
+test('Lot mismatch blocks automatic P&L',()=>assert.equal(mark({...p1,lotSize:150},fixture).price,null));
 test('Single-expiry downside payoff',()=>near(C.payoff([f,p1,p2],4000),-153130));
 test('Single-expiry upside payoff',()=>near(C.payoff([f,p1,p2],5500),66870));
 test('Mixed-expiry scenario is rejected',()=>assert.throws(()=>C.payoff([f,{...p1,expiry:'2026-11-24'}],4000),/Mixed expiries/));
@@ -30,5 +32,7 @@ test('Missing quote timestamp blocks freshness',()=>assert.equal(C.freshness({..
 test('Older last trade prevents fresh quote label',()=>assert.equal(C.freshness({...fixture,spot:{...fixture.spot,last_trade_at:'2026-10-15T09:00:00Z'}},Date.parse('2026-10-15T10:00:30Z')),'Older market quote'));
 test('Future timestamp flags clock error',()=>assert.equal(C.freshness(fixture,Date.parse('2026-10-14T10:00:00Z')),'Check device/provider clock'));
 test('Options lot lookup is exact expiry',()=>assert.equal(C.lotFor({...p1,expiry:'2026-11-24'},fixture),null));
-test('Zero provider LTP is not a usable mark',()=>assert.equal(C.mark(f,{futures:[{expiry:f.expiry,lot_size:100,quote:{last_price:0}}]}).price,null));
+test('Zero provider LTP is not a usable mark',()=>assert.equal(mark(f,{futures:[{expiry:f.expiry,lot_size:100,quote:{last_price:0}}]}).price,null));
+test('Expired contract with manual or provider mark stays unavailable',()=>{const t=Date.parse('2026-10-28T00:00:00Z');assert.equal(C.mark({...f,manual:5000},fixture,t).price,null);assert.equal(C.mtm([f,p1],fixture,t).total,null);});
+test('Legacy zero futures mark remains stored but unpriced',()=>{assert.equal(mark({...f,manual:0},fixture).price,null);assert.equal(mtm([{...f,manual:0}],fixture).total,null);});
 console.log(`${n} calculation checks passed. Synthetic lot size used only in tests.`);
