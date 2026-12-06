@@ -49,6 +49,12 @@ class MainViewModel(app:Application):AndroidViewModel(app){
     internal val rolloverReview=pendingRoll.asStateFlow()
     private val rollMaster=NativeListedContracts(okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .callTimeout(45,java.util.concurrent.TimeUnit.SECONDS).build())
+    internal suspend fun rolloverChoices(before:List<FoPositionEntity>):Map<String,List<NativeMarkIdentity>>{
+        val listed=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){rollMaster.loadHal()}
+        require(dao.positions().first()==before){"Saved positions changed; reopen rollover"}
+        val today=LocalDate.now(ist)
+        return before.associate{it.id to eligibleNativeRolloverTargets(it,listed.values,today)}
+    }
     internal fun reviewRollover(before:List<FoPositionEntity>,requests:List<NativeRollRequest>,date:LocalDate)=act{
         pendingRoll.value=null
         ui.update{it.copy(message="Verifying listed rollover contracts…")}
@@ -378,32 +384,7 @@ class TradebookActivity:ComponentActivity(){
     }
     val dismiss={dialog=""}
     when(dialog){
-        "rollover"->{
-            val names=listOf("Actual rollover trade date","Type EXECUTED to confirm actual fills")+
-                rolloverInventory.flatMap{row->
-                    val p=JSONObject(row.payload);val label=p.optString("side","BUY")+" "+p.getString("type")+" "+p.getString("expiry")+(if(p.getString("type")=="FUT")"" else " strike "+p.getDouble("strike"))
-                    listOf(label+" · lots rolled (0 skip)",label+" · new listed instrument key (NSE_FO|…)",label+" · new expiry",
-                        label+" · new strike (options only)",label+" · actual exit price",label+" · actual entry price",
-                        label+" · actual exit charges",label+" · actual opening charges")
-                }
-            val initial=listOf(LocalDate.now(ist).toString(),"")+rolloverInventory.flatMap{listOf("0","","","","","","","")}
-            Form("Record completed rollover",names,initial,dismiss){a->
-                val date=LocalDate.parse(a[0]);require(a[1]=="EXECUTED"){"Confirm actual completed executions"}
-                val requests=rolloverInventory.mapIndexedNotNull{i,row->
-                    val n=2+i*8;val lots=a[n].toInt()
-                    require(lots>=0)
-                    if(lots==0)null else {
-                        val p=JSONObject(row.payload)
-                        val strike=if(p.getString("type")=="FUT")null else a[n+3].toDouble()
-                        require(a[n+1].matches(Regex("NSE_FO\\|[A-Za-z0-9]+"))){"Enter exact listed instrument key"}
-                        NativeRollRequest(row.id,lots,a[n+1],LocalDate.parse(a[n+2]),strike,
-                            a[n+4].toDouble(),a[n+5].toDouble(),a[n+6].toDouble(),a[n+7].toDouble())
-                    }
-                }
-                require(requests.isNotEmpty()){"Select at least one completed rollover"}
-                vm.reviewRollover(rolloverInventory,requests,date)
-            }
-        }
+        "rollover"->NativeRolloverForm(vm,rolloverInventory,dismiss)
         "session"->reviewedInventory?.let{inv->
             val previous=sessionReview?.takeIf{it.inventory==inv}
             val names=listOf("Actual prior trading date","All actual session charges (including confirmed zero)","Type CONFIRM to reconcile against broker records")+

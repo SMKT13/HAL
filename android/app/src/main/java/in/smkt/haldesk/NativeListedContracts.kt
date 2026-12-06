@@ -29,16 +29,18 @@ internal fun listedNativeIdentity(c:JsonObject):NativeMarkIdentity?=runCatching{
 }.getOrNull()
 
 /** Stream the full master; a repeated key (even an identical row) is ambiguous. */
-internal fun readNativeListedContracts(reader:JsonReader,keys:Set<String>):Map<String,NativeMarkIdentity>{
+internal fun readNativeListedContracts(reader:JsonReader,keys:Set<String>?):Map<String,NativeMarkIdentity>{
     val seen=mutableSetOf<String>()
     val matched=mutableMapOf<String,NativeMarkIdentity>()
     reader.beginArray()
+    var count=0
     while(reader.hasNext()){
+        require(++count<=300000){"Instrument master exceeds review limit"}
         val value=JsonParser.parseReader(reader)
         if(!value.isJsonObject)continue
         val c=value.asJsonObject
         val key=c["instrument_key"]?.takeIf{it.isJsonPrimitive&&it.asJsonPrimitive.isString}?.asString?:continue
-        if(key !in keys)continue
+        if(keys!=null&&key !in keys)continue
         if(!seen.add(key)){matched.remove(key);continue}
         listedNativeIdentity(c)?.let{matched[key]=it}
     }
@@ -58,13 +60,18 @@ internal class NativeListedContracts(private val http:OkHttpClient){
             return contracts.filterKeys{it in keys}
         // A failed refresh cannot fall back to expired or partially downloaded data.
         observedAt=-1L;requested=emptySet();contracts=emptyMap()
+        val next=download(keys)
+        contracts=next;requested=keys.toSet();observedAt=android.os.SystemClock.elapsedRealtime()
+        return next
+    }
+    // Discovery is read-only; the selected keys are checked separately at review.
+    fun loadHal():Map<String,NativeMarkIdentity> = download(null)
+    private fun download(keys:Set<String>?):Map<String,NativeMarkIdentity>{
         val req=Request.Builder().url("https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz").build()
-        val next=http.newCall(req).execute().use{response->
+        return http.newCall(req).execute().use{response->
             require(response.isSuccessful){"Instrument master unavailable"}
             val body=requireNotNull(response.body)
             JsonReader(GZIPInputStream(body.byteStream()).reader(Charsets.UTF_8)).use{reader->readNativeListedContracts(reader,keys)}
         }
-        contracts=next;requested=keys.toSet();observedAt=android.os.SystemClock.elapsedRealtime()
-        return next
     }
 }

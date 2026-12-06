@@ -14,6 +14,16 @@ internal data class NativeRollPlan(val group:String,val date:LocalDate,val befor
     val gross:Long get()=rows.fold(0L){n,r->Math.addExact(n,r.close.record.gross)}
     val charges:Long get()=rows.fold(0L){n,r->Math.addExact(n,Math.addExact(r.close.record.fees,r.openingFee.fees))}
 }
+internal fun eligibleNativeRolloverTargets(p:FoPositionEntity,listed:Collection<NativeMarkIdentity>,today:LocalDate):List<NativeMarkIdentity>{
+    val j=JSONObject(p.payload)
+    val oldExpiry=LocalDate.parse(j.getString("expiry"))
+    return listed.filter{c->
+        val expiry=runCatching{LocalDate.parse(c.expiry)}.getOrNull()
+        expiry!=null&&expiry>oldExpiry&&expiry>today&&c.type==j.getString("type")&&
+            c.lotSize==j.getInt("lotSize")&&c.key!=j.optString("instrumentKey")&&
+            (if(c.type=="FUT")c.strike==null else c.strike?.let{it.isFinite()&&it>0}==true)
+    }.sortedWith(compareBy<NativeMarkIdentity>{it.expiry}.thenBy{it.strike?:0.0}.thenBy{it.key})
+}
 internal fun planNativeRollover(before:List<FoPositionEntity>,requests:List<NativeRollRequest>,
     listed:Map<String,NativeMarkIdentity>,date:LocalDate,today:LocalDate=LocalDate.now(ist),
     group:String="roll-"+UUID.randomUUID()):NativeRollPlan{

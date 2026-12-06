@@ -42,4 +42,15 @@ class NativeRolloverTest {
         assertThrows(IllegalArgumentException::class.java){planNativeRollover(listOf(f,p),listOf(put.copy(strike=4400.0)),listed,day,day)}
         assertThrows(IllegalArgumentException::class.java){planNativeRollover(listOf(f,p),listOf(future),listed.mapValues{it.value.copy(lotSize=100)},day,day)}
     }
+    @Test fun pickerOnlyOffersLaterMatchingContractTypeAndLotSize(){
+        val all=listed.values+listOf(
+            NativeMarkIdentity("NSE_FO|333","FUT","2026-12-29",150,null),
+            NativeMarkIdentity("NSE_FO|444","FUT","2027-01-26",100,null),
+            NativeMarkIdentity("NSE_FO|555","CE","2027-01-26",150,4500.0),
+            NativeMarkIdentity("NSE_FO|666","PE","2027-02-23",150,4400.0))
+        assertEquals(listOf("NSE_FO|201"),eligibleNativeRolloverTargets(f,all,day).map{it.key})
+        assertEquals(listOf("NSE_FO|202","NSE_FO|666"),eligibleNativeRolloverTargets(p,all,day).map{it.key})
+        assertTrue(eligibleNativeRolloverTargets(f,all,expiry).isEmpty())
+    }
+
 }

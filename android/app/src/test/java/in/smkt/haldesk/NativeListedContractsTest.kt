@@ -42,4 +42,13 @@ class NativeListedContractsTest {
         assertTrue(read(row(),row().apply{addProperty("underlying_symbol","OTHER")}).isEmpty())
         assertTrue(read(row().apply{remove("lot_size")},row(),row()).isEmpty())
     }
+    @Test fun fullHalCatalogRejectsDuplicateKeysEvenWhenOtherRowIsUnrelated(){
+        val a=row();val b=row("FUT").apply{addProperty("instrument_key","NSE_FO|456")}
+        val other=row().apply{addProperty("underlying_symbol","OTHER")}
+        val raw=JsonArray().apply{add(a);add(b);add(other)}
+        val listed=JsonReader(StringReader(raw.toString())).use{readNativeListedContracts(it,null)}
+        assertEquals(setOf("NSE_FO|456"),listed.keys)
+        assertEquals("FUT",listed.getValue("NSE_FO|456").type)
+    }
+
 }
