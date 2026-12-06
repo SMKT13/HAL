@@ -180,13 +180,17 @@ class TradebookActivity:ComponentActivity(){
     }
 }
 @Composable private fun Metric(text:String,color:Color=Color.White){Text(text,color=color,fontFamily=FontFamily.Monospace)}
-@Composable private fun Form(title:String,names:List<String>,initial:List<String>,dismiss:()->Unit,save:(List<String>)->Unit){
+@Composable private fun Form(title:String,names:List<String>,initial:List<String>,dismiss:()->Unit,review:((List<String>)->String)?=null,confirmLabel:String="Save",save:(List<String>)->Unit){
     val fields=remember{mutableStateListOf(*initial.toTypedArray())}
     var error by remember{mutableStateOf("")}
     AlertDialog(onDismissRequest=dismiss,title={Text(title)},text={Column(Modifier.verticalScroll(rememberScrollState())){
         names.forEachIndexed{i,n->OutlinedTextField(fields[i],{fields[i]=it},visualTransformation=if(n=="Authorization header")PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,label={Text(n)},singleLine=true)}
+        if(review!=null){
+            val preview=runCatching{review(fields.toList())}
+            Text(preview.getOrElse{"Review unavailable: "+(it.message?:"Check entered values")},color=if(preview.isSuccess)Color.White else red)
+        }
         if(error.isNotBlank())Text(error,color=red)
-    }},confirmButton={TextButton(onClick={try{save(fields.toList());dismiss()}catch(e:Exception){error=e.message?:"Check values"}}){Text("Save")}},
+    }},confirmButton={TextButton(enabled=review==null||runCatching{review(fields.toList())}.isSuccess,onClick={try{save(fields.toList());dismiss()}catch(e:Exception){error=e.message?:"Check values"}}){Text(confirmLabel)}},
         dismissButton={TextButton(onClick=dismiss){Text("Cancel")}})
 }
 @Composable private fun Terminal(vm:MainViewModel,initialTab:Int){
@@ -449,7 +453,12 @@ class TradebookActivity:ComponentActivity(){
             if(reset)require(a[5]=="RESET"){"Type RESET to confirm a new recovery baseline"}
             val next=NativeRecoveryGoals(v,m,a[2].toDouble(),a[3].toDouble(),a[4].toDouble(),if(reset)s.ledger.map{it.id}.toSet() else anchor)
             vm.saveGoals(next,s.goalRow,s.ledger)}
-        "close"->Form("Record completed close",listOf("Lots actually closed","Actual exit price","Actual charges (enter 0 only if confirmed)","Completed trade date"),listOf(JSONObject(chosen!!.payload).getInt("lots").toString(),"","",LocalDate.now(ist).toString()),dismiss){a->
+        "close"->Form("Record completed close",listOf("Lots actually closed","Actual exit price","Actual charges (enter 0 only if confirmed)","Completed trade date"),listOf(JSONObject(chosen!!.payload).getInt("lots").toString(),"","",LocalDate.now(ist).toString()),dismiss,review={a->
+            val p=chosen!!;val plan=planNativeClose(p,a[0].toIntOrNull()?:error("Enter whole lots"),a[1].toDoubleOrNull()?:error("Enter actual exit price"),a[2].toDoubleOrNull()?:error("Enter actual charges"),LocalDate.parse(a[3]),id="preview-close")
+            val saved=JSONObject(p.payload);val remaining=plan.remaining?.let{JSONObject(it.payload).getInt("lots")}?:0
+            val contract=saved.getString("type")+(if(saved.getString("type")=="FUT")"" else " "+saved.getDouble("strike"))
+            "Review completed fill: "+saved.optString("side","BUY")+" HAL "+contract+" · "+saved.getString("expiry")+"\nGross realized "+currency(plan.record.gross/100.0)+" · Charges "+currency(plan.record.fees/100.0)+"\nNet realized "+currency(plan.record.gross/100.0-plan.record.fees/100.0)+" · Remaining lots "+remaining+"\nNo broker order will be sent. Confirm only an actual completed execution."
+        },confirmLabel="Record actual close"){a->
             val p=chosen!!;val lots=a[0].toInt();val v=a[1].toDouble();val f=a[2].toDouble();val date=LocalDate.parse(a[3])
             planNativeClose(p,lots,v,f,date)
             vm.close(p,lots,v,f,date)
