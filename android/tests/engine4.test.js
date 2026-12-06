@@ -298,3 +298,14 @@ test('CSV escaping preserves numeric negative values and protects formula-like t
  const b={...E.emptyBook(),journal:[{id:'safe',kind:'settlement',date:'2026-10-01',amount:-3,note:'  =1+1'}]};
  A.ok(E.journalCSV(b).includes('"  =1+1"')===false);A.ok(E.journalCSV(b).includes('"'+ "'"+'  =1+1"'));
 });
+
+test('historical audit: current quote requires verified fresh retrieval and trade clocks',()=>{
+ for(const patch of [{source:'CACHE'},{source:''},{failure:'network'},{tradeAt:null},{retrievedAt:null},{retrievedAt:new Date(NOW-300000).toISOString()}]){
+  const result=E.quoteQuality(Q(5000,patch),opts);
+  A.equal(result.valid,true);A.equal(result.fresh,false);A.equal(result.status,'stale');
+ }
+ const inconsistent=Q(5000,{quoteAt:new Date(NOW-10000).toISOString(),retrievedAt:new Date(NOW-10000).toISOString()});
+ A.equal(E.quoteQuality(inconsistent,opts).fresh,false);
+ A.equal(E.quoteQuality(inconsistent,{...opts,requireFresh:true,requireTrade:true}).valid,false);
+ A.equal(E.quoteQuality(Q(5000),opts).fresh,true);
+});
