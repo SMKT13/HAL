@@ -150,24 +150,46 @@ class AtlasCompatTest {
             assertEquals(2,store.load(false).getJSONObject("book").getJSONArray("legs").getJSONObject(0).getInt("lots"))
         }
     }
-    @Test fun nativeCloseSurvivesLegacyReplacementThatOmitsIt() {
+    @Test fun nativeCloseSurvivesRejectedLegacyReplacementThatOmitsIt() {
         val c=setup()
-        // Source has no other unsupported exposures; only native close is imported.
         c.openOrCreateDatabase("haldesk_book.db",Context.MODE_PRIVATE,null).use { removeUnsupportedRows(it) }
         BookStore(c).use { store->
             val old=store.load(false).getJSONObject("book")
             val db=store.writableDatabase
             val original=old.getJSONArray("legs").getJSONObject(0)
-            val record=JSONObject().put("kind","close").put("date","2026-11-19")
-                .put("exit",5000).put("leg",JSONObject(original.toString()))
-            db.execSQL("INSERT INTO TradeLedgerEntity VALUES(?,?,?,?)",
-                arrayOf<Any>("native-close",record.toString(),1089750L,0L))
-            // Refresh serial after a native-only ledger insert.
-            store.load(false)
-            store.save(old.toString(),8)
-            db.rawQuery("SELECT gross,fees FROM TradeLedgerEntity WHERE id='native-close'",null).use {
-                assertTrue(it.moveToFirst())
-                assertEquals(1089750L,it.getLong(0));assertEquals(0L,it.getLong(1))
+            val record=JSONObject().put("id","native-close").put("kind","close").put("date","2026-11-19")
+                .put("exit",5000).put("fees",0).put("leg",JSONObject(original.toString()))
+            // Simulate a completed native full close, including explicit confirmed charges.
+            db.beginTransaction()
+            try{
+                db.delete("FoPositionEntity","id=?",arrayOf("f"))
+                db.execSQL("INSERT INTO TradeLedgerEntity VALUES(?,?,?,?)",
+                    arrayOf<Any>("native-close",record.toString(),1089750L,0L))
+                db.setTransactionSuccessful()
+            }finally{db.endTransaction()}
+            val reviewed=store.load(false).getJSONObject("book")
+            assertEquals(0,reviewed.getJSONArray("legs").length())
+            assertEquals("native-close",reviewed.getJSONArray("journal").getJSONObject(0).getString("id"))
+            val before=store.nativeArchive().getJSONObject("archive")
+            val rejected=assertThrows(Exception::class.java){store.save(old.toString(),8)}
+            assertEquals("room_v2_native_close_missing_from_replacement",rejected.message)
+            assertEquals(8L,store.currentRevision())
+            val after=store.nativeArchive().getJSONObject("archive")
+            val diff=RoomArchiveReview.compare(before.toString(),after)
+            assertEquals(0L,diff.getLong("conflicts"))
+            assertEquals(0L,diff.getLong("archiveOnly"))
+            assertEquals(0L,diff.getLong("localOnly"))
+            // An up-to-date book with identical execution identity remains writable.
+            val current=store.load(false).getJSONObject("book")
+            assertEquals(9L,store.save(current.toString(),8).getLong("revision"))
+            db.rawQuery("SELECT id,payload,gross,fees FROM TradeLedgerEntity",null).use {
+                assertEquals(1,it.count);assertTrue(it.moveToFirst())
+                assertEquals("native-close",it.getString(0))
+                assertEquals(record.toString(),it.getString(1))
+                assertEquals(1089750L,it.getLong(2));assertEquals(0L,it.getLong(3))
+            }
+            db.rawQuery("SELECT COUNT(*) FROM FoPositionEntity",null).use{
+                assertTrue(it.moveToFirst());assertEquals(0,it.getInt(0))
             }
         }
     }
