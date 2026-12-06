@@ -19,6 +19,7 @@ import java.security.MessageDigest
     @Query("SELECT * FROM TradeLedgerEntity ORDER BY rowid") fun ledger():Flow<List<TradeLedgerEntity>>
     @Query("SELECT * FROM PriceAlertEntity ORDER BY id") fun alerts():Flow<List<PriceAlertEntity>>
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun save(row:FoPositionEntity)
+    @Insert suspend fun insertNewPosition(row:FoPositionEntity)
     @Insert suspend fun log(row:TradeLedgerEntity)
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun save(row:PriceAlertEntity)
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun cache(row:CachedSnapshotEntity)

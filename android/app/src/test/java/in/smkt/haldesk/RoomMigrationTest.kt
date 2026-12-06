@@ -126,4 +126,33 @@ class RoomMigrationTest {
         }
     }
 
+    @Test fun linkedRolloverIsAtomicAndOpeningChargesSurviveLegacyProjection(){
+        val c:Context=RuntimeEnvironment.getApplication()
+        c.deleteDatabase("haldesk_book.db")
+        BookStore(c).use { it.save(second,0) }
+        val db=Room.databaseBuilder(c,TradebookDb::class.java,"haldesk_book.db")
+            .openHelperFactory(PreservingRoomHelper).addMigrations(atlasMigration).allowMainThreadQueries().build()
+        try { runBlocking {
+            val dao=db.book();val before=dao.positions().first()
+            val day=java.time.LocalDate.parse("2026-12-04")
+            val expiry=java.time.LocalDate.parse("2027-01-26")
+            val key="NSE_FO|777"
+            val target=NativeMarkIdentity(key,"FUT",expiry.toString(),150,null)
+            val plan=planNativeRollover(before,listOf(NativeRollRequest("f",1,key,expiry,null,4800.0,4820.0,25.0,30.0)),
+                mapOf(key to target),day,day,"roll-atomic")
+            db.withTransaction{applyNativeRollover(dao,plan)}
+            assertEquals(2,dao.positions().first().size)
+            assertEquals(-1500000L,plan.gross);assertEquals(5500L,plan.charges)
+            try{db.withTransaction{applyNativeRollover(dao,plan)};fail("duplicate accepted")}catch(_:IllegalStateException){}
+            assertEquals(2,dao.ledger().first().count{it.id.contains("roll-atomic")})
+        }} finally {db.close()}
+        BookStore(c).use{store->
+            val visible=store.load(false).getJSONObject("book")
+            val legs=visible.getJSONArray("legs");val journal=visible.getJSONArray("journal")
+            assertEquals(2,legs.length());assertEquals(3,journal.length())
+            assertTrue((0 until legs.length()).any{legs.getJSONObject(it).optString("rolloverGroup")=="roll-atomic"})
+            assertTrue((0 until journal.length()).any{journal.getJSONObject(it).optString("id")=="roll-atomic-0-fee"})
+        }
+    }
+
 }

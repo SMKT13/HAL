@@ -45,6 +45,31 @@ class MainViewModel(app:Application):AndroidViewModel(app){
     private val markFeed=Marks(app)
     private val broker=Broker(app,db)
     private val pendingSync=MutableStateFlow<BrokerPreview?>(null)
+    private val pendingRoll=MutableStateFlow<NativeRollPlan?>(null)
+    internal val rolloverReview=pendingRoll.asStateFlow()
+    private val rollMaster=NativeListedContracts(okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .callTimeout(45,java.util.concurrent.TimeUnit.SECONDS).build())
+    internal fun reviewRollover(before:List<FoPositionEntity>,requests:List<NativeRollRequest>,date:LocalDate)=act{
+        pendingRoll.value=null
+        ui.update{it.copy(message="Verifying listed rollover contracts…")}
+        val listed=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){rollMaster.load(requests.map{it.key}.toSet())}
+        require(dao.positions().first()==before){"Saved positions changed; reopen rollover"}
+        pendingRoll.value=planNativeRollover(before,requests,listed,date)
+        ui.update{it.copy(message="Review actual completed rollover before recording")}
+    }
+    fun cancelRollover(){pendingRoll.value=null}
+    fun approveRollover(){
+        val plan=pendingRoll.value?:return
+        pendingRoll.value=null
+        act{
+            db.withTransaction{
+                requireNativeCloseAfterChargeCoverage(db.openHelper.writableDatabase,plan.date)
+                snapshot()
+                applyNativeRollover(dao,plan)
+            }
+            ui.update{it.copy(message="Recorded linked rollover "+plan.group,marks=emptyMap())}
+        }
+    }
     internal val syncReview=pendingSync.asStateFlow()
     fun sync(){
         if(ui.value.syncBusy)return
@@ -139,6 +164,8 @@ class TradebookActivity:ComponentActivity(){
 @Composable private fun Terminal(vm:MainViewModel,initialTab:Int){
     val s by vm.state.collectAsState()
     val brokerReview by vm.syncReview.collectAsState()
+    val rolloverReview by vm.rolloverReview.collectAsState()
+    var rolloverInventory by remember{mutableStateOf<List<FoPositionEntity>>(emptyList())}
     var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(initialTab)}
     var dialog by remember{mutableStateOf("")}
     var chosen by remember{mutableStateOf<FoPositionEntity?>(null)}
@@ -232,6 +259,7 @@ class TradebookActivity:ComponentActivity(){
                 "Today's P&L" to (session.net?.let{currency(it/100.0)}?:"Review required"),
                 "Lifetime net" to (totalMtm(s.positions,freshMarks)?.let{currency(net+it)}?:"Marks pending")))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={chosen=null;dialog="leg"}){Text("Add leg")};OutlinedButton(onClick={vm.sync()},enabled=!s.syncBusy){Text(if(s.syncBusy)"Retrieving…" else "Review Upstox sync")}}}
+                if(s.positions.isNotEmpty())TextButton(onClick={rolloverInventory=s.positions.toList();dialog="rollover"}){Text("Record completed rollover")}
                 Panel("Trading-session review"){
                     Text(session.reason)
                     session.gross?.let{Metric("Session gross "+currency(it/100.0))}
@@ -317,6 +345,26 @@ class TradebookActivity:ComponentActivity(){
                 Details("Free data"){var yahoo by remember{mutableStateOf(vm.prefs.getBoolean("yahoo",true))};for((key,label) in listOf("nse" to "NSE Public","news" to "Google News RSS")){var active by remember{mutableStateOf(vm.prefs.getBoolean(key,true))};Text(label);Switch(active,{active=it;vm.prefs.edit().putBoolean(key,it).apply()})};Text("Yahoo Finance");Switch(yahoo,{yahoo=it;vm.prefs.edit().putBoolean("yahoo",it).apply()})}}
         }
     }}}
+    rolloverReview?.let{plan->
+        val before=rollCoverage(plan.before,LocalDate.now(ist))
+        val after=rollCoverage(plan.after,LocalDate.now(ist))
+        AlertDialog(onDismissRequest={vm.cancelRollover()},title={Text("Review completed rollover")},
+            text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("Record only completed executions. No broker order will be sent.")
+                for(r in plan.rows){
+                    val old=JSONObject(r.close.record.payload);val p=JSONObject(r.opened.payload)
+                    Text(old.getJSONObject("leg").getString("expiry")+" → "+p.getString("expiry")+" · "+p.getString("type")+" · "+p.getInt("lots")+" lots")
+                    Text("Exit "+currency(old.getDouble("exit"))+" · new entry "+currency(p.getDouble("entry")))
+                }
+                Metric("Realised gross "+currency(plan.gross/100.0))
+                Metric("Actual charges "+currency(plan.charges/100.0))
+                Metric("Booked change "+currency((plan.gross-plan.charges)/100.0))
+                Text("Nominal uncovered units: "+(before.uncovered?.toString()?:"unknown")+" → "+(after.uncovered?.toString()?:"unknown"))
+                after.notes.forEach{Text(it,color=red)}
+                Text("Only selected positions change. Expiry, strike and margin risk still require review.")
+            }},confirmButton={TextButton(onClick={vm.approveRollover()}){Text("Record actual fills")}},
+            dismissButton={TextButton(onClick={vm.cancelRollover()}){Text("Cancel")}})
+    }
     brokerReview?.let{preview->
         val plan=preview.plan
         AlertDialog(onDismissRequest={vm.cancelSync()},title={Text("Review read-only Upstox import")},
@@ -330,6 +378,32 @@ class TradebookActivity:ComponentActivity(){
     }
     val dismiss={dialog=""}
     when(dialog){
+        "rollover"->{
+            val names=listOf("Actual rollover trade date","Type EXECUTED to confirm actual fills")+
+                rolloverInventory.flatMap{row->
+                    val p=JSONObject(row.payload);val label=p.optString("side","BUY")+" "+p.getString("type")+" "+p.getString("expiry")+(if(p.getString("type")=="FUT")"" else " strike "+p.getDouble("strike"))
+                    listOf(label+" · lots rolled (0 skip)",label+" · new listed instrument key (NSE_FO|…)",label+" · new expiry",
+                        label+" · new strike (options only)",label+" · actual exit price",label+" · actual entry price",
+                        label+" · actual exit charges",label+" · actual opening charges")
+                }
+            val initial=listOf(LocalDate.now(ist).toString(),"")+rolloverInventory.flatMap{listOf("0","","","","","","","")}
+            Form("Record completed rollover",names,initial,dismiss){a->
+                val date=LocalDate.parse(a[0]);require(a[1]=="EXECUTED"){"Confirm actual completed executions"}
+                val requests=rolloverInventory.mapIndexedNotNull{i,row->
+                    val n=2+i*8;val lots=a[n].toInt()
+                    require(lots>=0)
+                    if(lots==0)null else {
+                        val p=JSONObject(row.payload)
+                        val strike=if(p.getString("type")=="FUT")null else a[n+3].toDouble()
+                        require(a[n+1].matches(Regex("NSE_FO\\|[A-Za-z0-9]+"))){"Enter exact listed instrument key"}
+                        NativeRollRequest(row.id,lots,a[n+1],LocalDate.parse(a[n+2]),strike,
+                            a[n+4].toDouble(),a[n+5].toDouble(),a[n+6].toDouble(),a[n+7].toDouble())
+                    }
+                }
+                require(requests.isNotEmpty()){"Select at least one completed rollover"}
+                vm.reviewRollover(rolloverInventory,requests,date)
+            }
+        }
         "session"->reviewedInventory?.let{inv->
             val previous=sessionReview?.takeIf{it.inventory==inv}
             val names=listOf("Actual prior trading date","All actual session charges (including confirmed zero)","Type CONFIRM to reconcile against broker records")+
