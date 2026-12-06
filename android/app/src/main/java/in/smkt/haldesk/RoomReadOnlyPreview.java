@@ -109,8 +109,11 @@ public final class RoomReadOnlyPreview {
             try{ledgerNet=Math.subtractExact(ledgerGross,ledgerFees);}
             catch(ArithmeticException overflow){throw new Exception("room_v2_ledger_overflow");}
             boolean reconciled=true;
-            try { AtlasCompat.checkOriginalLedger(db,book); }
-            catch (IllegalStateException conflict) { reconciled=false; }
+            try {
+                AtlasCompat.checkOriginalLedger(db,book);
+                AtlasCompat.checkNativeExecutionEvidence(db,book);
+            }
+            catch (Exception conflict) { reconciled=false; }
             int legacyOnly=0;
             for(String id:original)if(!seen.contains(id))legacyOnly++;
             return new JSONObject().put("schema",2).put("legs",visible)
@@ -119,7 +122,7 @@ public final class RoomReadOnlyPreview {
                 .put("ledgerFeesPaise",ledgerFees).put("ledgerNetPaise",ledgerNet)
                 .put("journalRows",legacyJournalCount).put("historyRows",historyCount)
                 .put("openingRows",openingCount).put("nativeLedgerRows",nativeLedgerCount)
-                .put("message",reconciled ? "Saved Room v2 contracts and ledger. Open the native tradebook for portfolio and recovery." : "Original and Room ledger records disagree. Review the saved records before editing.");
+                .put("message",reconciled ? "Saved Room v2 contracts and ledger. Open the native tradebook for portfolio and recovery." : "Original or native execution ledger evidence requires review. Existing records are preserved; editing is withheld.");
         }
     }
 
