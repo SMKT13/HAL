@@ -155,4 +155,56 @@ class RoomMigrationTest {
         }
     }
 
+    @Test fun nativeCloseCannotBeOmittedOrReplacedByDifferentExecutionWithEqualTotals(){
+        val c:Context=RuntimeEnvironment.getApplication()
+        c.deleteDatabase("haldesk_book.db")
+        BookStore(c).use{it.save(second,0)}
+        val db=Room.databaseBuilder(c,TradebookDb::class.java,"haldesk_book.db")
+            .openHelperFactory(PreservingRoomHelper).addMigrations(atlasMigration).allowMainThreadQueries().build()
+        val day=java.time.LocalDate.parse("2026-12-04")
+        try{runBlocking{
+            val dao=db.book();val p=dao.positions().first().single()
+            val close=planNativeClose(p,1,5000.0,25.25,day,day,"native-immutable")
+            db.withTransaction{applyNativeClose(dao,close)}
+        }}finally{db.close()}
+        BookStore(c).use{store->
+            val snapshot=store.load(false)
+            val revision=snapshot.getLong("revision")
+            val visible=snapshot.getJSONObject("book").toString()
+            val missing=org.json.JSONObject(visible)
+            missing.getJSONArray("journal").remove(1)
+            assertThrows(Exception::class.java){store.save(missing.toString(),revision)}
+            assertEquals(visible,store.load(false).getJSONObject("book").toString())
+            val altered=org.json.JSONObject(visible)
+            val close=altered.getJSONArray("journal").getJSONObject(1)
+            close.getJSONObject("leg").put("entry",4950.0)
+            close.put("exit",5050.0) // identical gross and fees, different executed prices
+            assertThrows(Exception::class.java){store.save(altered.toString(),revision)}
+            assertEquals(visible,store.load(false).getJSONObject("book").toString())
+            // A normal WebView serialization may add optional null fields and
+            // derived gross, but the actual transaction identity remains exact.
+            val normalized=org.json.JSONObject(visible)
+            val row=normalized.getJSONArray("journal").getJSONObject(1)
+            row.put("gross",15000.0).put("note","")
+            row.getJSONObject("leg").put("manual",org.json.JSONObject.NULL).put("strike",org.json.JSONObject.NULL)
+            assertEquals(revision+1,store.save(normalized.toString(),revision).getLong("revision"))
+            assertEquals(2,store.load(false).getJSONObject("book").getJSONArray("journal").length())
+        }
+    }
+
+    @Test fun corruptNativeExecutionAmountsCannotBecomeAVisibleJournal(){
+        val c:Context=RuntimeEnvironment.getApplication()
+        c.deleteDatabase("haldesk_book.db")
+        BookStore(c).use{it.save(second,0)}
+        val db=Room.databaseBuilder(c,TradebookDb::class.java,"haldesk_book.db")
+            .openHelperFactory(PreservingRoomHelper).addMigrations(atlasMigration).allowMainThreadQueries().build()
+        val day=java.time.LocalDate.parse("2026-12-04")
+        try{runBlocking{
+            val dao=db.book();val close=planNativeClose(dao.positions().first().single(),1,5000.0,25.25,day,day,"native-invalid")
+            db.withTransaction{applyNativeClose(dao,close)}
+            db.openHelper.writableDatabase.execSQL("UPDATE TradeLedgerEntity SET gross=gross+1 WHERE id='native-invalid'")
+        }}finally{db.close()}
+        BookStore(c).use{store->assertThrows(Exception::class.java){store.load(false)}}
+    }
+
 }

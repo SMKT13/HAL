@@ -116,6 +116,55 @@ object AtlasCompat {
         else -> a==b
     }
 
+    /**
+     * Native close IDs are immutable executions, even if a different close
+     * happens to produce the same paise totals. The WebView adds normalized
+     * optional fields and derived gross; compare execution economics and note,
+     * not raw JSON spelling. Unsupported types remain native-only.
+     */
+    private fun closeIdentity(id:String,p:JSONObject):JSONObject {
+        require(p.optString("kind")=="close"&&p.optString("id",id)==id){"room_v2_native_close_identity_mismatch"}
+        val l=p.getJSONObject("leg")
+        val expiry=java.time.LocalDate.parse(l.getString("expiry"))
+        val date=java.time.LocalDate.parse(p.getString("date"))
+        val opened=recordedOpeningDate(l)
+        val hasOpening=listOf("opened","openedDate").any{!l.isNull(it)&&l.optString(it).isNotBlank()}
+        require(!hasOpening||opened!=null){"room_v2_native_close_opening_mismatch"}
+        require(date<=expiry&&(opened==null||opened<=date)){"room_v2_native_close_date_mismatch"}
+        val type=l.getString("type");val side=l.optString("side","BUY")
+        require(type in listOf("FUT","PE","CE")&&side in listOf("BUY","SELL"))
+        fun numeric(obj:JSONObject,key:String,min:Double,max:Double):Double {
+            val n=(obj.opt(key) as? Number)?.toDouble()?:error("room_v2_native_close_invalid_number")
+            require(n.isFinite()&&n in min..max)
+            return n
+        }
+        val lots=numeric(l,"lots",1.0,10000.0);val size=numeric(l,"lotSize",1.0,100000.0)
+        require(lots==Math.rint(lots)&&size==Math.rint(size))
+        val min=if(type=="FUT")Double.MIN_VALUE else 0.0
+        val entry=numeric(l,"entry",min,1e7);val exit=numeric(p,"exit",min,1e7)
+        val fees=numeric(p,"fees",0.0,1e10)
+        val key=l.optString("instrumentKey","").takeUnless{it.isBlank()||it=="null"}
+        return JSONObject().put("id",id).put("legId",l.optString("id").ifBlank{id})
+            .put("type",type).put("side",side).put("expiry",expiry.toString()).put("date",date.toString())
+            .put("opened",opened?.toString()?:JSONObject.NULL).put("key",key?:JSONObject.NULL)
+            .put("strike",if(type=="FUT")JSONObject.NULL else numeric(l,"strike",Double.MIN_VALUE,1e7))
+            .put("lots",lots.toInt()).put("lotSize",size.toInt()).put("entry",entry).put("exit",exit)
+            .put("feePaise",paise(fees)).put("note",p.optString("note",""))
+    }
+    private fun checkNativeExecution(row:Ledger):JSONObject {
+        val p=JSONObject(row.payload)
+        val identity=closeIdentity(row.id,p)
+        val signed=if(identity.getString("side")=="SELL")-1 else 1
+        val gross=paise((identity.getDouble("exit")-identity.getDouble("entry"))*
+            identity.getInt("lots")*identity.getInt("lotSize")*signed)
+        check(gross==row.gross&&identity.getLong("feePaise")==row.fees){"room_v2_native_close_amount_mismatch"}
+        return identity
+    }
+    private fun checkNativeAlias(native:Ledger,mirror:Ledger) {
+        check(native.id==mirror.id.removePrefix("journal/")&&native.gross==mirror.gross&&native.fees==mirror.fees&&
+            sameValue(checkNativeExecution(native),closeIdentity(native.id,JSONObject(mirror.payload)))){"room_v2_native_ledger_conflict"}
+    }
+
     @JvmStatic fun checkOriginalLedger(db:SQLiteDatabase, original:JSONObject?) {
         if(original!=null) {
             val mirrors=mutableMapOf<String,Ledger>()
@@ -129,8 +178,10 @@ object AtlasCompat {
                 }
             }
             for(row in project(original)) {
-                val matching=mirrors[row.id]
-                    ?: if(row.id.startsWith("journal/"))mirrors[row.id.removePrefix("journal/")] else null
+                val direct=mirrors[row.id]
+                val alias=if(row.id.startsWith("journal/"))mirrors[row.id.removePrefix("journal/")] else null
+                check(direct==null||alias==null){"room_v2_duplicate_native_journal_identity"}
+                val matching=direct?:alias
                 if(matching==null) {
                     when {
                         row.id.startsWith("history/")->throw IllegalStateException("room_v2_history_mismatch")
@@ -141,7 +192,9 @@ object AtlasCompat {
                     // Conflicting realised amounts or charges must never be
                     // silently overwritten by either ledger implementation.
                     throw IllegalStateException("room_v2_mirror_amount_mismatch")
-                } else if(matching.id==row.id && !sameValue(JSONObject(row.payload),JSONObject(matching.payload))) {
+                } else if(matching.id!=row.id) {
+                    checkNativeAlias(matching,row)
+                } else if(!sameValue(JSONObject(row.payload),JSONObject(matching.payload))) {
                     throw IllegalStateException("room_v2_mirror_payload_mismatch")
                 }
             }
@@ -168,11 +221,12 @@ object AtlasCompat {
         val historic=JSONArray()
         var openingPresent=false
         var hasNativeOnlyLedger=false
-        db.rawQuery("SELECT id,payload,fees FROM TradeLedgerEntity ORDER BY rowid",null).use { cursor ->
+        db.rawQuery("SELECT id,payload,gross,fees FROM TradeLedgerEntity ORDER BY rowid",null).use { cursor ->
             while(cursor.moveToNext()) {
                 val id=cursor.getString(0)
                 val p=JSONObject(cursor.getString(1))
-                val fee=cursor.getLong(2)
+                val gross=cursor.getLong(2)
+                val fee=cursor.getLong(3)
                 if(id.startsWith("journal/") || id.startsWith("history/"))
                     check(id.substringAfter('/')==p.getString("id")) { "room_v2_record_id_mismatch" }
                 when {
@@ -180,6 +234,7 @@ object AtlasCompat {
                     id.startsWith("journal/")->journal.put(p)
                     id.startsWith("history/")->historic.put(p)
                     nativeClose(id,p)-> {
+                        checkNativeExecution(Ledger(id,p.toString(),gross,fee))
                         val leg=p.getJSONObject("leg")
                         accountedPositions.add(leg.optString("id"))
                         if(leg.optString("id").isBlank())leg.put("id",id)
@@ -250,10 +305,10 @@ object AtlasCompat {
                         // Native-only close entries are immutable evidence, not
                         // stale mirror rows. Never delete or rewrite them when
                         // importing a legacy snapshot that omits the close.
+                        val native=Ledger(id,p.toString(),cursor.getLong(2),cursor.getLong(3))
                         val match=mirrored.remove("journal/"+id)
-                        if(match!=null &&
-                           (match.gross!=cursor.getLong(2)||match.fees!=cursor.getLong(3)))
-                            throw IllegalStateException("room_v2_native_ledger_conflict")
+                            ?:throw IllegalStateException("room_v2_native_close_missing_from_replacement")
+                        checkNativeAlias(native,match)
                     }
                     (id=="opening" || id.startsWith("history/") || id.startsWith("journal/")) && id !in mirrored->
                         obsolete.add(id)
