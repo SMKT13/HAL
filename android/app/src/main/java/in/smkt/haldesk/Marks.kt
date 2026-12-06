@@ -96,7 +96,9 @@ fun totalMtm(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>):Double?
     if(legs.any{!usableNativeMark(JSONObject(it.payload),marks[it.id],now)})return null
     return legs.sumOf{val j=JSONObject(it.payload);(marks.getValue(it.id).price-j.getDouble("entry"))*quantity(j)}
 }
-fun riskSignals(prefs:android.content.SharedPreferences,legs:List<FoPositionEntity>,ledger:List<TradeLedgerEntity>,marks:Map<String,ContractMark>):Map<String,String>{
+fun riskSignals(prefs:android.content.SharedPreferences,legs:List<FoPositionEntity>,ledger:List<TradeLedgerEntity>,marks:Map<String,ContractMark>,
+    tradeCap:Double=prefs.getString("tradeCap","0")?.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0}?:0.0,
+    dailyCap:Double=prefs.getString("dailyCap","0")?.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0}?:0.0):Map<String,String>{
     val messages=mutableMapOf<String,String>();val today=java.time.LocalDate.now(ist).toString()
     val now=System.currentTimeMillis()
     // Native legacy ledger lacks a broker-confirmed prior settlement for
@@ -109,7 +111,7 @@ fun riskSignals(prefs:android.content.SharedPreferences,legs:List<FoPositionEnti
         val expiry=java.time.LocalDate.parse(p.getString("expiry")).toEpochDay()-java.time.LocalDate.parse(today).toEpochDay()
         if(expiry in 0..3)messages["expiry/"+leg.id]="HAL "+p.getString("type")+" expires "+p.getString("expiry")
         val entry=p.getDouble("entry");val stop=p.optDouble("stop");val target=p.optDouble("target")
-        val limit=prefs.getString("tradeCap","0")!!.toDouble()
+        val limit=tradeCap
         if(limit>0 && stop.isFinite() && (entry-stop)*qty>limit)messages["risk/"+leg.id]="Configured stop exceeds the per-trade cap"
         if(mark==null){dayComplete=false;continue}
         if(stop.isFinite() && (if(buy)mark.price<=stop else mark.price>=stop))messages["stop/"+leg.id]="HAL stop-loss crossed"
@@ -118,7 +120,7 @@ fun riskSignals(prefs:android.content.SharedPreferences,legs:List<FoPositionEnti
         val reference=if(recordedOpeningDate(p)?.toString()==today)entry else null
         if(reference==null)dayComplete=false else day+=(mark.price-reference)*qty
     }
-    val cap=prefs.getString("dailyCap","0")!!.toDouble()
+    val cap=dailyCap
     if(dayComplete && cap>0 && day <= -cap)messages["day/"+today]="Daily loss cap reached"
     return messages
 }

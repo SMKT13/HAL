@@ -23,6 +23,7 @@ import java.security.MessageDigest
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun save(row:PriceAlertEntity)
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun cache(row:CachedSnapshotEntity)
     @Query("SELECT * FROM CachedSnapshotEntity WHERE id=:id") suspend fun cached(id:String):CachedSnapshotEntity?
+    @Query("SELECT * FROM CachedSnapshotEntity WHERE id='recovery-goals'") fun recoveryGoals():Flow<CachedSnapshotEntity?>
     @Query("DELETE FROM FoPositionEntity WHERE id=:id AND payload=:payload") suspend fun removeVersion(id:String,payload:String):Int
     @Delete suspend fun remove(row:PriceAlertEntity)
 }

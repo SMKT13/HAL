@@ -32,7 +32,7 @@ private val green=Color(0xff00d084)
 private val red=Color(0xffff4d5e)
 private fun currency(x:Double)="₹%,.2f".format(java.util.Locale.forLanguageTag("en-IN"),x)
 data class DeskState(val positions:List<FoPositionEntity> = emptyList(),val bookReady:Boolean=false,val ledger:List<TradeLedgerEntity> = emptyList(),
-    val quote:Quote?=null,val message:String="",val busy:Boolean=false,val research:ResearchData?=null,val marks:Map<String,ContractMark> = emptyMap(), val syncBusy:Boolean=false)
+    val quote:Quote?=null,val message:String="",val busy:Boolean=false,val research:ResearchData?=null,val marks:Map<String,ContractMark> = emptyMap(), val syncBusy:Boolean=false,val goalRow:CachedSnapshotEntity?=null)
 class MainViewModel(app:Application):AndroidViewModel(app){
     private val db=TradebookDb.get(app)
     private val appContext=app.applicationContext
@@ -72,9 +72,17 @@ class MainViewModel(app:Application):AndroidViewModel(app){
     private val mcp=PublicSources(prefs)
     fun testMcp()=act{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){mcp.rpc("tools/list",JSONObject()).getJSONArray("tools")};ui.update{it.copy(message="MCP tools connected")}}
     private val repo=HalRepository(app,dao)
-    fun saveGoalSnapshot(payload:String)=act{db.withTransaction{snapshot();dao.cache(CachedSnapshotEntity("recovery-goals",payload,System.currentTimeMillis()))}}
+    internal fun saveGoals(goal:NativeRecoveryGoals,reviewed:CachedSnapshotEntity?,ledger:List<TradeLedgerEntity>)=act{
+        db.withTransaction{
+            check(dao.cached("recovery-goals")==reviewed&&dao.ledger().first()==ledger){"Recovery records changed; reopen goals"}
+            check(ledger.map{it.id}.toSet().containsAll(goal.openingRows)){"Opening ledger anchor changed"}
+            snapshot()
+            dao.cache(CachedSnapshotEntity("recovery-goals",goal.encode(),System.currentTimeMillis()))
+        }
+        ui.update{it.copy(message="Recovery goals and opening ledger saved together")}
+    }
     private val ui=MutableStateFlow(DeskState())
-    val state=combine(ui,dao.positions(),dao.ledger()){s,p,l->s.copy(positions=p,ledger=l,bookReady=true)}
+    val state=combine(ui,dao.positions(),dao.ledger(),dao.recoveryGoals()){s,p,l,g->s.copy(positions=p,ledger=l,goalRow=g,bookReady=true)}
         .catch{emit(ui.value.copy(message="Book unavailable: "+it.message))}
         .stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),DeskState())
     fun act(block:suspend ()->Unit){viewModelScope.launch{try{block()}catch(e:Exception){ui.update{it.copy(message=e.message?:"Operation failed")}}}}
@@ -126,7 +134,8 @@ class TradebookActivity:ComponentActivity(){
     var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(initialTab)}
     var dialog by remember{mutableStateOf("")}
     var chosen by remember{mutableStateOf<FoPositionEntity?>(null)}
-    var target by remember{mutableDoubleStateOf(vm.prefs.getString("startingLoss","0")!!.toDouble())}
+    val goals=NativeRecoveryGoals.read(s.goalRow,vm.prefs,s.ledger)
+    val target=goals?.startingLoss?:0.0
     var reveal by remember{mutableStateOf(false)}
     var token by remember{mutableStateOf(vm.prefs.getString("token","").orEmpty())}
     var now by remember{mutableLongStateOf(System.currentTimeMillis())}
@@ -141,8 +150,8 @@ class TradebookActivity:ComponentActivity(){
     }.toMap()
     val q=s.quote
     val freshSpot=q?.takeIf { !it.cached && now-it.time in 0..180000 }
-    var anchor by remember{mutableStateOf(vm.prefs.getStringSet("openingRows",emptySet()).orEmpty().toSet())}
-    val recoveryRows=s.ledger.filter{it.id !in anchor}.sortedBy{JSONObject(it.payload).optString("date")}
+    val anchor=goals?.openingRows.orEmpty()
+    val recoveryRows=if(goals==null)emptyList() else s.ledger.filter{it.id !in anchor}.sortedBy{JSONObject(it.payload).optString("date")}
     val recovered=recoveryRows.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
     val net=s.ledger.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
     LaunchedEffect(Unit){vm.refresh()}
@@ -155,7 +164,7 @@ class TradebookActivity:ComponentActivity(){
             0->{InstrumentHero(q,now,s.busy,vm::refresh,::currency)
             Panel("Your position"){
                 StatTiles(listOf("Live MTM" to (totalMtm(s.positions,freshMarks)?.let(::currency)?:"Marks pending"),"Booked net" to currency(net),
-                    "Open legs" to s.positions.size.toString(),"Recovery remaining" to (if(target>0)currency((target-recovered).coerceAtLeast(0.0)) else "Goal unset")))
+                    "Open legs" to s.positions.size.toString(),"Recovery remaining" to (if(goals==null)"Review required" else if(target>0)currency((target-recovered).coerceAtLeast(0.0)) else "Goal unset")))
                 if(target>0)LinearProgressIndicator(progress={(recovered/target).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
             }
             if(q!=null)Details("Session statistics"){StatTiles(listOf("Open" to q.open,"High" to q.high,"Low" to q.low,"VWAP" to q.vwap).map{it.first to (it.second?.let(::currency)?:"—")}+("Volume" to (q.volume?.toString()?:"—")))}
@@ -228,20 +237,20 @@ class TradebookActivity:ComponentActivity(){
                     Row{TextButton(onClick={chosen=p;dialog="leg"}){Text("Edit")};TextButton(onClick={chosen=p;dialog="close"}){Text("Close & log")}}
                 }}
             }
-            3->{riskSignals(vm.prefs,s.positions,s.ledger,freshMarks).values.forEach{Text(it,color=red)};Panel("Recovery goal"){
-                val months=vm.prefs.getInt("months",12)
-                Text(if(target>0)currency((target-recovered).coerceAtLeast(0.0)) else "Set a starting loss",style=MaterialTheme.typography.headlineMedium)
+            3->{riskSignals(vm.prefs,s.positions,s.ledger,freshMarks,goals?.tradeCap?:0.0,goals?.dailyCap?:0.0).values.forEach{Text(it,color=red)};Panel("Recovery goal"){
+                val months=goals?.months?:12
+                Text(if(goals==null)"Recovery goal requires review" else if(target>0)currency((target-recovered).coerceAtLeast(0.0)) else "Set a starting loss",style=MaterialTheme.typography.headlineMedium)
                 if(target>0){Text("Remaining to breakeven");LinearProgressIndicator(progress={(recovered/target).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
-                StatTiles(listOf("Starting loss" to currency(target),"Recovered" to currency(recovered),"Monthly pace" to currency((target-recovered).coerceAtLeast(0.0)/months),"Booked net" to currency(net)))
+                if(goals!=null)StatTiles(listOf("Starting loss" to currency(target),"Recovered" to currency(recovered),"Monthly pace" to currency((target-recovered).coerceAtLeast(0.0)/months),"Booked net" to currency(net)))
                 val trades=recoveryRows.filter{it.id.startsWith("history/") || JSONObject(it.payload).optString("kind")=="close"}
                 if(trades.isNotEmpty()){
                     Metric("Win rate  %.1f%%".format(100.0*trades.count{it.gross>it.fees}/trades.size))
                     val loss=trades.sumOf{(it.fees-it.gross).coerceAtLeast(0L)}
                     Metric("Profit factor  "+if(loss==0L)"—" else "%.2f".format(trades.sumOf{(it.gross-it.fees).coerceAtLeast(0L)}.toDouble()/loss))
                 }
-                Metric("Daily cap  "+vm.prefs.getString("dailyCap","Unset"));Metric("Per-trade cap  "+vm.prefs.getString("tradeCap","Unset"))
+                Metric("Daily cap  "+(goals?.dailyCap?.let(::currency)?:"Review required"));Metric("Per-trade cap  "+(goals?.tradeCap?.let(::currency)?:"Review required"))
                 TextButton(onClick={dialog="goal"}){Text("Goals") }}
-                Panel("Recovery trajectory"){RecoveryChart(recoveryRows.runningFold(-target){v,r->v+(r.gross-r.fees)/100.0})}
+                if(goals!=null)Panel("Recovery trajectory"){RecoveryChart(recoveryRows.runningFold(-target){v,r->v+(java.math.BigDecimal.valueOf(r.gross,2)-java.math.BigDecimal.valueOf(r.fees,2)).toDouble()})}
                 if(target>0)Panel("Milestones"){for(n in listOf(10,25,50,75,100))Text(n.toString()+"%   "+if(recovered>=target*n/100)"Reached" else "Pending")}
                 var page by remember{mutableIntStateOf(0)}
                 Panel("Realized ledger"){val last=(s.ledger.size-1).coerceAtLeast(0)/30;val current=page.coerceAtMost(last);s.ledger.asReversed().drop(current*30).take(30).forEach{r->val j=JSONObject(r.payload);Metric(j.optString("date","Opening balance")+"   "+currency((r.gross-r.fees)/100.0))}
@@ -284,12 +293,13 @@ class TradebookActivity:ComponentActivity(){
         "mcp"->Form("MCP connection",listOf("Server URL","Authorization header","Quote tool","Chain tool"),
             listOf("mcp","mcpAuth","quoteTool","chainTool").zip(listOf("","","get_stock_quote","get_option_chain")).map{vm.prefs.getString(it.first,it.second).orEmpty()},dismiss){a->
                 val e=vm.prefs.edit();listOf("mcp","mcpAuth","quoteTool","chainTool").forEachIndexed{i,k->e.putString(k,a[i])};e.apply();vm.refresh()}
-        "goal"->Form("Recovery goals",listOf("Starting loss today (₹)","Timeline (months)","Capital (₹)","Daily loss cap (₹)","Risk per trade (₹)"),
-            listOf(target.toString(),vm.prefs.getInt("months",12).toString(),vm.prefs.getString("capital","0")!!,vm.prefs.getString("dailyCap","0")!!,vm.prefs.getString("tradeCap","0")!!),dismiss){a->
-            val v=a[0].toDouble();val m=a[1].toInt();require(m>0 && listOf(0,2,3,4).all{a[it].toDouble().isFinite()&&a[it].toDouble()>=0})
-            if(target!=v || !vm.prefs.contains("openingRows"))anchor=s.ledger.map{it.id}.toSet()
-            target=v;vm.prefs.edit().putStringSet("openingRows",anchor).putString("startingLoss",v.toString()).putInt("months",m)
-                .putString("capital",a[2]).putString("dailyCap",a[3]).putString("tradeCap",a[4]).apply();vm.saveGoalSnapshot(JSONObject().put("startingLoss",v).put("months",m).put("capital",a[2]).put("dailyCap",a[3]).put("tradeCap",a[4]).toString())}
+        "goal"->Form("Recovery goals",listOf("Starting loss today (₹)","Timeline (months)","Capital (₹)","Daily loss cap (₹)","Risk per trade (₹)","Type RESET to start a new opening ledger anchor"),
+            listOf(goals?.startingLoss?.toString()?:"", (goals?.months?:12).toString(),goals?.capital?.toString()?:"",goals?.dailyCap?.toString()?:"",goals?.tradeCap?.toString()?:"",""),dismiss){a->
+            val v=a[0].toDouble();val m=a[1].toInt()
+            val reset=goals==null||goals.startingLoss!=v||a[5]=="RESET"
+            if(reset)require(a[5]=="RESET"){"Type RESET to confirm a new recovery baseline"}
+            val next=NativeRecoveryGoals(v,m,a[2].toDouble(),a[3].toDouble(),a[4].toDouble(),if(reset)s.ledger.map{it.id}.toSet() else anchor)
+            vm.saveGoals(next,s.goalRow,s.ledger)}
         "close"->Form("Record completed close",listOf("Actual exit price","Actual charges (enter 0 only if confirmed)","Completed trade date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->val v=a[0].toDouble();val f=a[1].toDouble();val date=LocalDate.parse(a[2]);require(v.isFinite()&&v>=0&&f.isFinite()&&f>=0&&date<=LocalDate.now(ist));vm.close(chosen!!,v,f,date)}
         "log"->Form("Completed trade",listOf("Gross profit or loss","Charges","Date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->
             val g=paise(a[0].toDouble());val f=paise(a[1].toDouble());require(f>=0 && LocalDate.parse(a[2])<=LocalDate.now(ist))

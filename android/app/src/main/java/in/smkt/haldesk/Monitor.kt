@@ -32,7 +32,9 @@ class Monitor(context:Context,parameters:WorkerParameters):CoroutineWorker(conte
             val legs=dao.positions().first()
             val marks=runCatching{Marks(c).load(legs)}.getOrDefault(emptyMap())
             val mtm=totalMtm(legs,marks)
-            val risk=riskSignals(prefs,legs,dao.ledger().first(),marks)
+            val ledger=dao.ledger().first()
+            val goals=NativeRecoveryGoals.read(dao.cached("recovery-goals"),prefs,ledger)
+            val risk=riskSignals(prefs,legs,ledger,marks,goals?.tradeCap?:0.0,goals?.dailyCap?:0.0)
             for(p in legs)for(kind in listOf("expiry","stop","target","risk")){
                 val key=kind+"/"+p.id
                 if(kind=="expiry" || p.id in marks)signal(key,key in risk,risk[key].orEmpty())

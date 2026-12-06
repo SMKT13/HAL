@@ -56,7 +56,8 @@ final class RoomArchiveReview {
    else if(group==2){require(row.length()==4);string(row,"kind");number(row,"threshold");require(row.get("enabled") instanceof Boolean);}
    else{
     require(row.length()==3&&(id.equals("recovery-goals")||id.matches("closed/NSE_FO\\|[A-Za-z0-9]+")));
-    payload(row);require(integer(row,"at")>=0);
+    String raw=payload(row);require(integer(row,"at")>=0);
+    if(id.equals("recovery-goals")&&new JSONObject(raw).has("goalSchema"))NativeRecoveryGoals.Companion.decode(raw);
    }
    rows.put(id,row);
   }
@@ -75,6 +76,17 @@ final class RoomArchiveReview {
  static JSONObject validate(String raw)throws Exception{
   JSONObject doc=document(raw);
   for(int group=0;group<GROUPS.length;group++)rows(doc,group);
+  if(number(doc,"schema")>=2){
+   Map<String,JSONObject> controls=rows(doc,3);
+   JSONObject goal=controls.get("recovery-goals");
+   if(goal!=null){
+    JSONObject p=new JSONObject(string(goal,"payload"));
+    if(p.has("goalSchema")){
+     java.util.Set<String> ids=rows(doc,1).keySet();
+     require(ids.containsAll(NativeRecoveryGoals.Companion.decode(p.toString()).getOpeningRows()));
+    }
+   }
+  }
   return doc;
  }
  private static boolean same(JSONObject a,JSONObject b,int group)throws Exception{
