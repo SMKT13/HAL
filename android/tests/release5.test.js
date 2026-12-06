@@ -149,3 +149,9 @@ test('deployment template aligns with web model default and preserves opt-in sea
  A.match(env,/^HAL_VIEWER_KEY=$/m);
  A.match(env,/^HAL_AI_SEARCH=0$/m);
 });
+
+test('native portable export uses the same UTF-8 byte limit as restore',()=>{
+ const main=read('app/src/main/java/in/smkt/haldesk/MainActivity.java');
+ A.match(main,/data\.getBytes\(StandardCharsets\.UTF_8\)\.length>2000000/);
+ A.match(main,/bytes\.size\(\)\+n>2000000/);
+});

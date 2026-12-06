@@ -119,3 +119,9 @@ test('historical audit: second put expiry can be first actual protection gap; ex
  assert.equal(p.uncoveredUnitsAfter,150);assert.ok(p.messages.some(m=>m.includes('extend beyond 2026-12-01')));
  assert.equal(A.positionReview({legs:[leg('PE','2026-12-29')]},null,false,Date.parse('2026-12-29T10:00:00+05:30'),false).expiryDays,0);
 });
+
+test('historical audit: cached session excludes later-session headlines but keeps same-day announcements',()=>{
+ const news=['2026-11-18','2026-11-19'].map(date=>({title:date,publishedAt:date+'T18:00:00+05:30'}));
+ const r=call({technical:{...technical,asOf:'2026-11-18T15:30:00+05:30'},news});
+ assert.deepEqual(r.headlines.map(n=>n.title),['2026-11-18']);
+});

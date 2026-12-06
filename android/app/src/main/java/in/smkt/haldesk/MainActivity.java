@@ -400,7 +400,7 @@ public final class MainActivity extends Activity {
         });
     }
     private void exportDocument(String data,boolean csv){
-        if(data==null||data.length()>2000000){send("file_error",object("message","Export is too large."));return;}
+        if(data==null||data.length()>2000000||data.getBytes(StandardCharsets.UTF_8).length>2000000){send("file_error",object("message","Export exceeds the 2 MB file limit."));return;}
         try{if(!csv)BookValidator.rejectCredentials(new JSONObject(data),0);}catch(Exception e){send("file_error",object("message","Backup contains invalid or credential fields."));return;}
         saveDocument(data,csv?"text/csv":"application/json","HAL-Atlas-"+(csv?"Journal":"Backup")+"-"+java.time.LocalDate.now()+(csv?".csv":".json"));
     }
