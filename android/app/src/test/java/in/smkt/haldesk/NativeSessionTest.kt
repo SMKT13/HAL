@@ -54,4 +54,26 @@ class NativeSessionTest {
         val unknown=TradeLedgerEntity("unknown",JSONObject().put("kind","close").put("date",day.toString()).toString(),100,0)
         assertThrows(IllegalStateException::class.java){nativeSessionInventory(emptyList(),listOf(unknown),day)}
     }
+    @Test fun persistedReviewBindsExactRowsDateAndChargesWithoutSavingQuotes(){
+        val f=leg("f","FUT","BUY",4927.35,prior,2)
+        val close=planNativeClose(f,1,4800.0,25.0,day,day,"close-stored")
+        val positions=listOf(close.remaining!!)
+        val ledger=listOf(close.record)
+        val inv=nativeSessionInventory(positions,ledger,day)
+        val review=prepareNativeSession(inv,prior,25.25,listOf(NativeSessionInput("f",2,4750.0)),true)
+        val raw=NativeSessionStore.encode(review)
+        assertFalse(raw.contains("4927.35"))
+        assertEquals(review,NativeSessionStore.decode(raw,positions,ledger,now))
+        val loaded=NativeSessionStore.decode(raw,positions,ledger,now)
+        assertEquals(1797475L,nativeSessionPnl(positions,ledger,mapOf("f" to mark(positions[0],4820.0)),loaded,now).net)
+        assertNull(nativeSessionPnl(positions,ledger,emptyMap(),loaded,now).net)
+        assertNull(NativeSessionStore.decode(raw,positions,ledger,now+86400000))
+        assertNull(NativeSessionStore.decode(raw,positions,ledger.map{it.copy(fees=it.fees+1)},now))
+        val changed=positions.map{it.copy(payload=JSONObject(it.payload).put("entry",4928.0).toString())}
+        assertNull(NativeSessionStore.decode(raw,changed,ledger,now))
+        assertNull(NativeSessionStore.decode(JSONObject(raw).put("chargePaise","2525").toString(),positions,ledger,now))
+        assertNull(NativeSessionStore.decode(JSONObject(raw).put("chargePaise",2499).toString(),positions,ledger,now))
+        assertNull(NativeSessionStore.decode(JSONObject(raw).put("fingerprint","forged").toString(),positions,ledger,now))
+    }
+
 }

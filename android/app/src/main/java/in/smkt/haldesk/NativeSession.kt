@@ -153,3 +153,65 @@ internal fun nativeSessionPnl(positions:List<FoPositionEntity>,ledger:List<Trade
         NativeSessionPnl(g,checked.charges,Math.subtractExact(g,checked.charges),"Reconciled saved session · confirmed inputs, not a broker statement")
     }catch(e:Exception){fail(e.message?:"Session reconciliation unavailable")}
 }
+
+/** Device-local session evidence. Persist only the confirmed inputs, not market
+ * marks or a second copy of the financial book. The versioned digest is an
+ * equality binding to the exact Room rows, not independent broker attestation. */
+internal object NativeSessionStore {
+    const val KEY="native_session_review_v1"
+    private const val MAX_BYTES=250000
+    private const val MAX_ROWS=1000
+    fun fingerprint(inv:NativeSessionInventory):String {
+        val digest=java.security.MessageDigest.getInstance("SHA-256")
+        // Explicit length framing avoids delimiter collisions and locale conversion.
+        fun text(v:String){
+            val bytes=v.toByteArray(Charsets.UTF_8)
+            digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array())
+            digest.update(bytes)
+        }
+        fun long(v:Long){digest.update(java.nio.ByteBuffer.allocate(8).putLong(v).array())}
+        text("HAL-NATIVE-SESSION-1");text(inv.day.toString())
+        long(inv.positions.size.toLong())
+        for(p in inv.positions){text(p.id);text(p.payload)}
+        long(inv.ledger.size.toLong())
+        for(r in inv.ledger){text(r.id);text(r.payload);long(r.gross);long(r.fees)}
+        return digest.digest().joinToString(""){"%02x".format(it)}
+    }
+    fun encode(review:NativeSessionReview):String{
+        val inv=review.inventory
+        require(inv.rows.size<=MAX_ROWS)
+        val checked=prepareNativeSession(inv,review.priorDate,review.charges/100.0,review.rows,true)
+        require(checked.charges==review.charges)
+        val rows=org.json.JSONArray()
+        for(r in checked.rows)rows.put(JSONObject().put("id",r.id).put("openingLots",r.openingLots)
+            .put("priorMark",r.priorMark?:JSONObject.NULL))
+        val raw=JSONObject().put("version",1).put("day",inv.day.toString())
+            .put("fingerprint",fingerprint(inv)).put("priorDate",checked.priorDate.toString())
+            .put("chargePaise",checked.charges).put("rows",rows).toString()
+        require(raw.toByteArray(Charsets.UTF_8).size<=MAX_BYTES){"Session review too large"}
+        return raw
+    }
+    fun decode(raw:String?,positions:List<FoPositionEntity>,ledger:List<TradeLedgerEntity>,now:Long):NativeSessionReview?=runCatching{
+        if(raw.isNullOrBlank())return null
+        require(raw.toByteArray(Charsets.UTF_8).size<=MAX_BYTES)
+        val j=JSONObject(raw)
+        require(j.length()==6&&j.opt("version")==1)
+        val day=dayAt(now)
+        require(j.getString("day")==day.toString())
+        val inv=nativeSessionInventory(positions,ledger,day)
+        require(j.getString("fingerprint")==fingerprint(inv))
+        val charges=java.math.BigDecimal((j.opt("chargePaise") as? Number?:error("Invalid saved charges")).toString()).longValueExact()
+        require(charges in 0..100000000000000L)
+        val arr=j.getJSONArray("rows");require(arr.length()<=MAX_ROWS)
+        val rows=(0 until arr.length()).map{i->
+            val r=arr.getJSONObject(i);require(r.length()==3)
+            val id=r.get("id") as? String?:error("Invalid review identity")
+            val lots=java.math.BigDecimal((r.opt("openingLots") as? Number?:error("Invalid saved lots")).toString()).intValueExact()
+            val mark=if(r.isNull("priorMark"))null else (r.get("priorMark") as? Number?:error("Invalid saved mark")).toDouble()
+            NativeSessionInput(id,lots,mark)
+        }
+        val checked=prepareNativeSession(inv,LocalDate.parse(j.getString("priorDate")),charges/100.0,rows,true)
+        require(checked.charges==charges)
+        checked
+    }.getOrNull()
+}

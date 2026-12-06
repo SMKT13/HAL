@@ -42,6 +42,28 @@ class MainViewModel(app:Application):AndroidViewModel(app){
     fun recordLedger(row:TradeLedgerEntity)=act{db.withTransaction{snapshot();dao.log(row)}}
     val dao=db.book()
     val prefs=settings(app)
+    private val storedSession=MutableStateFlow(runCatching{prefs.getString(NativeSessionStore.KEY,null)}.getOrNull())
+    internal val sessionEvidence=storedSession.asStateFlow()
+    internal fun saveSession(review:NativeSessionReview,expected:String?)=act{
+        db.withTransaction{
+            require(prefs.getString(NativeSessionStore.KEY,null)==expected){"Session review changed; reopen review"}
+            val positions=dao.positions().first();val ledger=dao.ledger().first()
+            val now=System.currentTimeMillis()
+            val raw=NativeSessionStore.encode(review)
+            require(NativeSessionStore.decode(raw,positions,ledger,now)!=null){"Saved records or trading date changed; review again"}
+            check(prefs.edit().putString(NativeSessionStore.KEY,raw).commit()){"Could not save encrypted session review"}
+            storedSession.value=raw
+        }
+        ui.update{it.copy(message="Confirmed daily session review saved securely")}
+    }
+    internal fun clearSession(expected:String?)=act{
+        db.withTransaction{
+            require(prefs.getString(NativeSessionStore.KEY,null)==expected){"Session review changed; reload before clearing"}
+            check(prefs.edit().remove(NativeSessionStore.KEY).commit()){"Could not clear session review"}
+            storedSession.value=null
+        }
+        ui.update{it.copy(message="Session review cleared; trading history unchanged")}
+    }
     private val markFeed=Marks(app)
     private val broker=Broker(app,db)
     private val pendingSync=MutableStateFlow<BrokerPreview?>(null)
@@ -175,7 +197,8 @@ class TradebookActivity:ComponentActivity(){
     var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(initialTab)}
     var dialog by remember{mutableStateOf("")}
     var chosen by remember{mutableStateOf<FoPositionEntity?>(null)}
-    var sessionReview by remember{mutableStateOf<NativeSessionReview?>(null)}
+    val savedSession by vm.sessionEvidence.collectAsState()
+    var reviewedSessionRecord by remember{mutableStateOf<String?>(null)}
     var reviewedInventory by remember{mutableStateOf<NativeSessionInventory?>(null)}
     var sessionError by remember{mutableStateOf("")}
     val goals=NativeRecoveryGoals.read(s.goalRow,vm.prefs,s.ledger)
@@ -198,6 +221,9 @@ class TradebookActivity:ComponentActivity(){
     val recoveryRows=if(goals==null)emptyList() else s.ledger.filter{it.id !in anchor}.sortedBy{JSONObject(it.payload).optString("date")}
     val recovered=recoveryRows.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
     val net=s.ledger.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
+    val sessionReview=remember(s.positions,s.ledger,savedSession,now){
+        NativeSessionStore.decode(savedSession,s.positions,s.ledger,now)
+    }
     val session=remember(s.positions,s.ledger,freshMarks,sessionReview,now){
         nativeSessionPnl(s.positions,s.ledger,freshMarks,sessionReview,now)
     }
@@ -271,10 +297,12 @@ class TradebookActivity:ComponentActivity(){
                     session.gross?.let{Metric("Session gross "+currency(it/100.0))}
                     session.charges?.let{Metric("Actual session charges "+currency(it/100.0))}
                     if(sessionError.isNotBlank())Text(sessionError,color=red)
-                    Text("Session review is temporary, not posted to the ledger. Confirm against the actual broker session.")
+                    Text(if(sessionReview!=null)"Confirmed inputs saved for this trading date. Fresh contract marks are still required." else if(savedSession!=null)"Saved review is no longer valid for these records or this date. Review again." else "Confirm against actual broker records. Inputs are saved encrypted on this device, not posted to the ledger.")
+                    if(savedSession!=null)TextButton(onClick={vm.clearSession(savedSession)}){Text("Clear saved session review")}
                     TextButton(onClick={
                         try{
                             reviewedInventory=nativeSessionInventory(s.positions,s.ledger,LocalDate.now(ist))
+                            reviewedSessionRecord=savedSession
                             sessionError="";dialog="session"
                         }catch(e:Exception){sessionError=e.message?:"Session records require review"}
                     }){Text("Reconcile session")}
@@ -402,7 +430,8 @@ class TradebookActivity:ComponentActivity(){
                 val current=nativeSessionInventory(s.positions,s.ledger,LocalDate.now(ist))
                 require(current==inv){"Saved records changed; reopen the review"}
                 val rows=inv.rows.mapIndexed{i,g->NativeSessionInput(g.contract.id,a[3+2*i].toInt(),a[4+2*i].takeIf{it.isNotBlank()}?.toDouble())}
-                sessionReview=prepareNativeSession(current,LocalDate.parse(a[0]),a[1].toDouble(),rows,a[2]=="CONFIRM")
+                val checked=prepareNativeSession(current,LocalDate.parse(a[0]),a[1].toDouble(),rows,a[2]=="CONFIRM")
+                vm.saveSession(checked,reviewedSessionRecord)
                 sessionError=""
             }
         }
