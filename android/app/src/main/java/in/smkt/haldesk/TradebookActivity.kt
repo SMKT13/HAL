@@ -319,12 +319,26 @@ class TradebookActivity:ComponentActivity(){
                         val values=gs.filterNotNull();Metric("Delta %.2f".format(values.sumOf{it.delta}));Metric("Theta/day %.2f".format(values.sumOf{it.thetaDay}));Metric("Vega / IV point %.2f".format(values.sumOf{it.vegaPoint}))}
                     else Text("Portfolio Greeks unavailable until every contract has verified inputs.")
                 }
-                if(q!=null && legs.isNotEmpty() && legs.map{it.getString("expiry")}.distinct().size==1){
-                    Panel("Expiry payoff · ±15% around spot"){
-                        PayoffChart(legs,q.price);Metric("Breakeven  "+breakevens(legs).joinToString { currency(it) }.ifBlank{"—"})
-                        Metric("At current spot  "+currency(payoff(legs,q.price)))
+                val payoffGroups=nativePayoffGroups(legs,now)
+                if(payoffGroups==null)Text("Expiry payoff unavailable: saved contract inputs require review.",color=red)
+                else if(payoffGroups.isNotEmpty()){
+                    Panel("Conditional expiry payoff"){
+                        Text("Entry-based gross economic P&L, not a live mark or margin forecast. Each expiry is separate; do not sum payoff bounds across dates.")
+                        payoffGroups.forEach{group->
+                            Details("Expiry "+group.expiry+" · "+group.legs.size+" contract(s)"){
+                                if(!group.active)Text("Expired · reconcile actual settlement before modelling.")
+                                else{
+                                    Metric("Breakeven  "+breakevens(group.legs).joinToString{currency(it)}.ifBlank{"—"})
+                                    if(freshSpot!=null && freshSpot.price.isFinite() && freshSpot.price>0 && freshSpot.price<=1e7){
+                                        Text("Hypothetical common settlement ±15% around fresh spot; futures and underlying settlement may differ.")
+                                        PayoffChart(group.legs,freshSpot.price)
+                                        Metric("Gross if settled at reference spot  "+currency(payoff(group.legs,freshSpot.price)))
+                                    }else Text("Spot reference unavailable or stale; spot-centred chart withheld.")
+                                }
+                            }
+                        }
                     }
-                }else if(legs.size>1){Text("Select a common expiry to compare settlement payoffs.")}
+                }
                 s.positions.forEach{p->val j=JSONObject(p.payload);Panel(j.optString("side","BUY")+" HAL "+j.getString("type")+" · "+j.getString("expiry")){
                     Metric((j.optString("source","Manual"))+" · BE "+currency(when(j.getString("type")){"FUT"->j.getDouble("entry");"CE"->j.getDouble("strike")+j.getDouble("entry");else->j.getDouble("strike")-j.getDouble("entry")}));Metric("Qty "+j.getInt("lots")*j.getInt("lotSize")+"   Avg "+currency(j.getDouble("entry")))
                     val days=LocalDate.parse(j.getString("expiry")).toEpochDay()-LocalDate.now(ist).toEpochDay()
