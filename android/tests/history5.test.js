@@ -150,3 +150,14 @@ test('exported HAL lifetime CSV can be imported without duplicating previously r
  const empty=accept(E.emptyBook(),incoming);
  assert.equal(H.totals(empty).realized,H.totals(original).realized);
 });
+
+test('all CSV exporters share text formula protection without altering numeric P&L',()=>{
+ assert.equal(E.csvCell,H.csvCell);
+ for(const value of ['\tvalue','\nvalue','\rvalue','  =1+1',' +2',' @value',' -3']){
+  assert.equal(H.csvCell(value),'"'+"'"+value+'"');
+ }
+ assert.equal(H.csvCell(-26.12),'"-26.12"');
+ const csv=H.csv({history:{records:[{source:{name:'\tvalue',row:'  =1+1'},type:'FUT',contractMonth:'2025-02',units:7,gross:-26.12}]}});
+ assert.ok(csv.includes(H.csvCell('\tvalue')+','+H.csvCell('  =1+1')));
+ assert.ok(csv.endsWith('"-26.12"'));
+});
