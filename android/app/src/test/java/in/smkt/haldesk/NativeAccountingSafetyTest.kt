@@ -119,4 +119,26 @@ class NativeAccountingSafetyTest {
    assertNull(nativeDatedSettlement(legs,requireNotNull(nativeExpiryTime(dec))+1,futures,spots))
    assertNull(nativeDatedSettlement(emptyList(),now,emptyMap(),emptyMap()))
  }
+
+ @Test fun nativePreExpiryModelSupportsSignedOptionsAndRejectsCrossedExpiry(){
+   val now=Instant.parse("2026-12-06T10:00:00Z").toEpochMilli()
+   val date="2026-12-29";val later="2027-01-26";val expiry=requireNotNull(nativeExpiryTime(date))
+   fun leg(type:String,side:String,entry:Double,whenDate:String=date)=JSONObject().put("type",type).put("side",side)
+     .put("expiry",whenDate).put("lots",2).put("lotSize",150).put("entry",entry).put("strike",4400)
+   val book=listOf(leg("FUT","BUY",4927.35),leg("PE","BUY",29.45))
+   val terminal=requireNotNull(nativeModelScenario(book,now,expiry,4400.0,null,6.0,0.0))
+   assertEquals(-167040.0,terminal.gross,0.001)
+   val call=leg("CE","BUY",30.0);val put=leg("PE","BUY",30.0)
+   val pair=requireNotNull(nativeModelScenario(listOf(call,put),now,now,4500.0,25.0,6.0,1.0))
+   val years=(expiry-now)/31536000000.0
+   assertEquals(4500*kotlin.math.exp(-.01*years)-4400*kotlin.math.exp(-.06*years),pair.rows[0].modelPrice-pair.rows[1].modelPrice,0.01)
+   val short=requireNotNull(nativeModelScenario(listOf(leg("CE","SELL",30.0)),now,now,4500.0,25.0,6.0,1.0))
+   assertEquals(-pair.rows[0].gross,short.gross,0.001)
+   assertNotNull(nativeModelScenario(listOf(call,leg("PE","BUY",30.0,later)),now,expiry,4500.0,25.0,6.0,0.0))
+   assertNull(nativeModelScenario(book,now,now,4500.0,null,6.0,0.0))
+   assertNull(nativeModelScenario(book,now,expiry+1,4500.0,25.0,6.0,0.0))
+   assertNull(nativeModelScenario(book,now,now-1,4500.0,25.0,6.0,0.0))
+   assertNull(nativeModelScenario(book,now,now,4500.0,Double.NaN,6.0,0.0))
+   assertNull(nativeModelScenario(book,now,now,4500.0,25.0,Double.NaN,0.0))
+ }
 }

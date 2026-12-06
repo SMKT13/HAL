@@ -104,3 +104,46 @@ fun nativeDatedSettlement(legs:List<JSONObject>,now:Long,futureAtExpiry:Map<Stri
     require(gross.isFinite())
     NativeDatedSettlement(rows,gross)
 }.getOrNull()
+
+/** Conditional pre-expiry European model. Uses the same normal CDF as native
+ * Greeks; ACT/365 and theoretical carry, no observed basis or live marks. */
+data class NativeModelRow(val expiry:String,val type:String,val side:String,val modelPrice:Double,val gross:Double)
+data class NativeModelScenario(val horizon:Long,val rows:List<NativeModelRow>,val gross:Double)
+fun nativeModelScenario(legs:List<JSONObject>,now:Long,horizon:Long,spot:Double,ivPct:Double?,ratePct:Double,dividendPct:Double):NativeModelScenario?=runCatching{
+    val groups=requireNotNull(nativePayoffGroups(legs,now))
+    require(groups.isNotEmpty() && groups.all{it.active})
+    require(horizon>=now && groups.all{horizon<=requireNotNull(nativeExpiryTime(it.expiry))})
+    require(spot.isFinite() && spot in 0.0..1e7 && ratePct in -10.0..100.0 && dividendPct in 0.0..100.0)
+    val rate=ratePct/100;val dividend=dividendPct/100
+    val rows=groups.flatMap{g->
+        val years=(requireNotNull(nativeExpiryTime(g.expiry))-horizon)/31536000000.0
+        g.legs.map{j->
+            val type=j.getString("type")
+            val model=if(type=="FUT")spot*exp((rate-dividend)*years) else {
+                val strike=j.getDouble("strike")
+                if(years==0.0) {
+                    if(type=="CE")max(spot-strike,0.0) else max(strike-spot,0.0)
+                }else{
+                    require(ivPct!=null && ivPct.isFinite() && ivPct>0 && ivPct<=500)
+                    val vol=ivPct/100
+                    val discountedSpot=spot*exp(-dividend*years)
+                    val discountedStrike=strike*exp(-rate*years)
+                    if(spot==0.0){if(type=="CE")0.0 else discountedStrike}
+                    else{
+                        val width=vol*sqrt(years)
+                        val d1=(ln(spot/strike)+(rate-dividend+vol*vol/2)*years)/width
+                        val d2=d1-width
+                        if(type=="CE")(discountedSpot*normal(d1)-discountedStrike*normal(d2)).coerceIn(max(0.0,discountedSpot-discountedStrike),discountedSpot)
+                        else(discountedStrike*normal(-d2)-discountedSpot*normal(-d1)).coerceIn(max(0.0,discountedStrike-discountedSpot),discountedStrike)
+                    }
+                }
+            }
+            val gross=quantity(j)*(model-j.getDouble("entry"))
+            require(model.isFinite() && model>=0 && gross.isFinite())
+            NativeModelRow(g.expiry,type,j.optString("side","BUY"),model,gross)
+        }
+    }
+    val gross=rows.sumOf{it.gross}
+    require(gross.isFinite())
+    NativeModelScenario(horizon,rows,gross)
+}.getOrNull()
