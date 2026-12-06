@@ -62,3 +62,23 @@ internal suspend fun applyNativeClose(dao:BookDao,plan:NativeClosePlan){
     }
     dao.log(plan.record)
 }
+
+/** Amount-only statement evidence is not an execution or an inventory close.
+ * Keep the original native-only payload shape and require explicit review. */
+internal fun planNativeAmountOnlyClose(gross:Double,fees:Double,date:LocalDate,today:LocalDate,
+    ledger:List<TradeLedgerEntity>,confirmed:Boolean,id:String):TradeLedgerEntity{
+    require(confirmed){"Confirm that this actual closed amount is not already recorded or imported"}
+    require(date<=today){"Completed trade date cannot be in the future"}
+    require(gross.isFinite() && kotlin.math.abs(gross)<=1e13 && fees.isFinite() && fees in 0.0..1e10){"Invalid gross amount or actual charges"}
+    require(id.isNotBlank()&&id.length<=100&&!id.contains('/')&&id!="opening"&&ledger.none{it.id==id})
+    val g=paise(gross);val fee=paise(fees)
+    // A same-date, same-amount close is ambiguous without execution evidence.
+    // Do not silently add another amount-only row, even if the existing
+    // amount came from an exact close or imported historical record.
+    require(ledger.none{row->
+        val j=JSONObject(row.payload)
+        (row.id.startsWith("history/")||j.optString("kind")=="close")&&
+            j.optString("date")==date.toString()&&row.gross==g&&row.fees==fee
+    }){"Matching recorded close found; reconcile against the statement instead of adding another amount"}
+    return TradeLedgerEntity(id,JSONObject().put("date",date.toString()).put("kind","close").toString(),g,fee)
+}

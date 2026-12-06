@@ -39,7 +39,16 @@ class MainViewModel(app:Application):AndroidViewModel(app){
     private fun snapshot(){RoomAutoCopies.capture(appContext,db.openHelper.writableDatabase)}
     fun saveAlert(row:PriceAlertEntity)=act{db.withTransaction{snapshot();dao.save(row)}}
     fun removeAlert(row:PriceAlertEntity)=act{db.withTransaction{snapshot();dao.remove(row)}}
-    fun recordLedger(row:TradeLedgerEntity)=act{db.withTransaction{snapshot();dao.log(row)}}
+    internal fun recordAmountOnlyClose(gross:Double,fees:Double,date:LocalDate,before:List<TradeLedgerEntity>,confirmed:Boolean,id:String)=act{
+        db.withTransaction{
+            require(dao.ledger().first()==before){"Saved ledger changed; reopen the review"}
+            val row=planNativeAmountOnlyClose(gross,fees,date,LocalDate.now(ist),before,confirmed,id)
+            requireNativeCloseAfterChargeCoverage(db.openHelper.writableDatabase,date)
+            snapshot()
+            dao.log(row)
+        }
+        ui.update{it.copy(message="Saved reviewed amount-only history; open positions unchanged")}
+    }
     val dao=db.book()
     val prefs=settings(app)
     private val storedSession=MutableStateFlow(runCatching{prefs.getString(NativeSessionStore.KEY,null)}.getOrNull())
@@ -215,6 +224,7 @@ class TradebookActivity:ComponentActivity(){
     var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(initialTab)}
     var dialog by remember{mutableStateOf("")}
     var chosen by remember{mutableStateOf<FoPositionEntity?>(null)}
+    var reviewedAmountLedger by remember{mutableStateOf<List<TradeLedgerEntity>>(emptyList())}
     val savedSession by vm.sessionEvidence.collectAsState()
     var reviewedSessionRecord by remember{mutableStateOf<String?>(null)}
     var reviewedInventory by remember{mutableStateOf<NativeSessionInventory?>(null)}
@@ -473,7 +483,7 @@ class TradebookActivity:ComponentActivity(){
                 var page by remember{mutableIntStateOf(0)}
                 Panel("Realized ledger"){val last=(s.ledger.size-1).coerceAtLeast(0)/30;val current=page.coerceAtMost(last);s.ledger.asReversed().drop(current*30).take(30).forEach{r->val j=JSONObject(r.payload);Metric(j.optString("date","Opening balance")+"   "+currency((r.gross-r.fees)/100.0))}
                     if(last>0)Row{TextButton(onClick={page=current-1},enabled=current>0){Text("Previous")};TextButton(onClick={page=current+1},enabled=current<last){Text("Next")}}
-                    TextButton(onClick={dialog="log"}){Text("Log closed trade")}}
+                    TextButton(onClick={reviewedAmountLedger=s.ledger.toList();dialog="log"}){Text("Record amount-only history")}}
             }
             4->{Details("Upstox account access token"){
                 Text("Market data: "+if(vm.hasMarketCredential())"configured in main Settings" else "configure in main Settings")
@@ -579,9 +589,19 @@ class TradebookActivity:ComponentActivity(){
             planNativeClose(p,lots,v,f,date)
             vm.close(p,lots,v,f,date)
         }
-        "log"->Form("Completed trade",listOf("Gross profit or loss","Charges","Date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->
-            val g=paise(a[0].toDouble());val f=paise(a[1].toDouble());require(f>=0 && LocalDate.parse(a[2])<=LocalDate.now(ist))
-            vm.recordLedger(TradeLedgerEntity(UUID.randomUUID().toString(),JSONObject().put("date",a[2]).put("kind","close").toString(),g,f))}
+        "log"->{
+            val id=remember(reviewedAmountLedger){UUID.randomUUID().toString()}
+            Form("Record actual amount-only history",
+                listOf("Actual gross profit or loss (₹)","Actual charges (₹, including confirmed zero)","Actual close date","Type CONFIRM if not already recorded or imported"),
+                listOf("","",LocalDate.now(ist).toString(),""),dismiss,review={a->
+                    require(s.ledger==reviewedAmountLedger){"Saved ledger changed; reopen the review"}
+                    val row=planNativeAmountOnlyClose(a[0].toDouble(),a[1].toDouble(),LocalDate.parse(a[2]),LocalDate.now(ist),reviewedAmountLedger,a[3].trim()=="CONFIRM",id)
+                    "Actual gross "+currency(row.gross/100.0)+" · Charges "+currency(row.fees/100.0)+" · Net "+currency((row.gross-row.fees)/100.0)+
+                        "\nAmount-only history cannot establish contract execution or session P&L. It does not close a saved position. Use Close lots & log for actual executions; do not enter duplicate statement totals."
+                },confirmLabel="Record amount-only history"){a->
+                vm.recordAmountOnlyClose(a[0].toDouble(),a[1].toDouble(),LocalDate.parse(a[2]),reviewedAmountLedger,a[3].trim()=="CONFIRM",id)
+            }
+        }
         "leg"->NativePositionForm(vm,chosen,dismiss)
     }
 }
