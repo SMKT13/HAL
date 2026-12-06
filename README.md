@@ -2,6 +2,21 @@
 
 Personal research, derivatives risk and portfolio accounting for **Hindustan Aeronautics Limited (NSE: HAL)**. This repository contains two **separate** applications: the primary HAL Atlas Android app (formerly HAL Desk) and an older desktop/browser viewer. Neither application sends orders or transfers funds. Android supports explicitly reviewed read-only broker-position imports; it does not silently replace the saved book.
 
+## Project status — 6 December 2026
+
+| Area | Status |
+| --- | --- |
+| Canonical development branch | `main`; consolidation and subsequent reviewed fixes merged |
+| Latest inspected code checkpoint | [d50c7e0](https://github.com/SMKT13/HAL/commit/d50c7e05707f2cb80fc49f67cbc2bf2ed635a3c9), protecting completed-trade basis during position corrections |
+| Latest inspected regression | [47658559519](https://github.com/SMKT13/HAL/actions/runs/47658559519) passed both suites, as recorded in the merge commit; [main push run 47662845397](https://github.com/SMKT13/HAL/actions/runs/47662845397) was in progress at inspection |
+| Independently documented unsigned artifact | [Consolidated checkpoint ca03e4b](https://github.com/SMKT13/HAL/actions/runs/47656768818/artifacts/15990747449): 565 JS tests, 71 browser checks, 195 native tests in each debug/release configuration; not the latest code or a signed release |
+| Signed release | 5.5.0 is the last documented signed release; 5.5.1/code 62 remains an unsigned candidate |
+| Release acceptance | Original-key signing, populated migration/upgrade, authenticated Upstox and Gemini, physical-device UI/accessibility, and remaining functional gaps are open |
+
+The consolidated implementation includes native signed futures/options exposure, listed-contract entry and rollover, reviewed position corrections, dated settlement and pre-expiry scenarios, daily-loss monitoring, ledger integrity and indicative bid/ask close estimates. These are implemented capabilities, not a claim of complete cross-platform accounting parity or live acceptance.
+
+Develop from `main` using short-lived reviewed branches. Historical branches remain recoverable; do not merge obsolete UI or signing workflows merely to eliminate divergence. See the [consolidation register](docs/REPOSITORY-CONSOLIDATION.md) for historical branch dispositions and the [Actions dashboard](https://github.com/SMKT13/HAL/actions) for current CI results.
+
 ## Current release sources
 
 | Application | Source | Version | Storage |
@@ -41,7 +56,7 @@ npm run test:ui
 HAL_BASELINE_APK=/path/to/HAL-Atlas-5.3.0-signed.apk ANDROID_SDK_ROOT="$ANDROID_HOME" bash scripts/release-5.4.sh build
 ```
 
-**4.6 change:** `app/src/main/assets/desk4.js` and `web-assets-sha256.json` are generated artifacts, **not committed files**. The pinned build script `scripts/build-assets.js` regenerates them for browser tests, and Gradle automatically regenerates and verifies them before Android packaging. No hand-edited or stale WebView bundle is used as source of truth.
+**Generated assets:** `app/src/main/assets/desk4.js` and `web-assets-sha256.json` are generated artifacts, **not committed files**. The pinned build script `scripts/build-assets.js` regenerates them for browser tests, and Gradle automatically regenerates and verifies them before Android packaging. No hand-edited or stale WebView bundle is used as source of truth.
 
 Android application ID stays `in.smkt.haldesk`. An upgrade requires the **original HAL signing certificate**, not a new keystore. Use [private local signing instructions](android/INSTALL.md); never commit, paste into issues, or upload the JKS/password to CI.
 
@@ -72,7 +87,7 @@ See [web viewer deployment](docs/WEB-VIEWER.md), [Android architecture](android/
 
 A previous HAL Desk 5.0.0 APK is documented as built from [release source 9218c0e](https://github.com/SMKT13/HAL/commit/9218c0e7a27b946fe50b5f4c98b30d7087b2feb3). Its SHA-256 is `d6d61285ce24ef9de4249c453b1a005379a51a35e76f178cebf2df303f890a4d`.
 
-## Scope of the 4.6 refactor
+## Historical refactor (4.6)
 
 The 4.6 source refactor removes stale generated files, adds an immutable PAPER ledger state machine (with backward-compatible old draft migration), requires authentication on the optional Python API, validates complete HTTPS origins for web AI POSTs, and expands regression coverage. **It is not a claim that every historical module was rewritten or every issue is eliminated.** Physical installation, original-key signing and authenticated broker validation remain release acceptance steps.
 
