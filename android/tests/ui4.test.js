@@ -107,6 +107,7 @@ await check('compatibility recovery opens reviewed portfolio without writes and 
     A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='terminalSection'&&c[1]==='portfolio').length),1);
    }else{
     A.match(await p.locator('main').innerText(),/Financial privacy is on/);
+    A.equal(await p.locator('main h1').innerText(),'Portfolio');
     A.equal(await p.locator('[data-action="open-native-terminal"]').count(),0);
     A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='terminalSection').length),0);
    }

@@ -739,7 +739,8 @@ function localThread(){
 function workspace(m,l,r){
  if(readDisplayPreference('privacy','off')==='on'){
    const notice=card('Financial privacy is on','<p>Change Appearance in Settings to display private records and conversations.</p>');
-   return ui.screen==='technicals'?marketOverview({...m,contracts:[]})+notice:notice;
+   const heading=ui.screen==='technicals'?'Analysis':ui.screen==='ai'?'Ask Atlas':'Portfolio';
+   return intro(heading,'')+(ui.screen==='technicals'?marketOverview({...m,contracts:[]})+notice:notice);
  }
  if(ui.reviewOpen)return reviewView.view();
  if(ui.screen==='ai'){
