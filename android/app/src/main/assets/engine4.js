@@ -1,7 +1,7 @@
 /* HAL Desk 4 deterministic finance engine. No network, storage, credentials or trading. */
 (function (root) {
 'use strict';
-const H = typeof module === 'object' && module.exports ? require('./history5.js') : root.HAL5History;
+const H = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./history5.js') : root.HAL5History;
 const DAY = 86400000, IST = 19800000, YEAR = 365 * DAY;
 const finite = x => typeof x === 'number' && Number.isFinite(x);
 const value = x => x === '' || x == null || typeof x === 'boolean' ? null : (Number.isFinite(Number(x)) ? Number(x) : null);

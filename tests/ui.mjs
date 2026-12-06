@@ -653,6 +653,16 @@ try {
   await page
     .getByRole("button", { name: "Desk settings", exact: true })
     .click();
+  // Review a v4 document without mutating the desktop schema or replacing its history.
+  const priorAndroidReview=await page.evaluate(()=>localStorage.getItem("hal_desk_v2"));
+  await page.getByLabel("Import backup", { exact: true }).setInputFiles({
+    name:"android-v4.json",mimeType:"application/json",
+    buffer:Buffer.from(JSON.stringify({schema:4,book:{version:4,legs:[],journal:[{id:"fund",kind:"funding",date:day(0),amount:10000}],legacy:{realized:-43900,costs:50,journal:[]}}}))
+  });
+  await page.getByRole("heading",{name:"Android archive · read-only"}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Replace with reviewed backup"}).count(),0);
+  assert.equal(await page.evaluate(()=>localStorage.getItem("hal_desk_v2")),priorAndroidReview);
+  await page.getByRole("button",{name:"Close review",exact:true}).click();
   await page.getByLabel("Import backup", { exact: true }).setInputFiles({
     name: "bad.json",
     mimeType: "application/json",
