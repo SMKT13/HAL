@@ -34,8 +34,8 @@ class Monitor(context:Context,parameters:WorkerParameters):CoroutineWorker(conte
         return try{
             val legs=dao.positions().first()
             val alerts=dao.alerts().first()
-            val marks=runCatching{Marks(c).load(legs)}.getOrDefault(emptyMap())
-            val q=if(alerts.any{it.enabled&&it.kind.startsWith("Spot")})runCatching{HalRepository(c,dao).refresh()}.getOrNull() else null
+            val marks=try{Marks(c).load(legs)}catch(e:CancellationException){throw e}catch(_:Exception){emptyMap()}
+            val q=if(alerts.any{it.enabled&&it.kind.startsWith("Spot")})try{HalRepository(c,dao).refresh()}catch(e:CancellationException){throw e}catch(_:Exception){null} else null
             // All network work is finished. Review the same financial rows and
             // settings in a database transaction before emitting/rearming.
             db.withTransaction{
@@ -45,6 +45,31 @@ class Monitor(context:Context,parameters:WorkerParameters):CoroutineWorker(conte
                 val now=System.currentTimeMillis()
                 val fresh=legs.mapNotNull{p->marks[p.id]?.takeIf{usableNativeMark(org.json.JSONObject(p.payload),it,now)}?.let{p.id to it}}.toMap()
                 val mtm=if(legs.isEmpty())null else totalMtm(legs,fresh)
+                // The same encrypted evidence and calculation used by the native
+                // portfolio; no cached net amount or lifetime loss proxy.
+                val raw=runCatching{prefs.getString(NativeSessionStore.KEY,null)}.getOrNull()
+                val review=NativeSessionStore.decode(raw,legs,ledger,now)
+                if(review!=null&&goals!=null&&goals.dailyCap>0){
+                    val session=nativeSessionPnl(legs,ledger,fresh,review,now)
+                    val day=review.inventory.day
+                    val key="daily_cap_last_reported_v1"
+                    val prior=prefs.getString(key,null)
+                    if(shouldNotifyNativeDailyCap(session,goals.dailyCap,day,prior)&&
+                        manager.areNotificationsEnabled()&&
+                        manager.getNotificationChannel("hal_price")?.importance!=NotificationManager.IMPORTANCE_NONE&&
+                        prefs.getBoolean("monitor",false)&&prefs.getString(NativeSessionStore.KEY,null)==raw){
+                        // Stable tag/id means a retry replaces the same notification.
+                        // Never expose actual P&L, account values or cap on lock screen.
+                        manager.notify("hal-daily-cap",6201,NotificationCompat.Builder(c,"hal_price")
+                            .setSmallIcon(android.R.drawable.stat_notify_more)
+                            .setContentTitle("HAL Atlas risk review")
+                            .setContentText("Reconciled daily loss limit reached. Review your portfolio.")
+                            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                            .setAutoCancel(true).setOnlyAlertOnce(true)
+                            .setPriority(NotificationCompat.PRIORITY_HIGH).build())
+                        check(prefs.edit().putString(key,day.toString()).commit()){"Daily alert status could not be saved"}
+                    }
+                }
                 val risk=riskSignals(prefs,legs,ledger,fresh,goals?.tradeCap?:0.0,goals?.dailyCap?:0.0)
                 for(p in legs)for(kind in listOf("expiry","stop","target","risk")){
                     val key=kind+"/"+p.id

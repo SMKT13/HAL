@@ -76,4 +76,22 @@ class NativeSessionTest {
         assertNull(NativeSessionStore.decode(JSONObject(raw).put("fingerprint","forged").toString(),positions,ledger,now))
     }
 
+    @Test fun dailyCapUsesExactSessionNetAndNotifiesOnlyOncePerDate(){
+        val hit=NativeSessionPnl(-97500,2500,-100000,"Reconciled")
+        val near=NativeSessionPnl(-97499,2500,-99999,"Reconciled")
+        val unknown=NativeSessionPnl(null,null,null,"Missing marks")
+        assertEquals(true,nativeDailyCapBreached(hit,1000.0))
+        assertEquals(false,nativeDailyCapBreached(near,1000.0))
+        assertNull(nativeDailyCapBreached(unknown,1000.0))
+        assertNull(nativeDailyCapBreached(hit,0.0))
+        assertNull(nativeDailyCapBreached(hit,Double.NaN))
+        assertTrue(shouldNotifyNativeDailyCap(hit,1000.0,day,null))
+        assertTrue(shouldNotifyNativeDailyCap(hit,1000.0,day,prior.toString()))
+        assertFalse(shouldNotifyNativeDailyCap(hit,1000.0,day,day.toString()))
+        assertFalse(shouldNotifyNativeDailyCap(hit,1000.0,day,day.plusDays(1).toString()))
+        assertFalse(shouldNotifyNativeDailyCap(hit,1000.0,day,"invalid"))
+        assertFalse(shouldNotifyNativeDailyCap(near,1000.0,day,null))
+        assertFalse(shouldNotifyNativeDailyCap(unknown,1000.0,day,null))
+    }
+
 }

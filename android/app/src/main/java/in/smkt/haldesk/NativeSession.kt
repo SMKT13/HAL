@@ -215,3 +215,21 @@ internal object NativeSessionStore {
         checked
     }.getOrNull()
 }
+
+/** A daily cap is evaluated only from complete, reconciled session evidence.
+ * Compare exact paise against the configured rupee threshold. Null is unknown,
+ * not a recovery. No trade execution or settlement inference. */
+internal fun nativeDailyCapBreached(session:NativeSessionPnl,cap:Double?):Boolean? {
+    if(cap==null||!cap.isFinite()||cap<=0||cap>1e13)return null
+    val net=session.net?:return null
+    return BigDecimal.valueOf(net,2)<=BigDecimal.valueOf(cap).negate()
+}
+
+/** At most one background notification per IST trading date. An older
+ * device clock cannot rearm an already reported date. */
+internal fun shouldNotifyNativeDailyCap(session:NativeSessionPnl,cap:Double?,day:LocalDate,lastReported:String?):Boolean{
+    if(nativeDailyCapBreached(session,cap)!=true)return false
+    if(lastReported.isNullOrEmpty())return true
+    val previous=runCatching{LocalDate.parse(lastReported)}.getOrNull()?:return false
+    return day>previous
+}

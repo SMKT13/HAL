@@ -334,7 +334,7 @@ class TradebookActivity:ComponentActivity(){
                 }}
             }
             3->{riskSignals(vm.prefs,s.positions,s.ledger,freshMarks,goals?.tradeCap?:0.0,goals?.dailyCap?:0.0).values.forEach{Text(it,color=red)}
-                if(goals!=null&&goals.dailyCap>0&&session.net!=null&&session.net/100.0<=-goals.dailyCap)Text("Reconciled session daily loss cap reached",color=red)
+                if(nativeDailyCapBreached(session,goals?.dailyCap)==true)Text("Reconciled session daily loss cap reached",color=red)
                 Panel("Recovery goal"){
                 val months=goals?.months?:12
                 Text(if(goals==null)"Recovery goal requires review" else if(target>0)currency((target-recovered).coerceAtLeast(0.0)) else "Set a starting loss",style=MaterialTheme.typography.headlineMedium)
@@ -372,6 +372,7 @@ class TradebookActivity:ComponentActivity(){
                 Panel("Local alerts"){
                     var on by remember{mutableStateOf(vm.prefs.getBoolean("monitor",false))}
                     Text("15-minute background monitor");Switch(on,{on=it;vm.prefs.edit().putBoolean("monitor",it).apply();Monitor.schedule(ctx,it)})
+                    Text("Daily-loss alerts require a saved current-session review, configured daily cap and fresh exact-contract marks. At most one notification per IST date; Android may delay background checks.")
                     if(android.os.Build.VERSION.SDK_INT>=33)TextButton(onClick={permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)}){Text("Allow notifications")}
                     for(a in alerts){Row{Text(a.kind+" "+currency(a.threshold));Switch(a.enabled,{vm.saveAlert(a.copy(enabled=it))});TextButton(onClick={vm.removeAlert(a)}){Text("Delete")}}}
                     TextButton(onClick={dialog="alert"}){Text("New alert")}
