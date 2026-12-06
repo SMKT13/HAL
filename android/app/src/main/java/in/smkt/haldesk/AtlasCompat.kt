@@ -165,6 +165,42 @@ object AtlasCompat {
             sameValue(checkNativeExecution(native),closeIdentity(native.id,JSONObject(mirror.payload)))){"room_v2_native_ledger_conflict"}
     }
 
+
+    /** Validate explicit native execution evidence independently of the legacy
+     * long-only projection. Amount-only/opaque historical rows remain raw
+     * records; this does not attest broker completeness or authorize rewriting. */
+    @JvmStatic fun checkNativeExecutionEvidence(db:SQLiteDatabase,original:JSONObject?) {
+        val originalRows=original?.let(::project).orEmpty().map{it.id}.toSet()
+        val coverage=original?.optJSONObject("history")?.optJSONObject("charges")?.getString("asOf")
+        val seen=mutableSetOf<String>()
+        val aliases=mutableSetOf<String>()
+        db.rawQuery("SELECT id,payload,gross,fees FROM TradeLedgerEntity",null).use { cursor ->
+            while(cursor.moveToNext()){
+                val row=Ledger(cursor.getString(0),cursor.getString(1),cursor.getLong(2),cursor.getLong(3))
+                check(seen.add(row.id)){"room_v2_duplicate_ledger_id"}
+                val p=JSONObject(row.payload)
+                val mirror=row.id.startsWith("journal/")
+                if(mirror)aliases.add(row.id.removePrefix("journal/"))
+                if(row.id in originalRows || row.id=="opening" || row.id.startsWith("history/"))continue
+                // An alias of an original close has already been checked
+                // against that original execution by checkOriginalLedger.
+                if(!mirror && "journal/"+row.id in originalRows)continue
+                if(p.optString("kind")=="close" && p.has("leg")){
+                    val id=if(mirror)row.id.removePrefix("journal/") else row.id
+                    checkNativeExecution(row.copy(id=id))
+                    check(coverage==null||p.getString("date")>coverage){"room_v2_native_close_charge_overlap"}
+                }else if(mirror && p.optString("kind")=="fee"){
+                    check(p.getString("id")==row.id.removePrefix("journal/")){"room_v2_native_fee_identity_mismatch"}
+                    java.time.LocalDate.parse(p.getString("date"))
+                    val amount=(p.opt("amount") as? Number)?.toDouble()?:error("room_v2_native_fee_invalid_number")
+                    check(amount.isFinite()&&amount in 0.0..1e10&&row.gross==0L&&row.fees==paise(amount)){"room_v2_native_fee_amount_mismatch"}
+                    check(coverage==null||p.getString("date")>coverage){"room_v2_native_fee_charge_overlap"}
+                }
+            }
+        }
+        check(aliases.none{it in seen}){"room_v2_duplicate_native_journal_identity"}
+    }
+
     @JvmStatic fun checkOriginalLedger(db:SQLiteDatabase, original:JSONObject?) {
         if(original!=null) {
             val mirrors=mutableMapOf<String,Ledger>()

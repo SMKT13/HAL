@@ -56,6 +56,42 @@ public class RoomReadOnlyPreviewTest {
    }
   }
  }
+
+ @Test public void nativeOnlySignedExecutionMismatchWithholdsEditingWithoutDeletingRows() throws Exception {
+  try(SQLiteDatabase db=fixture(false)){
+   db.execSQL("DELETE FROM TradeLedgerEntity");
+   JSONObject leg=new JSONObject().put("id","native-put").put("type","PE").put("side","SELL")
+     .put("expiry","2026-12-29").put("strike",4500).put("lots",1).put("lotSize",150).put("entry",55);
+   JSONObject close=new JSONObject().put("id","execution").put("kind","close").put("date","2026-12-04")
+     .put("leg",leg).put("exit",40).put("fees",15);
+   db.execSQL("INSERT INTO TradeLedgerEntity VALUES(?,?,?,?)",new Object[]{"execution",close.toString(),225000L,1500L});
+  }
+  assertTrue(RoomReadOnlyPreview.read(context).getBoolean("ledgerReconciled"));
+  try(SQLiteDatabase db=context.openOrCreateDatabase("haldesk_book.db",Context.MODE_PRIVATE,null)){
+   db.execSQL("UPDATE TradeLedgerEntity SET gross=-225000 WHERE id='execution'");
+  }
+  JSONObject preview=RoomReadOnlyPreview.read(context);
+  assertFalse(preview.getBoolean("ledgerReconciled"));
+  assertEquals(1,preview.getLong("ledgerRows"));
+  assertEquals(-225000L,preview.getLong("ledgerGrossPaise"));
+  try(SQLiteDatabase db=context.openOrCreateDatabase("haldesk_book.db",Context.MODE_PRIVATE,null)){
+   db.execSQL("UPDATE TradeLedgerEntity SET gross=225000 WHERE id='execution'");
+   db.execSQL("INSERT INTO TradeLedgerEntity SELECT 'journal/execution',payload,gross,fees FROM TradeLedgerEntity WHERE id='execution'");
+  }
+  assertFalse(RoomReadOnlyPreview.read(context).getBoolean("ledgerReconciled"));
+  assertEquals(2,RoomReadOnlyPreview.read(context).getLong("ledgerRows"));
+ }
+ @Test public void unmirroredNativeFeeMustMatchPayloadAndHaveNoTradingGross() throws Exception {
+  try(SQLiteDatabase db=fixture(false)){
+   JSONObject fee=new JSONObject().put("id","opening-fee").put("kind","fee").put("date","2026-12-04").put("amount",12.5);
+   db.execSQL("INSERT INTO TradeLedgerEntity VALUES(?,?,?,?)",new Object[]{"journal/opening-fee",fee.toString(),0L,1250L});
+  }
+  assertTrue(RoomReadOnlyPreview.read(context).getBoolean("ledgerReconciled"));
+  try(SQLiteDatabase db=context.openOrCreateDatabase("haldesk_book.db",Context.MODE_PRIVATE,null)){
+   db.execSQL("UPDATE TradeLedgerEntity SET gross=1 WHERE id='journal/opening-fee'");
+  }
+  assertFalse(RoomReadOnlyPreview.read(context).getBoolean("ledgerReconciled"));
+ }
  @Test public void nativeChangedAndMissingLegacyContractsFlagged() throws Exception {
   SQLiteDatabase db=fixture(false);
   // A valid original record not in Room indicates a discrepancy requiring reconciliation.
