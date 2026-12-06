@@ -1,0 +1,129 @@
+name: HAL Atlas protected release signing
+
+on:
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful main regression run ID
+        required: true
+        type: string
+      apk_sha256:
+        description: Independently reviewed unsigned APK SHA-256
+        required: true
+        type: string
+      migration_accepted:
+        description: I have reviewed populated schema 1 and 2 migration rehearsals and authorized signing this exact APK
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: hal-original-release-signing
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    if: github.repository == 'SMKT13/HAL' && github.ref == 'refs/heads/main' && inputs.migration_accepted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: hal-release-signing
+    steps:
+      - name: Validate exact successful regression and download reviewed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.ci_run_id }}
+          EXPECTED_SHA: ${{ inputs.apk_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]]
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")
+          jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+            .head_branch == "main" and .head_sha == $sha and
+            .head_repository.full_name == $repo and
+            (.event == "push" or .event == "workflow_dispatch") and
+            .path == ".github/workflows/test.yml" and
+            .status == "completed" and .conclusion == "success"
+          ' <<< "$run" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" |
+            jq -e 'any(.jobs[]; .name == "web" and .conclusion == "success") and any(.jobs[]; .name == "android" and .conclusion == "success")' >/dev/null
+          mkdir -p "$RUNNER_TEMP/hal-candidate"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name HAL-Atlas-v5.5.1-unsigned-and-reports --dir "$RUNNER_TEMP/hal-candidate"
+          cd "$RUNNER_TEMP/hal-candidate"
+          mapfile -t apks < <(find . -type f -name '*.apk')
+          [[ ${#apks[@]} == 1 ]]
+          [[ "$(basename "${apks[0]}")" == HAL-Atlas-v5.5.1-unsigned.apk ]]
+          actual=$(sha256sum "${apks[0]}" | cut -d ' ' -f 1)
+          [[ "$actual" == "${EXPECTED_SHA,,}" ]]
+          report=$(find . -type f -name apk-verification-ci.json)
+          source=$(find . -type f -name apk-source-commit.txt)
+          [[ "$(cat "$source")" == "$GITHUB_SHA" ]]
+          jq -e --arg sha "$actual" '
+            .applicationId == "in.smkt.haldesk" and .versionName == "5.5.1" and
+            .versionCode == 62 and .apkSHA256 == $sha and
+            .verificationScope == "unsigned CI packaging only" and
+            .testedAssetsMatch == true and .certificateSHA256 == null
+          ' "$report" >/dev/null
+          cp "${apks[0]}" "$RUNNER_TEMP/hal-unsigned.apk"
+      - name: Prepare Android signing tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/zipalign" -c -P 16 4 "$RUNNER_TEMP/hal-unsigned.apk"
+          "$bt/aapt" dump badging "$RUNNER_TEMP/hal-unsigned.apk" | grep -F "package: name='in.smkt.haldesk' versionCode='62' versionName='5.5.1'"
+          if "$bt/apksigner" verify "$RUNNER_TEMP/hal-unsigned.apk" >/dev/null 2>&1; then
+            echo "Expected an unsigned APK" >&2
+            exit 1
+          fi
+      - name: Sign with original key and verify
+        shell: bash
+        env:
+          HAL_KEYSTORE_BASE64: ${{ secrets.HAL_KEYSTORE_BASE64 }}
+          HAL_KEYSTORE_PASSWORD: ${{ secrets.HAL_KEYSTORE_PASSWORD }}
+          HAL_KEY_ALIAS: ${{ secrets.HAL_KEY_ALIAS }}
+          HAL_KEY_PASSWORD: ${{ secrets.HAL_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${HAL_KEYSTORE_BASE64:?Missing signing secret}"
+          : "${HAL_KEYSTORE_PASSWORD:?Missing signing secret}"
+          : "${HAL_KEY_PASSWORD:?Missing signing secret}"
+          [[ "$HAL_KEY_ALIAS" == hal-personal ]]
+          key=$(mktemp "$RUNNER_TEMP/hal-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$HAL_KEYSTORE_BASE64" | base64 --decode > "$key"
+          unset HAL_KEYSTORE_BASE64
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          out="$RUNNER_TEMP/hal-signed"
+          mkdir -p "$out"
+          apk="$out/HAL-Atlas-5.5.1-signed.apk"
+          "$bt/apksigner" sign --ks "$key" --ks-key-alias "$HAL_KEY_ALIAS" \
+            --ks-pass env:HAL_KEYSTORE_PASSWORD --key-pass env:HAL_KEY_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+            --out "$apk" "$RUNNER_TEMP/hal-unsigned.apk"
+          rm -f "$key"
+          unset HAL_KEYSTORE_PASSWORD HAL_KEY_PASSWORD HAL_KEY_ALIAS
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > "$out/signature-verification.txt"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: a9e9cd47ef90edc5771ef9ec75046e1ff9033ad043f00325f286173b96837382' "$out/signature-verification.txt"
+          grep -Fx 'Number of signers: 1' "$out/signature-verification.txt"
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$out/signature-verification.txt"
+          grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' "$out/signature-verification.txt"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt" dump badging "$apk" | grep -F "package: name='in.smkt.haldesk' versionCode='62' versionName='5.5.1'"
+          (cd "$out" && sha256sum HAL-Atlas-5.5.1-signed.apk > SHA256SUMS.txt)
+          printf '%s\n' "$GITHUB_SHA" > "$out/source-commit.txt"
+          sha256sum "$RUNNER_TEMP/hal-unsigned.apk" | cut -d ' ' -f 1 > "$out/unsigned-apk-sha256.txt"
+      - name: Upload signed candidate (not a certified release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAL-Atlas-5.5.1-signed-candidate
+          path: ${{ runner.temp }}/hal-signed/
+          retention-days: 7
+          if-no-files-found: error
