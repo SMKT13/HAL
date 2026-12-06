@@ -164,5 +164,6 @@
     return rows.map(row=>row.map(safe).join(',')).join('\r\n');
   }
   const api={validate,totals,previewImport,applyImport,setCharges,correct,csv};
-  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HAL5History=api;
-})(this);
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  root.HAL5History=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

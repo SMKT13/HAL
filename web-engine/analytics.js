@@ -2,6 +2,7 @@
 (function(root){
 'use strict';
 const C=typeof module!=='undefined'&&typeof require==='function'?require('./core.js'):root.HALCore;
+const History=typeof module!=='undefined'&&typeof require==='function'?require('../android/app/src/main/assets/history5.js'):root.HAL5History;
 const {finite,value,validDate}=C,DAY=86400000;
 const istDate=(t=Date.now())=>new Date(t+19800000).toISOString().slice(0,10);
 const expiryTime=C.expiryTime;
@@ -95,7 +96,13 @@ function closeLeg(book,index,lots,exit,fees,date){
  const next=JSON.parse(JSON.stringify(book)),record={id:'j-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),kind:'close',date,leg:{...leg,lots},exit,fees,gross:(exit-leg.entry)*lots*leg.lotSize};
  next.journal.push(record);if(lots===leg.lots)next.legs.splice(index,1);else next.legs[index].lots-=lots;return next;
 }
-function ledger(book,s,now=Date.now()){const journal=checkedJournalIds(book.journal||[],'ledger-row'),closed=journal.filter(j=>j.kind==='close');const realized=(book.legacy?.realized||0)+sum(closed.map(j=>(j.exit-j.leg.entry)*j.leg.lots*j.leg.lotSize)),charges=(book.legacy?.costs||0)+sum(journal.filter(j=>j.kind==='fee').map(j=>j.amount))+sum(closed.map(j=>j.fees));const open=C.mtm(book.legs||[],s,now);return {realized,charges,open:open.total,net:open.complete||!book.legs.length?realized+(open.total||0)-charges:null,settlements:sum(journal.filter(j=>j.kind==='settlement').map(j=>j.amount)),netPutPremium:sum(closed.filter(j=>j.leg.type==='PE').map(j=>(j.leg.entry-j.exit)*j.leg.lots*j.leg.lotSize))+sum(book.legs.filter(l=>l.type==='PE').map(l=>l.entry*l.lots*l.lotSize))};}
+function ledger(book,s,now=Date.now()){
+ const journal=checkedJournalIds(book.journal||[],'ledger-row'),closed=journal.filter(j=>j.kind==='close');
+ const history=History.validate(book.history,{...book,journal});
+ const {realized,charges}=History.totals({...book,journal,history});
+ const open=C.mtm(book.legs||[],s,now);
+ return {realized,charges,open:open.total,net:open.complete||!book.legs.length?realized+(open.total||0)-charges:null,settlements:sum(journal.filter(j=>j.kind==='settlement').map(j=>j.amount)),netPutPremium:sum(closed.filter(j=>j.leg.type==='PE'&&!history.excludedJournalIds.includes(j.id)).map(j=>(j.leg.entry-j.exit)*j.leg.lots*j.leg.lotSize))+sum(book.legs.filter(l=>l.type==='PE').map(l=>l.entry*l.lots*l.lotSize))};
+}
 function hedgePreferences(input={},required=false){
  const p={budget:null,maxLoss:null,protectThrough:null,buyFees:0,exitFees:0,slippage:0.5,maxSpread:10,ivShift:0,rate:6,dividend:0};
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Invalid hedge preferences.');
@@ -149,6 +156,7 @@ function emptyBook(){return {version:2,riskProfile:riskProfile(),legs:[],journal
  const f=b.funding||{};clean.funding={margin:finite(f.margin)&&f.margin>=0?f.margin:null,free:finite(f.free)&&f.free>=0?f.free:null,at:typeof f.at==='string'?f.at:null};
  const p=b.preferences||{};clean.preferences={theme:['dark','light','system'].includes(p.theme)?p.theme:'dark',auto:p.auto!==false,markMode:p.markMode==='bid'?'bid':'ltp'};clean.hedge=hedgePreferences(b.hedge);clean.rollover=rollPreferences(b.rollover);clean.riskProfile=riskProfile(b.riskProfile);
  if(b.legacy!==undefined){const x=b.legacy;if(!x||!finite(x.realized)||!finite(x.costs)||x.costs<0||!Array.isArray(x.journal)||x.journal.length>2000)throw Error('Invalid legacy reconciliation.');clean.legacy={realized:x.realized,costs:x.costs,journal:checkedJournalIds(x.journal,'legacy-notebook-row').map(j=>{if(!j||!validDate(j.date)||!['close','fee','settlement'].includes(j.kind)||!finite(j.amount))throw Error('Invalid legacy journal.');return {id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,amount:j.amount,note:String(j.note||'').slice(0,1000)};})};}
+ if(b.history!=null)clean.history=History.validate(b.history,clean);
  return clean;
 }
 function topic(text){const s=text.toLowerCase();if(/\bmou\b|memorandum/.test(s))return 'MoU';if(/result|profit|revenue|earning|dividend/.test(s))return 'Results';if(/order|contract|procurement/.test(s))return 'Orders';if(/deliver|production|engine|supply|tejas/.test(s))return 'Operations';if(/government|defence|defense|policy|budget/.test(s))return 'Sector';return 'Market';}
