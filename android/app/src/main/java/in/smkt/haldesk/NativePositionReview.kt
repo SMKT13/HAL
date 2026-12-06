@@ -37,3 +37,20 @@ internal fun planNativePosition(before:FoPositionEntity?,id:String,fields:List<S
     }
     return FoPositionEntity(id,old.toString())
 }
+
+/** Only unexpired, uniquely keyed master rows can be selected. */
+internal fun eligibleNativePositionTargets(listed:Collection<NativeMarkIdentity>,now:Long):List<NativeMarkIdentity>{
+    return listed.groupBy{it.key}.values.filter{it.size==1}.map{it.single()}
+        .filter{nativeExpiryTime(it.expiry)?.let{expiry->now<=expiry}==true}
+        .sortedWith(compareBy<NativeMarkIdentity>{it.expiry}.thenBy{it.type}.thenBy{it.strike?:0.0}.thenBy{it.key})
+}
+internal fun bindNativePositionListing(row:FoPositionEntity,target:NativeMarkIdentity,now:Long):FoPositionEntity{
+    val j=JSONObject(row.payload)
+    require(nativeExpiryTime(target.expiry)?.let{now<=it}==true){"Selected listing has expired"}
+    if(j.optString("instrumentKey")!=target.key){
+        for(key in listOf("manual","brokerMark","source","retrievedAt"))j.remove(key)
+    }
+    j.put("instrumentKey",target.key)
+    require(nativeMarkIdentity(j)==target){"Selected listing no longer matches entered contract"}
+    return row.copy(payload=j.toString())
+}
