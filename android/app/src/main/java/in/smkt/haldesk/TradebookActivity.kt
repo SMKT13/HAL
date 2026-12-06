@@ -239,6 +239,7 @@ class TradebookActivity:ComponentActivity(){
     val recoveryRows=if(goals==null)emptyList() else s.ledger.filter{it.id !in anchor}.sortedBy{JSONObject(it.payload).optString("date")}
     val recovered=recoveryRows.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
     val net=s.ledger.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
+    val openPnl=remember(s.positions,freshMarks,now){totalMtm(s.positions,freshMarks,now)}
     val sessionReview=remember(s.positions,s.ledger,savedSession,now){
         NativeSessionStore.decode(savedSession,s.positions,s.ledger,now)
     }
@@ -254,7 +255,7 @@ class TradebookActivity:ComponentActivity(){
         when(tab){
             0->{InstrumentHero(q,now,s.busy,vm::refresh,::currency)
             Panel("Your position"){
-                StatTiles(listOf("Live MTM" to (totalMtm(s.positions,freshMarks)?.let(::currency)?:"Marks pending"),"Booked net" to currency(net),
+                StatTiles(listOf("Indicative open P&L" to (openPnl?.let(::currency)?:"Review required"),"Booked net" to currency(net),
                     "Open legs" to s.positions.size.toString(),"Recovery remaining" to (if(goals==null)"Review required" else if(target>0)currency((target-recovered).coerceAtLeast(0.0)) else "Goal unset")))
                 if(target>0)LinearProgressIndicator(progress={(recovered/target).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
             }
@@ -305,9 +306,10 @@ class TradebookActivity:ComponentActivity(){
                     }else Text("Chain aggregates unavailable: stale or incomplete observations.")
                 }}
             }
-            2->{Panel("Portfolio overview"){StatTiles(listOf("Net live MTM" to (totalMtm(s.positions,freshMarks)?.let(::currency)?:"Marks pending"),"Open legs" to s.positions.size.toString(),
+            2->{Panel("Portfolio overview"){StatTiles(listOf("Indicative open P&L" to (openPnl?.let(::currency)?:"Review required"),"Open legs" to s.positions.size.toString(),
                 "Today's P&L" to (session.net?.let{currency(it/100.0)}?:"Review required"),
-                "Lifetime net" to (totalMtm(s.positions,freshMarks)?.let{currency(net+it)}?:"Marks pending")))
+                "Recorded net + open" to (openPnl?.let{currency(net+it)}?:"Review required")))
+                Text("Open P&L uses fresh exact-contract last-traded prices, not executable prices. Recorded net includes saved ledger amounts and recorded charges only; combined value is not broker-certified lifetime P&L.")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={chosen=null;dialog="leg"}){Text("Add leg")};OutlinedButton(onClick={vm.sync()},enabled=!s.syncBusy){Text(if(s.syncBusy)"Retrieving…" else "Review Upstox sync")}}}
                 if(s.positions.isNotEmpty())TextButton(onClick={rolloverInventory=s.positions.toList();dialog="rollover"}){Text("Record completed rollover")}
                 Panel("Trading-session review"){

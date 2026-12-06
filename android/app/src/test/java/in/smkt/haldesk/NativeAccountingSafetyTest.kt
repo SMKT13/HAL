@@ -183,4 +183,28 @@ class NativeAccountingSafetyTest {
    assertTrue(eligibleNativePositionTargets(listOf(target,target),now).isEmpty())
    assertEquals(listOf(target),eligibleNativePositionTargets(listOf(target,target.copy(key="NSE_FO|456",expiry="2026-11-24")),now))
  }
+
+ @Test fun nativeIndicativeOpenPnlRequiresConsistentSignedInventoryAndMarks(){
+   val now=Instant.parse("2026-12-06T10:00:00Z").toEpochMilli()
+   fun row(id:String,side:String)=FoPositionEntity(id,JSONObject().put("id",id).put("side",side).put("type","CE")
+      .put("expiry","2026-12-29").put("strike",4400).put("entry",30).put("lots",2).put("lotSize",150)
+      .put("instrumentKey","NSE_FO|123").toString())
+   val long=row("long","BUY");val short=row("short","SELL")
+   val identity=requireNotNull(nativeMarkIdentity(JSONObject(long.payload)))
+   val mark=ContractMark(40.0,null,now-1000,identity,now-2000)
+   assertEquals(3000.0,totalMtm(listOf(long),mapOf(long.id to mark),now)!!,0.001)
+   assertEquals(-3000.0,totalMtm(listOf(short),mapOf(short.id to mark),now)!!,0.001)
+   val book=listOf(long,short);val marks=mapOf(long.id to mark,short.id to mark)
+   assertEquals(0.0,totalMtm(book,marks,now)!!,0.001)
+   assertNull(totalMtm(book,mapOf(long.id to mark),now))
+   assertNull(totalMtm(book,marks+(short.id to mark.copy(price=41.0)),now))
+   assertNull(totalMtm(listOf(long,long),marks,now))
+   for((key,value) in listOf("lots" to 1.5,"side" to "UNKNOWN","entry" to -1,"id" to "different")){
+      val bad=long.copy(payload=JSONObject(long.payload).put(key,value).toString())
+      assertNull(totalMtm(listOf(bad),marks,now))
+   }
+   assertNull(totalMtm(listOf(long),mapOf(long.id to mark.copy(price=1e8)),now))
+   assertNull(totalMtm(book,marks,now+301000))
+   assertEquals(0.0,totalMtm(emptyList(),emptyMap(),now)!!,0.0)
+ }
 }

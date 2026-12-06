@@ -91,11 +91,34 @@ class Marks(c:Context){
         }
     }
 }
-fun totalMtm(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>):Double?{
-    val now=System.currentTimeMillis()
-    if(legs.any{!usableNativeMark(JSONObject(it.payload),marks[it.id],now)})return null
-    return legs.sumOf{val j=JSONObject(it.payload);(marks.getValue(it.id).price-j.getDouble("entry"))*quantity(j)}
-}
+/** Indicative LTP-based gross open P&L, not executable net proceeds.
+ * A missing or inconsistent position/mark invalidates the whole valuation. */
+fun totalMtm(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>,now:Long=System.currentTimeMillis()):Double?=runCatching{
+    require(legs.map{it.id}.toSet().size==legs.size)
+    val positions=legs.map{row->
+        val j=JSONObject(row.payload)
+        require(row.id.isNotBlank() && j.optString("id",row.id)==row.id)
+        j
+    }
+    require(requireNotNull(nativePayoffGroups(positions,now)).all{it.active})
+    // Multiple rows of one verified contract are legitimate. Conflicting
+    // identities or observations for a single key are not.
+    val observed=mutableMapOf<String,ContractMark>()
+    var total=java.math.BigDecimal.ZERO
+    for((index,j) in positions.withIndex()){
+        val mark=marks[legs[index].id]
+        require(usableNativeMark(j,mark,now) && mark!=null && mark.price<=1e7)
+        val key=requireNotNull(mark.identity).key
+        val prior=observed.putIfAbsent(key,mark)
+        require(prior==null||prior==mark)
+        val amount=java.math.BigDecimal.valueOf(mark.price).subtract(java.math.BigDecimal.valueOf(j.getDouble("entry")))
+            .multiply(java.math.BigDecimal.valueOf(quantity(j)))
+        require(amount.abs()<=java.math.BigDecimal.valueOf(1e13))
+        total=total.add(amount)
+    }
+    require(total.abs()<=java.math.BigDecimal.valueOf(1e13))
+    total.toDouble()
+}.getOrNull()
 fun riskSignals(prefs:android.content.SharedPreferences,legs:List<FoPositionEntity>,ledger:List<TradeLedgerEntity>,marks:Map<String,ContractMark>,
     tradeCap:Double=prefs.getString("tradeCap","0")?.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0}?:0.0,
     dailyCap:Double=prefs.getString("dailyCap","0")?.toDoubleOrNull()?.takeIf{it.isFinite()&&it>=0}?:0.0):Map<String,String>{
