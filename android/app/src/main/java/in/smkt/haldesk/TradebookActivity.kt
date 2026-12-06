@@ -133,8 +133,9 @@ class MainViewModel(app:Application):AndroidViewModel(app){
     private val research=Research(app)
     fun saveLeg(row:FoPositionEntity,before:FoPositionEntity?)=act{db.withTransaction{
         snapshot()
+        require(before==null||before.id==row.id){"Position identity changed"}
         if(before!=null)check(dao.removeVersion(before.id,before.payload)==1){"Position changed; reopen the editor"}
-        dao.save(row)
+        dao.insertNewPosition(row)
     }}
     private val mcp=PublicSources(prefs)
     fun testMcp()=act{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){mcp.rpc("tools/list",JSONObject()).getJSONArray("tools")};ui.update{it.copy(message="MCP tools connected")}}
@@ -566,22 +567,22 @@ class TradebookActivity:ComponentActivity(){
         "log"->Form("Completed trade",listOf("Gross profit or loss","Charges","Date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->
             val g=paise(a[0].toDouble());val f=paise(a[1].toDouble());require(f>=0 && LocalDate.parse(a[2])<=LocalDate.now(ist))
             vm.recordLedger(TradeLedgerEntity(UUID.randomUUID().toString(),JSONObject().put("date",a[2]).put("kind","close").toString(),g,f))}
-        "leg"->{val old=chosen?.let{JSONObject(it.payload)}?:JSONObject()
-            Form("HAL contract",listOf("BUY or SELL","FUT, CE or PE","Expiry (YYYY-MM-DD)","Strike (options)","Lots","Units per lot","Entry price","Stop-loss (optional)","Target (optional)","Entry date (optional)"),
-                listOf(old.optString("side","BUY"),old.optString("type","FUT"),old.optString("expiry"),old.optString("strike"),old.optString("lots","1"),old.optString("lotSize"),old.optString("entry"),old.optString("stop"),old.optString("target"),(recordedOpeningDate(old)?.toString()?:"")),dismiss){a->
-                val side=a[0].uppercase();val type=a[1].uppercase();require(side in listOf("BUY","SELL") && type in listOf("FUT","CE","PE"))
-                LocalDate.parse(a[2]);val lots=a[4].toInt();val size=a[5].toInt();val entry=a[6].toDouble()
-                require(lots in 1..10000 && size in 1..100000 && entry.isFinite() && entry>=0 && (type!="FUT"||entry>0))
-                val id=chosen?.id?:UUID.randomUUID().toString()
-                if(old.optString("type")!=type || old.optString("expiry")!=a[2] || old.optInt("lotSize")!=size ||
-                    (type!="FUT" && old.optDouble("strike")!=a[3].toDoubleOrNull())) {
-                    for(key in listOf("instrumentKey","manual","brokerMark","source","retrievedAt")) old.remove(key)
-                }
-                old.put("id",id).put("side",side).put("type",type).put("expiry",a[2]).put("lots",lots).put("lotSize",size).put("entry",entry)
-                if(a[9].isNotBlank()){val opened=LocalDate.parse(a[9]);require(opened<=LocalDate.now(ist)&&opened<=LocalDate.parse(a[2]));old.put("openedDate",a[9]).put("opened",a[9])}else{old.remove("openedDate");old.remove("opened")}
-                for((i,k) in listOf(7 to "stop",8 to "target")){if(a[i].isBlank())old.remove(k) else {val x=a[i].toDouble();require(x.isFinite()&&x>0);old.put(k,x)}}
-                if(type!="FUT"){val k=a[3].toDouble();require(k.isFinite()&&k>0);old.put("strike",k)}else old.remove("strike")
-                vm.saveLeg(FoPositionEntity(id,old.toString()),chosen)
+        "leg"->{val before=chosen
+            val old=before?.let{JSONObject(it.payload)}?:JSONObject()
+            val id=remember(before){before?.id?:UUID.randomUUID().toString()}
+            Form(if(before==null)"Record actual HAL position" else "Correct saved HAL position",
+                listOf("BUY or SELL","FUT, CE or PE","Expiry (YYYY-MM-DD)","Strike (options)","Lots","Units per lot","Entry price","Stop-loss (optional)","Target (optional)","Entry date (optional)"),
+                listOf(old.optString("side","BUY"),old.optString("type","FUT"),old.optString("expiry"),old.optString("strike"),old.optString("lots","1"),old.optString("lotSize"),old.optString("entry"),old.optString("stop"),old.optString("target"),recordedOpeningDate(old)?.toString()?:""),
+                dismiss,review={a->
+                    val j=JSONObject(planNativePosition(before,id,a,LocalDate.now(ist)).payload)
+                    j.getString("side")+" HAL "+j.getString("type")+" · "+j.getString("expiry")+
+                    (if(j.getString("type")=="FUT")"" else " · strike "+currency(j.getDouble("strike")))+
+                    "\n"+j.getInt("lots")+" lots · "+kotlin.math.abs(quantity(j))+" units · entry "+currency(j.getDouble("entry"))+
+                    "\n"+(if(j.has("instrumentKey"))"Saved listing identity retained; fresh verification is still required." else "Manual contract; no verified listing attached.")+
+                    "\n"+(if(before==null)"Record only an actual position already held." else "This corrects the recorded position, not a close or rollover.")+
+                    " No broker order will be placed."
+                },confirmLabel=if(before==null)"Record position" else "Confirm correction"){a->
+                vm.saveLeg(planNativePosition(before,id,a,LocalDate.now(ist)),before)
             }}
     }
 }

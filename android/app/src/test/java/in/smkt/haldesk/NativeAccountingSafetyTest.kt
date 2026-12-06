@@ -141,4 +141,29 @@ class NativeAccountingSafetyTest {
    assertNull(nativeModelScenario(book,now,now,4500.0,Double.NaN,6.0,0.0))
    assertNull(nativeModelScenario(book,now,now,4500.0,25.0,Double.NaN,0.0))
  }
+
+ @Test fun nativePositionReviewSupportsAllSidesAndPreservesReviewedIdentity(){
+   val today=LocalDate.parse("2026-12-06")
+   val fields=listOf("BUY","PE","2026-12-29","4400","2","150","29.45","","","2026-12-01")
+   fun edited(index:Int,value:String)=fields.toMutableList().apply{this[index]=value}
+   val p=planNativePosition(null,"reviewed",fields,today)
+   val j=JSONObject(p.payload)
+   assertEquals(300L,quantity(j));assertEquals("2026-12-01",j.getString("openedDate"));assertFalse(j.has("instrumentKey"))
+   val existing=p.copy(payload=j.put("instrumentKey","NSE_FO|123").put("source","Broker").toString())
+   val same=planNativePosition(existing,"reviewed",edited(6,"30"),today)
+   assertEquals("NSE_FO|123",JSONObject(same.payload).getString("instrumentKey"))
+   val short=JSONObject(planNativePosition(existing,"reviewed",edited(0,"SELL"),today).payload)
+   assertEquals(-300L,quantity(short));assertFalse(short.has("instrumentKey"))
+   assertTrue(JSONObject(existing.payload).has("instrumentKey"))
+   for(type in listOf("FUT","PE","CE"))for(side in listOf("BUY","SELL")){
+      val a=fields.toMutableList().apply{this[0]=side;this[1]=type}
+      val row=JSONObject(planNativePosition(null,"fixture",a,today).payload)
+      assertEquals(type,row.getString("type"));assertEquals(side,row.getString("side"))
+      assertEquals(type!="FUT",row.has("strike"))
+   }
+   assertThrows(IllegalArgumentException::class.java){planNativePosition(existing,"different",fields,today)}
+   assertThrows(IllegalArgumentException::class.java){planNativePosition(null,"fixture",edited(6,"10000001"),today)}
+   assertThrows(IllegalArgumentException::class.java){planNativePosition(null,"fixture",edited(9,"2026-12-07"),today)}
+   assertThrows(IllegalArgumentException::class.java){planNativePosition(null,"fixture",edited(4,"1.5"),today)}
+ }
 }
