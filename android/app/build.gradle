@@ -25,12 +25,19 @@ def prepareRobolectricSdks = tasks.register('prepareRobolectricSdks', Sync) {
         }
     }
 }
+// Explicit opt-in for an independently installed evaluation copy. Default release identity is unchanged.
+def halParallelInstall = providers.gradleProperty('halParallelInstall').map {
+    if (!(it in ['true', 'false'])) throw new GradleException('halParallelInstall must be true or false')
+    it == 'true'
+}.getOrElse(false)
 android {
     namespace 'in.smkt.haldesk'
     compileSdk 35
     buildToolsVersion "35.0.0"
     defaultConfig {
         applicationId 'in.smkt.haldesk'
+        if (halParallelInstall) applicationId 'in.smkt.haldesk.parallel'
+        manifestPlaceholders = [halAppLabel: halParallelInstall ? 'HAL Atlas Parallel' : 'HAL Atlas']
         minSdk 26
         targetSdk 35
         versionCode 62
