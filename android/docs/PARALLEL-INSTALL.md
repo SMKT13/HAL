@@ -1,0 +1,9 @@
+# HAL Atlas Parallel — side-by-side evaluation
+
+Original legacy package `in.smkt.haldesk` and standalone package `in.smkt.halatlas` remain unchanged. Explicit Gradle property `-PhalParallelInstall=true` changes only the Android installed application ID to `in.smkt.haldesk.parallel` and launcher label to HAL Atlas Parallel; Kotlin/Java namespace stays unchanged. Version 5.5.1 / code 62.
+
+The evaluation PR first executes ordinary unsigned regression, then separately builds and verifies the parallel variant, signs it with a freshly generated disposable PKCS12 key and publishes an explicitly named TRIAL artifact. No original key, repository secrets, shared credentials or private financial records are involved. The key is destroyed; this APK cannot be upgraded in place by a later build signed with a different key. Re-runs produce different signing certificates. Do not enter irreplaceable real data in this trial. Public repository artifacts can be accessible to other signed-in GitHub users.
+
+The parallel installation has a different Android UID, database, preferences and Keystore. It starts empty. Explicit validated backup import and provider authentication must be tested; no automatic migration or complete restore is claimed. Never uninstall either existing app to install the trial. Do not run real portfolio restoration over the existing app. Device testing remains required.
+
+For a permanent parallel release, establish a dedicated persistent signer in a protected local environment (or a separate protected GitHub environment after owner authorization). Verify certificate identity, retain key securely outside public source and artifacts, and test populated upgrades before relying on it. Do not use this disposable trial as a permanent release. Existing original-key signing and release gates remain unchanged. This PR is not authorization to merge the opt-in variant or publish a certified release.
