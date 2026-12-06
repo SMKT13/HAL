@@ -5,7 +5,7 @@ test('native terminal is non-exported and linked only from bundled UI',()=>{
  A.match(read('app/src/main/AndroidManifest.xml'),/<activity android:name="\.NativeTerminalActivity" android:exported="false"/);
  A.match(read('app/src/main/java/in/smkt/haldesk/MainActivity.java'),/@JavascriptInterface public void terminal\(\)/);
  A.doesNotMatch(read('app/src/main/assets/index.html'),/id="native-terminal"/);
- A.match(read('app/src/main/assets/ui4.js'),/native\('terminal'\)/);
+ A.match(read('app/src/main/assets/ui4.js'),/native\('terminalSection','portfolio'\)/);
 });
 test('native terminal loads validated book without migrating or fabricating derivative marks',()=>{
  const code=read('app/src/main/java/in/smkt/haldesk/NativeTerminalActivity.kt');
@@ -69,7 +69,7 @@ test('Room v2 storage notice offers safe native preview rather than destructive 
  A.match(ui,/Room tradebook review needed/);
  A.match(ui,/Do not replace or restore the existing database/);
  A.match(ui,/open-native-terminal/);
- A.match(ui,/'open-native-terminal':\(\)=>native\('terminal'\)/);
+ A.match(ui,/'open-native-terminal':\(\)=>\{if\(readDisplayPreference\('privacy','off'\)==='on'\)throw Error\([^;]+;native\('terminalSection','portfolio'\);\}/);
 });
 
 test('read-only Room ledger breakdown rejects malformed amounts and avoids P&L claims',()=>{
