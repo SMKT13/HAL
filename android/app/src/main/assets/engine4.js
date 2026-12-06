@@ -491,6 +491,24 @@ function cacheRefresh(previous, result, now=Date.now()) {
  const stamp=iso(now);if(result?.ok===true&&result.data&&typeof result.data==='object')return {data:clone(result.data),lastSuccess:stamp,lastFailure:previous?.lastFailure||null,failure:null,source:'REST'};
  return {data:previous?.data?clone(previous.data):null,lastSuccess:previous?.lastSuccess||null,lastFailure:stamp,failure:safeText(result?.error||'Refresh failed',500),source:previous?.data?'CACHE':'UNAVAILABLE'};
 }
+// Whole-lot stop-distance sizing is a hypothetical calculation, not a margin
+// check, executable order, guarantee of stop fills, or portfolio loss bound.
+function futuresSizing(budgetInput,distanceInput,lotInput){
+ function toPaise(input,label){
+  const match=/^(\d*)(?:\.(\d{1,2}))?$/.exec(String(input).trim());
+  const paise=match?Number((match[1]||'0')+((match[2]||'')+'00').slice(0,2)):NaN;
+  if(!Number.isSafeInteger(paise)||paise<=0)fail(label+' must be positive with up to two decimal places.');
+  return paise;
+ }
+ const budget=toPaise(budgetInput,'Risk budget'),distance=toPaise(distanceInput,'Stop distance');
+ const lotSize=value(lotInput);
+ if(!/^\d+$/.test(String(lotInput).trim())||!Number.isSafeInteger(lotSize)||lotSize<1||lotSize>100000)fail('Enter a positive verified whole number of units per lot.');
+ const perLot=distance*lotSize;
+ if(!Number.isSafeInteger(perLot))fail('Loss per lot is outside the supported range.');
+ const unused=budget%perLot,lots=(budget-unused)/perLot;
+ if(!Number.isSafeInteger(lots*lotSize)||lots>10000)fail('Estimated quantity exceeds the supported position range.');
+ return {lots,units:lots*lotSize,lossPerLot:perLot/100,estimatedLoss:(budget-unused)/100,unusedBudget:unused/100};
+}
 const csvCell=H.csvCell;
 function journalCSV(book) {
  const b=validateBook(book),columns=['id','kind','date','type','expiry','strike','lots','units_per_lot','entry','exit','gross_realized','charges','cash_movement','note'],rows=[columns];
@@ -498,6 +516,6 @@ function journalCSV(book) {
  for(const j of b.legacy?.journal||[])rows.push([j.id,'legacy_'+j.kind,j.date,null,null,null,null,null,null,null,j.kind==='close'?j.amount:null,j.kind==='fee'?j.amount:null,j.kind==='settlement'?j.amount:null,j.note]);
  return '\ufeff'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 }
-const api={DAY,YEAR,finite,value,time,iso,validDate,istDate,expiryTime,units,safeURL,validateLeg,emptyBook,validateBook,normalizeMarket,normQuote,quoteQuality,matchContract,resolveMark,inspectSignedLedger,ledger,closeLeg,recordCash,validGreeks,risk,cdf,putPrice,scenario,payoff,hedgePreferences,findHedges,candles,completed,chartWindow,sma,ema,rsi,atr,technicals,patterns,carryComparison,streamFrame,cacheRefresh,csvCell,journalCSV};
+const api={DAY,YEAR,finite,value,time,iso,validDate,istDate,expiryTime,units,safeURL,validateLeg,emptyBook,validateBook,normalizeMarket,normQuote,quoteQuality,matchContract,resolveMark,inspectSignedLedger,ledger,closeLeg,recordCash,validGreeks,risk,cdf,putPrice,scenario,payoff,hedgePreferences,findHedges,candles,completed,chartWindow,sma,ema,rsi,atr,technicals,patterns,carryComparison,streamFrame,cacheRefresh,futuresSizing,csvCell,journalCSV};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;root.HAL4Engine=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
