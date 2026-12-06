@@ -97,4 +97,26 @@ class NativeAccountingSafetyTest {
    assertNull(nativeExpiryBounds(protected.copy(active=false)))
    assertNull(nativeExpiryStress(protected.copy(active=false),5000.0))
  }
+
+ @Test fun nativeDatedSettlementRequiresEveryDistinctSettlementInput(){
+   val now=Instant.parse("2026-12-06T10:00:00Z").toEpochMilli()
+   val dec="2026-12-29";val jan="2027-01-26"
+   fun leg(type:String,side:String,date:String,entry:Double)=JSONObject().put("type",type).put("side",side)
+      .put("expiry",date).put("lots",1).put("lotSize",150).put("entry",entry).put("strike",4400)
+   val legs=listOf(leg("FUT","BUY",dec,5000.0),leg("PE","BUY",dec,25.0),leg("CE","SELL",jan,30.0))
+   val futures=mapOf(dec to 4900.0);val spots=mapOf(dec to 4300.0,jan to 4500.0)
+   val result=requireNotNull(nativeDatedSettlement(legs,now,futures,spots))
+   assertEquals(-15000.0,result.rows[0].futuresGross!!,0.001)
+   assertEquals(11250.0,result.rows[0].optionsGross!!,0.001)
+   assertNull(result.rows[1].futuresGross)
+   assertEquals(-10500.0,result.rows[1].optionsGross!!,0.001)
+   assertEquals(-14250.0,result.gross,0.001)
+   assertNull(nativeDatedSettlement(legs,now,futures,mapOf(dec to 4300.0)))
+   assertNull(nativeDatedSettlement(legs,now,futures+mapOf(jan to 4500.0),spots))
+   assertNull(nativeDatedSettlement(legs,now,mapOf(dec to 0.0),spots))
+   assertNull(nativeDatedSettlement(legs,now,futures,spots+mapOf(dec to Double.NaN)))
+   assertNotNull(nativeDatedSettlement(legs,now,futures,spots+mapOf(dec to 0.0)))
+   assertNull(nativeDatedSettlement(legs,requireNotNull(nativeExpiryTime(dec))+1,futures,spots))
+   assertNull(nativeDatedSettlement(emptyList(),now,emptyMap(),emptyMap()))
+ }
 }

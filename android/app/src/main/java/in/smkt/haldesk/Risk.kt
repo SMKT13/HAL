@@ -78,3 +78,29 @@ fun nativeExpiryStress(group:NativePayoffGroup,base:Double):List<NativeExpirySho
         NativeExpiryShock(change,settlement,gross)
     }
 }.getOrNull()
+
+/** Explicit terminal settlement scenario: distinct underlying and futures
+ * values by expiry. This is entry-based gross economic P&L, never a mark,
+ * combined payoff bound, cash-flow projection or recorded settlement. */
+data class NativeDatedSettlementRow(val expiry:String,val futuresGross:Double?,val optionsGross:Double?)
+data class NativeDatedSettlement(val rows:List<NativeDatedSettlementRow>,val gross:Double)
+fun nativeDatedSettlement(legs:List<JSONObject>,now:Long,futureAtExpiry:Map<String,Double>,spotAtExpiry:Map<String,Double>):NativeDatedSettlement?=runCatching{
+    val groups=requireNotNull(nativePayoffGroups(legs,now))
+    require(groups.isNotEmpty() && groups.all{it.active})
+    val futureDates=groups.filter{g->g.legs.any{it.getString("type")=="FUT"}}.map{it.expiry}.toSet()
+    val spotDates=groups.filter{g->g.legs.any{it.getString("type")!="FUT"}}.map{it.expiry}.toSet()
+    require(futureAtExpiry.keys==futureDates && spotAtExpiry.keys==spotDates)
+    require(futureAtExpiry.values.all{it.isFinite() && it>0 && it<=1e7})
+    require(spotAtExpiry.values.all{it.isFinite() && it>=0 && it<=1e7})
+    val rows=groups.map{g->
+        val futures=g.legs.filter{it.getString("type")=="FUT"}
+        val options=g.legs.filter{it.getString("type")!="FUT"}
+        val fg=if(futures.isEmpty())null else payoff(futures,futureAtExpiry.getValue(g.expiry))
+        val og=if(options.isEmpty())null else payoff(options,spotAtExpiry.getValue(g.expiry))
+        require((fg==null || fg.isFinite()) && (og==null || og.isFinite()))
+        NativeDatedSettlementRow(g.expiry,fg,og)
+    }
+    val gross=rows.sumOf{(it.futuresGross?:0.0)+(it.optionsGross?:0.0)}
+    require(gross.isFinite())
+    NativeDatedSettlement(rows,gross)
+}.getOrNull()

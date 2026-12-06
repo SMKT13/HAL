@@ -353,6 +353,38 @@ class TradebookActivity:ComponentActivity(){
                         }
                     }
                 }
+                if(payoffGroups!=null && payoffGroups.isNotEmpty()){
+                    Panel("Explicit dated settlement scenario"){
+                        Text("Enter separate hypothetical futures and underlying settlement values for every applicable expiry. Gross economic P&L excludes charges, margin, cash flows and physical delivery.")
+                        if(payoffGroups.any{!it.active})Text("Combined scenario withheld until expired contracts are reconciled.",color=red)
+                        else{
+                            val futureInputs=remember(legs.map{it.toString()}){mutableStateMapOf<String,String>()}
+                            val spotInputs=remember(legs.map{it.toString()}){mutableStateMapOf<String,String>()}
+                            payoffGroups.forEach{group->
+                                if(group.legs.any{it.getString("type")=="FUT"}){
+                                    OutlinedTextField(futureInputs[group.expiry].orEmpty(),{if(it.length<=16)futureInputs[group.expiry]=it},
+                                        label={Text("Futures settlement · "+group.expiry)},singleLine=true,modifier=Modifier.fillMaxWidth())
+                                }
+                                if(group.legs.any{it.getString("type")!="FUT"}){
+                                    OutlinedTextField(spotInputs[group.expiry].orEmpty(),{if(it.length<=16)spotInputs[group.expiry]=it},
+                                        label={Text("Underlying settlement · "+group.expiry)},singleLine=true,modifier=Modifier.fillMaxWidth())
+                                }
+                            }
+                            val result=nativeDatedSettlement(legs,now,
+                                futureInputs.mapValues{it.value.trim().toDoubleOrNull()?:Double.NaN},
+                                spotInputs.mapValues{it.value.trim().toDoubleOrNull()?:Double.NaN})
+                            if(result==null)Text("Combined P&L withheld until every input is valid. Futures must be positive; underlying may be zero. Maximum input ₹10,000,000.")
+                            else{
+                                result.rows.forEach{row->
+                                    Text(row.expiry)
+                                    row.futuresGross?.let{Metric("Futures gross "+currency(it))}
+                                    row.optionsGross?.let{Metric("Options gross "+currency(it))}
+                                }
+                                Metric("Hypothetical combined gross P&L "+currency(result.gross))
+                            }
+                        }
+                    }
+                }
                 s.positions.forEach{p->val j=JSONObject(p.payload);Panel(j.optString("side","BUY")+" HAL "+j.getString("type")+" · "+j.getString("expiry")){
                     Metric((j.optString("source","Manual"))+" · BE "+currency(when(j.getString("type")){"FUT"->j.getDouble("entry");"CE"->j.getDouble("strike")+j.getDouble("entry");else->j.getDouble("strike")-j.getDouble("entry")}));Metric("Qty "+j.getInt("lots")*j.getInt("lotSize")+"   Avg "+currency(j.getDouble("entry")))
                     val days=LocalDate.parse(j.getString("expiry")).toEpochDay()-LocalDate.now(ist).toEpochDay()
