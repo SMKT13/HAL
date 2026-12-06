@@ -385,6 +385,46 @@ class TradebookActivity:ComponentActivity(){
                         }
                     }
                 }
+                if(payoffGroups!=null && payoffGroups.isNotEmpty()){
+                    Details("Pre-expiry scenario · model only"){
+                        if(payoffGroups.any{!it.active})Text("Reconcile expired positions before modelling.",color=red)
+                        else{
+                            val signature=legs.map{it.toString()}
+                            var horizonChoice by remember(signature){mutableIntStateOf(0)}
+                            var scenarioSpot by remember(signature){mutableStateOf("")}
+                            var scenarioIv by remember(signature){mutableStateOf("")}
+                            var scenarioRate by remember(signature){mutableStateOf("6")}
+                            var scenarioDividend by remember(signature){mutableStateOf("0")}
+                            val firstExpiry=requireNotNull(nativeExpiryTime(payoffGroups.first().expiry))
+                            val horizon=when(horizonChoice){1->now+7*86400000L;2->firstExpiry;else->now}
+                            Text("European Black–Scholes options and theoretical cost-of-carry futures, ACT/365. One user-assumed IV for all options; no live pricing, volatility surface, execution costs, margin or settlement cash flows.")
+                            Row{
+                                TextButton(onClick={horizonChoice=0}){Text("Today")}
+                                TextButton(onClick={horizonChoice=1}){Text("7 days")}
+                                TextButton(onClick={horizonChoice=2}){Text("First expiry")}
+                            }
+                            Text("Selected horizon: "+when(horizonChoice){1->"7 calendar days";2->"First expiry · "+payoffGroups.first().expiry;else->"Today · calculation time"})
+                            OutlinedTextField(scenarioSpot,{if(it.length<=16)scenarioSpot=it},label={Text("Assumed HAL spot (₹)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            if(payoffGroups.any{g->g.legs.any{it.getString("type")!="FUT"} && horizon<requireNotNull(nativeExpiryTime(g.expiry))}){
+                                OutlinedTextField(scenarioIv,{if(it.length<=16)scenarioIv=it},label={Text("Assumed annual IV (%)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            }
+                            OutlinedTextField(scenarioRate,{if(it.length<=16)scenarioRate=it},label={Text("Annual interest (%)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            OutlinedTextField(scenarioDividend,{if(it.length<=16)scenarioDividend=it},label={Text("Annual dividend yield (%)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            val result=nativeModelScenario(legs,now,horizon,
+                                scenarioSpot.trim().toDoubleOrNull()?:Double.NaN,scenarioIv.trim().toDoubleOrNull(),
+                                scenarioRate.trim().toDoubleOrNull()?:Double.NaN,scenarioDividend.trim().toDoubleOrNull()?:Double.NaN)
+                            if(horizon>firstExpiry)Text("Horizon exceeds first expiry. Use a shorter horizon or the separate dated settlement scenario.",color=red)
+                            else if(result==null)Text("Model withheld until assumptions are valid. Spot 0–10,000,000; IV >0–500% when required; interest −10–100%; dividend 0–100%.")
+                            else{
+                                result.rows.forEach{row->
+                                    Text(row.expiry+" · "+row.side+" "+row.type+" · model "+currency(row.modelPrice))
+                                    Metric("Gross from entry "+currency(row.gross))
+                                }
+                                Metric("Hypothetical combined gross P&L "+currency(result.gross))
+                            }
+                        }
+                    }
+                }
                 s.positions.forEach{p->val j=JSONObject(p.payload);Panel(j.optString("side","BUY")+" HAL "+j.getString("type")+" · "+j.getString("expiry")){
                     Metric((j.optString("source","Manual"))+" · BE "+currency(when(j.getString("type")){"FUT"->j.getDouble("entry");"CE"->j.getDouble("strike")+j.getDouble("entry");else->j.getDouble("strike")-j.getDouble("entry")}));Metric("Qty "+j.getInt("lots")*j.getInt("lotSize")+"   Avg "+currency(j.getDouble("entry")))
                     val days=LocalDate.parse(j.getString("expiry")).toEpochDay()-LocalDate.now(ist).toEpochDay()
