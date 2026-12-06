@@ -30,3 +30,27 @@ fun payoff(legs:List<JSONObject>,s:Double):Double=legs.sumOf{j->
     val value=when(j.getString("type")){"FUT"->s;"CE"->max(0.0,s-j.getDouble("strike"));else->max(0.0,j.getDouble("strike")-s)}
     quantity(j)*(value-j.getDouble("entry"))
 }
+
+/** Separate expiry views reuse payoff(); never net different expiry dates or imply a live valuation. */
+data class NativePayoffGroup(val expiry:String,val legs:List<JSONObject>,val active:Boolean)
+fun nativePayoffGroups(legs:List<JSONObject>,now:Long):List<NativePayoffGroup>?=runCatching{
+    require(legs.size<=100)
+    for(j in legs){
+        val type=j.getString("type")
+        require(type in listOf("FUT","PE","CE") && j.optString("side","BUY") in listOf("BUY","SELL"))
+        require(nativeExpiryTime(j.getString("expiry"))!=null)
+        for((key,limit) in listOf("lots" to 10000.0,"lotSize" to 100000.0)){
+            val n=(j.opt(key) as? Number)?.toDouble()?:error("Invalid quantity")
+            require(n in 1.0..limit && n==Math.rint(n))
+        }
+        val entry=(j.opt("entry") as? Number)?.toDouble()?:error("Invalid entry")
+        require(entry in 0.0..1e7 && (type!="FUT" || entry>0))
+        if(type!="FUT"){
+            val strike=(j.opt("strike") as? Number)?.toDouble()?:error("Invalid strike")
+            require(strike>0 && strike<=1e7)
+        }
+    }
+    legs.groupBy{it.getString("expiry")}.toSortedMap().map{(expiry,group)->
+        NativePayoffGroup(expiry,group,now<=requireNotNull(nativeExpiryTime(expiry)))
+    }
+}.getOrNull()

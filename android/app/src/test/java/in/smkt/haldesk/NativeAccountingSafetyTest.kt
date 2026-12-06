@@ -60,4 +60,19 @@ class NativeAccountingSafetyTest {
    assertThrows(IllegalArgumentException::class.java){planNativeClose(p,1,10.0,0.0,date.plusDays(1),date)}
  }
 
+
+ @Test fun nativePayoffGroupsKeepSignedExpiriesSeparateAndWithholdExpired(){
+   fun leg(type:String,side:String,expiry:String)=JSONObject().put("type",type).put("side",side).put("expiry",expiry)
+     .put("lots",1).put("lotSize",150).put("entry",if(type=="FUT")5000 else 25).put("strike",4400)
+   val before=Instant.parse("2026-12-07T15:45:00+05:30").toEpochMilli()
+   val legs=listOf(leg("FUT","BUY","2026-12-07"),leg("PE","BUY","2026-12-29"),leg("CE","SELL","2026-12-29"))
+   val groups=requireNotNull(nativePayoffGroups(legs,before))
+   assertEquals(listOf("2026-12-07","2026-12-29"),groups.map{it.expiry})
+   assertTrue(groups.all{it.active})
+   assertEquals(2,groups[1].legs.size)
+   assertEquals(-15000.0,payoff(groups[1].legs,4500.0),0.001)
+   assertFalse(requireNotNull(nativePayoffGroups(legs,before+1))[0].active)
+   assertNull(nativePayoffGroups(listOf(leg("FUT","BUY","invalid")),before))
+   assertNull(nativePayoffGroups(listOf(leg("FUT","BUY","2026-12-29").put("lots",1.5)),before))
+ }
 }
