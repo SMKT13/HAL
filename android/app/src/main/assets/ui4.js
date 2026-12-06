@@ -739,7 +739,8 @@ function localThread(){
 function workspace(m,l,r){
  if(readDisplayPreference('privacy','off')==='on'){
    const notice=card('Financial privacy is on','<p>Change Appearance in Settings to display private records and conversations.</p>');
-   return ui.screen==='technicals'?marketOverview({...m,contracts:[]})+notice:notice;
+   const heading=ui.screen==='technicals'?'Analysis':ui.screen==='ai'?'Ask Atlas':'Portfolio';
+   return intro(heading,'')+(ui.screen==='technicals'?marketOverview({...m,contracts:[]})+notice:notice);
  }
  if(ui.reviewOpen)return reviewView.view();
  if(ui.screen==='ai'){
@@ -751,14 +752,14 @@ function workspace(m,l,r){
  const home=group==='position'?'overview':'analysis';
  const sectionBody=key=>{
    if(group==='technicals')return research(m,key);
-   if(key==='book')return position(m,l,r)+card('Advanced portfolio tools','<p class="fine">Use the native tradebook for short futures, calls, account-position synchronization and native-only records. The saved book is reviewed before editing is enabled.</p>',btn('native-portfolio','Review native portfolio','class="text-button"'));
+   if(key==='book')return position(m,l,r);
    if(key==='history')return historyView.view();
    if(key==='break-even')return recoveryView.cards(true)+recoveryView.form();
    if(key==='stress'){ui.plan=ui.adjustmentOpen?'compare':'stress';return '<div class="toolbar">'+btn('stress-mode',ui.adjustmentOpen?'Return to stress test':'Compare an adjustment')+'</div>'+plan(m);}
    if(key==='hedge'){ui.plan=key;return plan(m);}
    return position(m,l,r);
  };
- const lead=group==='position'?portfolioOverview(l,r):marketOverview(m)+analysisView.view();
+ const lead=group==='position'?portfolioOverview(l,r)+card('Manage all position types','<p class="fine">Record or correct long and short futures, calls and puts in the reviewed native portfolio. Existing long-futures/protective-put controls and manual marks remain available below. Editing requires a reconciled saved book; broker access is read-only.</p>',btn('native-portfolio','Open portfolio editor','class="primary"')):marketOverview(m)+analysisView.view();
  return intro(group==='position'?'Portfolio':'Analysis','')+lead+sectionGroups[group].map(([key,label])=>{
    const open=active===key;
    return `<section class="atlas-section"><button class="atlas-heading" data-section="${open?home:key}" aria-expanded="${open}">${esc(label)} <span aria-hidden="true">${open?'−':'+'}</span></button>${open?sectionBody(key):''}</section>`;
@@ -771,7 +772,7 @@ function render(){
  for(const [id,key] of [['portfolio-accounting','accountingOpen'],['portfolio-expiry','expiryReviewOpen'],['portfolio-review','visitReviewOpen']]){
   const node=$(id);if(node)ui[key]=node.open;
  }
- try{observeAlerts();}catch(_){}if(chartResize){chartResize();chartResize=null;}if(chart){chart.remove();chart=null;}const m=market(),l=ledger(),r=risk();syncMarketHeader(m);document.querySelectorAll('[data-screen]').forEach(b=>b.setAttribute('aria-current',b.dataset.screen===ui.screen?'page':'false'));$('main').innerHTML=storageError&&['position','history'].includes(ui.screen)?intro('Saved book needs recovery','Existing records are preserved.')+card('Financial values withheld',empty('The saved book could not be validated',(storageError.includes('Room tradebook needs a compatibility review')?'Review Room v2 contracts in the read-only native terminal. Do not replace or restore the existing database.':'Recover the previous book before editing or valuing the portfolio.')),storageError.includes('Room tradebook needs a compatibility review')?btn('open-native-terminal','Open native terminal','class="primary"'):btn('recovery','Review recovery','class="text-button"')):workspace(m,l,r);if(ui.screen==='technicals'&&ui.technicals==='markets'&&!ui.reviewOpen)drawChart();}
+ try{observeAlerts();}catch(_){}if(chartResize){chartResize();chartResize=null;}if(chart){chart.remove();chart=null;}const m=market(),l=ledger(),r=risk();syncMarketHeader(m);document.querySelectorAll('[data-screen]').forEach(b=>b.setAttribute('aria-current',b.dataset.screen===ui.screen?'page':'false'));$('main').innerHTML=readDisplayPreference('privacy','off')!=='on'&&storageError&&['position','history'].includes(ui.screen)?intro('Saved book needs recovery','Existing records are preserved.')+card('Financial values withheld',empty('The saved book could not be validated',(storageError.includes('Room tradebook needs a compatibility review')?'Review Room v2 contracts in the read-only native terminal. Do not replace or restore the existing database.':'Recover the previous book before editing or valuing the portfolio.')),storageError.includes('Room tradebook needs a compatibility review')?btn('open-native-terminal','Open native terminal','class="primary"'):btn('recovery','Review recovery','class="text-button"')):workspace(m,l,r);if(ui.screen==='technicals'&&ui.technicals==='markets'&&!ui.reviewOpen)drawChart();}
 let roomRestoreReviewActive=false;
 function cancelRoomRestoreReview(){if(roomRestoreReviewActive){roomRestoreReviewActive=false;native('cancelRoomRestoreReview');}}
 function modal(title,html,label,fn){cancelRoomRestoreReview();returnFocus=document.activeElement;$('modal-title').textContent=title;$('modal-body').innerHTML=html;$('modal-error').textContent='';$('modal-save').textContent=label||'Save';$('modal-save').hidden=!fn;saveModal=fn;$('modal').hidden=false;document.body.style.overflow='hidden';($('modal-body').querySelector('input,select,textarea,button')||$('modal-close')).focus();}
@@ -1198,7 +1199,7 @@ Object.assign(actions,{
  'local-answer':()=>answerOnDevice(text('ai-question')),
  'local-suggest':b=>answerOnDevice(suggestedQuestions[Number(b.dataset.questionIndex)]),
  'switch-research':()=>navigate('ai',ui.aiPage==='deep'?'assistant':'deep'),
- 'open-native-terminal':()=>native('terminal'),
+ 'open-native-terminal':()=>{if(readDisplayPreference('privacy','off')==='on')throw Error('Turn off financial privacy before opening private records.');native('terminalSection','portfolio');},
  'native-portfolio':()=>{if(readDisplayPreference('privacy','off')==='on')throw Error('Turn off financial privacy before opening private records.');native('terminalSection','portfolio');},
  'native-alerts':()=>{if(readDisplayPreference('privacy','off')==='on')throw Error('Turn off financial privacy before opening private records.');closeModal();native('terminalSection','alerts');},
  'analysis-refresh':()=>{request('candles','D',true);request('news','D',true);request('filings','D',true);request('fundamentals','D',true);request('context','D',true);refresh(false);},
@@ -1228,7 +1229,7 @@ function rememberInput(id){recoveryView.remember(id);if(id.startsWith('sc-')||id
 document.addEventListener('toggle',ev=>{if(ev.target.id==='scenario-advanced')ui.advanced=ev.target.open;},true);
 document.addEventListener('input',ev=>rememberInput(ev.target.id));
 document.addEventListener('change',ev=>{const id=ev.target.id;rememberInput(id);historyView.change(id);reviewView.change(id);recoveryView.change(id);if(optionsLab.change(ev.target))return;if(id==='notification-filter'){ui.notificationFilter=ev.target.value;showNotifications();}if(id==='chart-instrument'){ui.chartInstrument=ev.target.value;requestChart();render();return;}if(id==='market-expiry'){ui.marketExpiry=ev.target.value;render();}if(id==='chain-expiry'){ui.expiry=ev.target.value;request('hedges',ui.expiry);render();}if(id==='chain-side'){ui.side=ev.target.value;render();}if(id==='news-filter'){ui.filter=ev.target.value;render();}if(id==='news-search'){ui.search=ev.target.value;render();}if(id==='statement'){ui.statement=ev.target.value;request('fundamentals');render();}if(id==='ai-mode'){ui.aiMode=ev.target.value;render();}if(id==='ai-save-local')ui.saveLocal=ev.target.checked;if(id==='chart-volume'||id==='chart-overlays'){ui[id==='chart-volume'?'chartVolume':'chartOverlays']=ev.target.checked;render();}if(id==='ai-share'||id==='ai-deep-share')ui.share=ev.target.checked;if(id==='ai-use-history')ui.includeChat=ev.target.checked;});
-$('modal-close').onclick=$('modal-cancel').onclick=closeModal;$('modal-save').onclick=()=>{try{saveModal?.();closeModal();}catch(e){$('modal-error').textContent=e.message;}};$('refresh').onclick=()=>refresh();$('notifications').onclick=showNotifications;$('settings').onclick=settings;if($('native-terminal'))$('native-terminal').onclick=()=>native('terminal');
+$('modal-close').onclick=$('modal-cancel').onclick=closeModal;$('modal-save').onclick=()=>{try{saveModal?.();closeModal();}catch(e){$('modal-error').textContent=e.message;}};$('refresh').onclick=()=>refresh();$('notifications').onclick=showNotifications;$('settings').onclick=settings;if($('native-terminal'))$('native-terminal').onclick=()=>{if(readDisplayPreference('privacy','off')==='on')return toast('Turn off financial privacy before opening private records.');native('terminalSection','portfolio');};
 document.addEventListener('keydown',ev=>{if($('modal').hidden){if(ev.key==='Escape'&&ui.chartFullscreen){ui.chartFullscreen=false;render();}return;}if(ev.key==='Escape')closeModal();if(ev.key==='Tab'){const nodes=[...$('modal').querySelectorAll('button,input,select,textarea,a')].filter(x=>!x.disabled&&!x.hidden),first=nodes[0],last=nodes.at(-1);if(ev.shiftKey&&document.activeElement===first){ev.preventDefault();last.focus();}if(!ev.shiftKey&&document.activeElement===last){ev.preventDefault();first.focus();}}});
 function receive(event,data){
  if(event==='local_alert'){if(recordAlert(String(data.providerAt)+'-'+String(data.kind),'HAL price alert',String(data.message||'Price threshold crossed'),'Market','threshold-'+String(data.kind)))toast(data.message||'HAL price alert');return;}
