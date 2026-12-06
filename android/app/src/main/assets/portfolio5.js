@@ -8,7 +8,7 @@ const finite=x=>typeof x==='number'&&Number.isFinite(x);
 function cents(v){if(!finite(v))throw Error('Invalid financial amount');return Math.sign(v)*Math.round((Math.abs(v)+Number.EPSILON)*100);}
 function rupees(v){if(!Number.isSafeInteger(v))throw Error('Financial amount exceeds safe precision');return v/100;}
 function audit(book,valuation){
- const b=E.validateBook(book),v=valuation||E.ledger(b),history=H.totals(b);
+ const b=E.validateBook(book),v=valuation||E.ledger(b),history=H.totals(b),cash=H.cashMovements(b);
  const journal=b.journal.filter(j=>j.kind==='close'),
   completedLots=journal.reduce((n,j)=>n+j.leg.lots,0),
   historyRecords=b.history?.records||[];
@@ -61,8 +61,8 @@ function audit(book,valuation){
   realizedByType:consistent?history.byType:null,unallocatedLegacyGross:consistent?history.legacyGross:null,
   chargesAsOf:b.history?.charges?.asOf||null,
   markQuality:!consistent?'unverifiable':!b.legs.length?'no open positions':!complete?'incomplete':v.manual?'manual':v.stale?'stale':'provider',
-  settlementCash:b.journal.filter(j=>j.kind==='settlement').reduce((n,j)=>n+j.amount,0),
-  fundingCash:b.journal.filter(j=>j.kind==='funding').reduce((n,j)=>n+j.amount,0),
+  settlementCash:cash.settlements,
+  fundingCash:cash.funding,
   notes:[
    'Booked recovery requirement equals recorded charges minus gross realized P&L, floored at zero; it does not forecast any future trade.',
    'Lifetime net and indicative shortfall are withheld if any open leg is unpriced, expired-unreconciled or inconsistent.',

@@ -298,3 +298,9 @@ test('CSV escaping preserves numeric negative values and protects formula-like t
  const b={...E.emptyBook(),journal:[{id:'safe',kind:'settlement',date:'2026-10-01',amount:-3,note:'  =1+1'}]};
  A.ok(E.journalCSV(b).includes('"  =1+1"')===false);A.ok(E.journalCSV(b).includes('"'+ "'"+'  =1+1"'));
 });
+
+test('legacy and current settlement cash remain separate from trading P&L',()=>{
+ let b={...E.emptyBook(),legacy:{realized:0,costs:0,journal:[{id:'old',kind:'settlement',amount:250,date:'2026-10-01'}]}};
+ for(const [kind,amount] of [['settlement',-40],['fee',7],['funding',100],['funding',-30]])b=E.recordCash(b,kind,amount,'2026-10-20','',opts);
+ const l=E.ledger(b);A.equal(l.settlements,210);A.equal(l.fundingMovements,70);A.equal(l.charges,7);A.equal(l.net,-7);
+});
