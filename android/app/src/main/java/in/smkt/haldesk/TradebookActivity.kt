@@ -329,6 +329,20 @@ class TradebookActivity:ComponentActivity(){
                                 if(!group.active)Text("Expired · reconcile actual settlement before modelling.")
                                 else{
                                     Metric("Breakeven  "+breakevens(group.legs).joinToString{currency(it)}.ifBlank{"—"})
+                                    val bounds=nativeExpiryBounds(group)
+                                    if(bounds==null)Text("Conditional payoff bounds unavailable.")
+                                    else{
+                                        Metric("Maximum gross loss  "+(bounds.minimum?.let{currency(maxOf(0.0,-it))}?:"Unbounded"),color=red)
+                                        Metric("Maximum gross P&L  "+(bounds.maximum?.let{currency(it)}?:"Unbounded gain"))
+                                        Text("Bounds assume one non-negative settlement value for this expiry. Charges, margin, execution and physical delivery are excluded.")
+                                    }
+                                    var baseInput by remember(group.expiry,group.legs.map{it.toString()}){mutableStateOf("")}
+                                    OutlinedTextField(baseInput,{if(it.length<=16)baseInput=it},label={Text("Hypothetical settlement base (₹)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                                    val stress=baseInput.trim().toDoubleOrNull()?.let{nativeExpiryStress(group,it)}
+                                    if(stress!=null){
+                                        Text("Settlement stress · gross P&L")
+                                        stress.forEach{row->Metric("${row.change}% · ${currency(row.settlement)} · ${currency(row.gross)}")}
+                                    }else if(baseInput.isNotBlank())Text("Enter a positive finite settlement base up to ₹10,000,000.",color=red)
                                     if(freshSpot!=null && freshSpot.price.isFinite() && freshSpot.price>0 && freshSpot.price<=1e7){
                                         Text("Hypothetical common settlement ±15% around fresh spot; futures and underlying settlement may differ.")
                                         PayoffChart(group.legs,freshSpot.price)
