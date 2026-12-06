@@ -9,6 +9,7 @@ import {
   csvCell,
   BOOK_KEY,
   RECOVERY_KEY,
+  bookRevision, inspectBackup, encryptedDesktopArchive,
 } from "../src/utils/book";
 class Memory {
   data = new Map<string, string>();
@@ -200,4 +201,33 @@ test("option marks never substitute retrieval time for an unknown provider time"
       assert.equal(bid.stamp, null);
     }
   }
+});
+
+test("stale browser revisions block ordinary writes and destructive imports",()=>{
+  const s=new Memory() as any,b=A.emptyBook();
+  saveBook(s,b);const rev=bookRevision(s);
+  const newer={...b,notes:[{id:"n",title:"Newer",text:"Keep this",date:"2026-12-04"}]};
+  saveBook(s,newer,rev);const raw=s.getItem(BOOK_KEY);
+  assert.throws(()=>saveBook(s,b,rev),/another tab/);
+  assert.throws(()=>replaceBook(s,b,b,rev),/another tab/);
+  assert.equal(s.getItem(BOOK_KEY),raw);assert.equal(s.getItem(RECOVERY_KEY),null);
+});
+test("encrypted desktop backup authenticates and preserves historical charges",async()=>{
+  const b=A.emptyBook();
+  b.journal=[{id:"fee",kind:"fee",date:"2026-12-04",amount:25}];
+  const envelope=await encryptedDesktopArchive(b,"strong-test-password");
+  assert.equal(envelope.format,"HAL Atlas encrypted book");
+  assert.ok(!JSON.stringify(envelope).includes("2026-12-04"));
+  const result=await inspectBackup(envelope,"strong-test-password");
+  assert.equal(result.kind,"desktop");
+  if(result.kind==="desktop")assert.equal(result.book.journal[0].amount,25);
+  await assert.rejects(inspectBackup(envelope,"incorrect-password"),/Unlock failed/);
+});
+test("Android schema 4 review does not downgrade history or funding cash",async()=>{
+  const b={version:4,legs:[],journal:[{id:"cash",kind:"funding",date:"2026-12-04",amount:10000}],legacy:{realized:-43900,costs:50,journal:[]}};
+  const result=await inspectBackup({schema:4,book:b});
+  assert.equal(result.kind,"android");
+  if(result.kind==="android"){assert.equal(result.net,-43950);assert.equal(result.journal,1);}
+  assert.throws(()=>importBook(b),/read-only/);
+  await assert.rejects(inspectBackup({format:"HAL Atlas encrypted Room archive",version:1}),/Android Atlas/);
 });

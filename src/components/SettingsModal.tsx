@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { viewerKey, setViewerKey } from "../utils/api";
-import { importBook, replaceBook, download, RECOVERY_KEY } from "../utils/book";
+import { importBook, inspectBackup, encryptedDesktopArchive, desktopArchive, bookRevision, download, RECOVERY_KEY } from "../utils/book";
 import { Notice, Field } from "./UI";
 export function SettingsModal({
   book,
@@ -12,18 +12,43 @@ export function SettingsModal({
   const [key, setKey] = useState(viewerKey()),
     [message, setMessage] = useState(""),
     [pending, setPending] = useState<any>(null);
+  const [password,setPassword]=useState(""),[repeat,setRepeat]=useState("");
+  const [androidReview,setAndroidReview]=useState<any>(null);
+  const [encrypting,setEncrypting]=useState(false);
+  const previewSerial=useRef(0);
   const preview = async (file?: File) => {
     if (!file) return;
+    const serial=++previewSerial.current,revision=bookRevision(localStorage),secret=password;
+    setPending(null);setAndroidReview(null);setPassword("");setRepeat("");
     try {
       if (file.size > 2000000) throw Error("Backup exceeds 2 MB.");
-      setPending(importBook(JSON.parse(await file.text())));
-      setMessage(
-        "Backup validated. Review the counts before replacing the local book.",
-      );
+      const result=await inspectBackup(JSON.parse(await file.text()),secret);
+      if(serial!==previewSerial.current)return;
+      if(revision!==bookRevision(localStorage))throw Error("Book changed while opening the archive.");
+      if(result.kind==="android"){
+        setAndroidReview(result);
+        setMessage("Android book reviewed without replacing or converting your desktop records.");
+      }else{
+        setPending({book:result.book,revision});
+        setMessage("Backup validated. Review the counts before replacing the local book.");
+      }
     } catch (e: any) {
+      if(serial!==previewSerial.current)return;
       setPending(null);
       setMessage("Import rejected: " + e.message);
     }
+  };
+  const encrypt=async()=>{
+    if(encrypting)return;
+    const secret=password;
+    if(secret.length<10||secret!==repeat){setMessage("Use at least ten characters and matching passwords.");return;}
+    setPassword("");setRepeat("");setEncrypting(true);
+    try{
+      const envelope=await encryptedDesktopArchive(book,secret);
+      download("hal-desk-encrypted.json",envelope);
+      setMessage("Encrypted backup created. Keep your password separately.");
+    }catch(e:any){setMessage(e.message);}
+    finally{setEncrypting(false);}
   };
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -100,19 +125,18 @@ export function SettingsModal({
           explicitly run an AI request. Browser storage can be cleared; export a
           backup regularly.
         </p>
+        <Field label="Backup password (enter before selecting an encrypted file)">
+          <input type="password" autoComplete="off" value={password} onChange={e=>setPassword(e.target.value)}/>
+        </Field>
+        <Field label="Confirm password for encrypted export">
+          <input type="password" autoComplete="new-password" value={repeat} onChange={e=>setRepeat(e.target.value)}/>
+        </Field>
         <div className="actions">
-          <button
-            onClick={() =>
-              download("hal-desk-backup.json", {
-                app: "HAL Desk",
-                schema: 2,
-                exportedAt: new Date().toISOString(),
-                book,
-              })
-            }
-          >
-            Export full backup
-          </button>
+          <button onClick={encrypt} disabled={encrypting}>Export encrypted backup</button>
+          <button onClick={() => {
+            if(window.confirm("Export unencrypted financial records? Anyone with the file can read them."))
+              download("hal-desk-backup.json",desktopArchive(book));
+          }}>Export plaintext backup</button>
           <label className="button">
             Import backup
             <input
@@ -130,7 +154,8 @@ export function SettingsModal({
               try {
                 const raw = localStorage.getItem(RECOVERY_KEY);
                 if (!raw) throw Error("No recovery copy available.");
-                setPending(importBook(JSON.parse(raw)));
+                ++previewSerial.current;setAndroidReview(null);
+                setPending({book:importBook(JSON.parse(raw)),revision:bookRevision(localStorage)});
                 setMessage("Recovery copy loaded for review.");
               } catch (e: any) {
                 setMessage(e.message);
@@ -141,14 +166,21 @@ export function SettingsModal({
           </button>
         </div>
         <Notice>{message}</Notice>
+        {androidReview&&<div className="import-review">
+          <h3>Android archive · read-only</h3>
+          <p>{androidReview.legs} open legs · {androidReview.journal} journal entries · {androidReview.history} historical records</p>
+          <p>Realised gross ₹{androidReview.realized} · charges ₹{androidReview.charges} · booked net ₹{androidReview.net}</p>
+          <p>Restore the original archive in Android Atlas. Desktop cannot safely edit all schema 4 records.</p>
+          <button onClick={()=>setAndroidReview(null)}>Close review</button>
+        </div>}
         {pending && (
           <div className="import-review">
             <h3>Review replacement</h3>
             <p>
-              {pending.legs.length} open legs · {pending.journal.length} journal
-              entries · {pending.notes.length} notes ·{" "}
-              {pending.bookmarks.length} bookmarks
-              {pending.legacy ? " · Legacy reconciliation retained" : ""}
+              {pending.book.legs.length} open legs · {pending.book.journal.length} journal
+              entries · {pending.book.notes.length} notes ·{" "}
+              {pending.book.bookmarks.length} bookmarks
+              {pending.book.legacy ? " · Legacy reconciliation retained" : ""}
             </p>
             <p className="muted small">
               The current saved book will be retained as a recovery copy.
@@ -157,8 +189,7 @@ export function SettingsModal({
               className="primary"
               onClick={() => {
                 try {
-                  const clean = replaceBook(localStorage, book, pending);
-                  onImport(clean);
+                  onImport(pending.book,pending.revision);
                   setPending(null);
                   setMessage("Imported and saved.");
                 } catch (e: any) {

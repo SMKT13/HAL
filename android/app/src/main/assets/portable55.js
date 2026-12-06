@@ -32,5 +32,5 @@
  }
  const api={format,aiFormat,roomFormat,seal,unlock,sealRoom:(doc,password)=>seal(doc,password,roomFormat),unlockRoom:(envelope,password)=>unlock(envelope,password,roomFormat),sealArchive:(doc,password)=>seal(doc,password,aiFormat),unlockArchive:(envelope,password)=>unlock(envelope,password,aiFormat)};
  if(typeof module==='object'&&module.exports)module.exports=api;
- else root.HALPortable=api;
+ root.HALPortable=api;
 })(typeof window==='object'?window:globalThis);
