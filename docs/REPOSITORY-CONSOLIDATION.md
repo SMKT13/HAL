@@ -119,6 +119,60 @@ Recovered the ARENA whole-lot sizing calculation from 131a6773, with integer-pai
 
 ## Historical news grouping reconciliation
 
-Restores the useful dated official-report grouping from audit/hal-atlas-source with a conservative variant: only a single identified aircraft programme and single matching crore amount within three days can join a rewritten unofficial order headline to a uniquely matching official report. Conflicting explicit event dates, ambiguous official candidates and repeated headlines outside the window remain separate; all grouped reports retain source attribution. Generic undated identical-headline grouping is retained for compatibility, not asserted as proof of event identity. Focused synthetic tests added. Fresh integrated regression required.
+Restores the useful dated official-report grouping from audit/hal-atlas-source with a conservative variant: only a single identified aircraft programme and single matching crore amount within three days can join a rewritten unofficial order headline to a uniquely matching official report. Conflicting explicit event dates, ambiguous official candidates and repeated headlines outside the window remain separate; all grouped reports retain source attribution. Generic undated identical-headline grouping is retained for compatibility, not asserted as proof of event identity. Focused synthetic tests added. Both regression suites passed in run 47635256086; PR #52 merged into main at bfe4bff31e47b1d82c669e31279102bdc2d5df0a.
 
 Remaining archive policy: older alternative workspaces, duplicate quantitative interfaces, obsolete release identities and old signing workflows are retained as recoverable historical source, not reactivated as features. Frozen/repriced historical hedge comparison archives and old agenda UI are not automatically reinstated; they would require explicit product scope and compatibility review. Current approved functionality continues in the separate remaining-functions register. No claim of exhaustive equivalence or release certification.
+
+## Verified branch-retirement register — after PR #52
+
+Snapshot: bfe4bff31e47b1d82c669e31279102bdc2d5df0a. GitHub default branch is main. All 67 original branch names remain present; 66 non-main tips are unchanged. Six consolidation branches were added, bringing the total to 73. No open pull requests at this snapshot. PRs #47–52 are merged; their source candidates passed integrated web and Android regression. The latest push workflow 47636127831 was not complete at inspection. This is a branch-retention decision register, not a signed release or exhaustive behavioral equivalence certificate.
+
+| Category | Count | Decision |
+|---|---:|---|
+| Authoritative main | 1 | Keep |
+| Historical branches reachable from main | 48 | Eligible for retirement after explicit approval and checking external dependencies |
+| Divergent original branches | 24 | Retain intact; no deletion without durable archive refs and review |
+
+The 48 reachable branches comprise the 41 original ancestor branches, original active development tip, and six integration/maintenance branches. The original inventory established the 41 as ancestors of the active development tip; the current comparison confirms that tip and the six new tips are ancestors of main. Reachability is not proof that no external CI, documentation, installed-release or recovery workflow depends on the branch name. Recheck all live tips and dependencies before any cleanup.
+
+### Consolidation branches — verified zero unique commits versus current main
+
+| Branch | Immutable tip |
+|---|---|
+| `fix/hal-consolidated-history-export` | [42bc9e075cbf](https://github.com/SMKT13/HAL/commit/42bc9e075cbf86a7e772df56db8c4b1d7106f2d1) |
+| `fix/hal-historical-news-grouping` | [33b824a1dea0](https://github.com/SMKT13/HAL/commit/33b824a1dea06b88ae8fc426463ef69c1c733e3c) |
+| `fix/hal-historical-news-safety` | [cbab10136aab](https://github.com/SMKT13/HAL/commit/cbab10136aab9655aaef57c71a7cbafe83bd1a15) |
+| `fix/hal-historical-sizing` | [ab86510ac92d](https://github.com/SMKT13/HAL/commit/ab86510ac92de9cacb98f5861524d82f2a628a2d) |
+| `integration/hal-consolidated-20261206` | [a06d567568a5](https://github.com/SMKT13/HAL/commit/a06d567568a5254c03d94f2373d631904b0b5b1f) |
+| `maintenance/hal-main-consolidation` | [ccf2397b7e4b](https://github.com/SMKT13/HAL/commit/ccf2397b7e4b577d7cd0c768181317ea2119e32c) |
+
+### Divergent history — verified against current main
+
+| Branch | Unique commits | Source disposition |
+|---|---:|---|
+| `arena-futures-sizing` | 1 | Sizing engine recovered by #51; old UI retained only in archive |
+| `arena-workspace` | 2 | Sizing engine recovered; alternative workspace superseded |
+| `audit/hal-atlas-source` | 31 | Targeted evidence, news, history, CSV and cash fixes recovered; old blueprint retained |
+| `ci/hal28-signed-build-20261020` | 3 | Old signing workflow must not be reactivated |
+| `design/hal-atlas` | 16 | Alternative design; quote/backup/sizing recovered; frozen comparison archive and agenda not restored |
+| `feat/hal-desk-3-1-position-first-20261023` | 4 | Retired old routes; removal of rollover conflicts with current scope |
+| `feat/hal-option-chain-intelligence-20261027` | 1 | Old browser-test-only variant; superseded navigation |
+| `feat/hal-options-lab-4-4` | 17 | Options Lab historical research; current engine/test lineage retained, no old UI |
+| `feat/hal-options-lab-4-5` | 22 | Options Lab historical research; current engine/test lineage retained, no old UI |
+| `feat/nse-mcp-insights-4-3` | 23 | Current native client supports both protocols; retain original transport checkpoint |
+| `feature/hal-atlas-ai-desk-5.4.0` | 4 | Version-aware build fixes adapted; old version gate not reactivated |
+| `feature/hal-desk-4-7-quant-rebuild` | 21 | Current separate risk/backtest/Monte Carlo models; old Quant Lab UI retained only historically |
+| `fix/hal-ci-build-20261201` | 3 | Version-aware CI and packaging adapted |
+| `fix/hal-stage1-stabilization` | 1 | Current AI policy and regression supersede old variant |
+| `fix/hal-stage2-consolidation` | 1 | Build/deployment and root-wrapper fixes adapted |
+| `fix/hal-stage3-expiry-calendar` | 1 | Current date-aware expiry rules retained |
+| `fix/hal-stage3-validation` | 1 | Current web valuation and WebView safety supersede old variant |
+| `fix/options-lab-4-5-1-audit` | 30 | Audited advanced engine and three test files match current source |
+| `refactor/hal-desk-4-6-core-hardening` | 34 | Identical PAPER ledger engine/tests and Python auth/tests; current origin policy retained |
+| `upgrade/classic-blueprint-5.1.16` | 1 | Ancestor of historical audit tip; superseded blueprint |
+| `upgrade/hal-atlas-5.1.17-daily-analysis` | 25 | Ancestor of historical audit tip; daily analysis recovered |
+| `upgrade/hal-atlas-5.1.18-audit` | 26 | Ancestor of historical audit tip; evidence/expiry fixes recovered |
+| `upgrade/hal-atlas-5.1.19-fundamentals` | 27 | Ancestor of historical audit tip; fundamental classification recovered |
+| `work/hal-private-signing-tools` | 1 | Private local tooling checkpoint; preserve, do not activate old workflow |
+
+Keep every divergent branch recoverable. Do not manufacture ancestry-only merges, merge obsolete trees, delete refs, or revive old signing pipelines. The source consolidation baseline is ready for further approved implementation through main; remaining feature acceptance, original-key signing and private populated upgrades are separate work. The current connector does not expose a branch-delete or archive-tag operation. No branch cleanup has been attempted. Preserve historical branch names unless an explicit retirement procedure is approved and verified.
