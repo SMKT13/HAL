@@ -16,8 +16,10 @@ final class AgentDesk {
     };
     static void validate(String question,JSONObject evidence)throws Exception{
         if(question==null||question.length()>2000)throw new Exception("Enter a question of up to 2,000 characters.");
-        if(evidence==null||evidence.toString().length()>24000)throw new Exception("The evidence packet is too large.");
-        if(evidence.optJSONObject("risk")==null)throw new Exception("Load position risk data before an agent review.");
+        if(evidence==null||evidence.length()==0)throw new Exception("Research evidence is missing.");
+        if(evidence.toString().length()>24000)throw new Exception("The evidence packet is too large.");
+        if(evidence.optBoolean("portfolioIncluded",false)&&evidence.optJSONObject("risk")==null)
+            throw new Exception("Approved position evidence is missing its validated risk calculations.");
     }
     static JSONObject select(JSONObject source,String...keys)throws Exception{
         JSONObject selected=new JSONObject();
@@ -35,19 +37,21 @@ final class AgentDesk {
         return out;
     }
     static JSONObject stageEvidence(String mode,JSONObject source,JSONArray previous)throws Exception{
+        // Every field originates from the already sanitized, user-approved evidence packet.
+        // Role isolation is enforced before each Gemini request.
         JSONObject out;
         switch(mode){
             case "agent_technical":
-                out=select(source,"quoteAsOf","quoteFreshness","spot","dataHealth","technical","previousSnapshot");break;
+                out=select(source,"generatedAt","quoteAsOf","market","technical","sources");break;
             case "agent_business":
-                out=select(source,"quoteAsOf","dataHealth","fundamentals","news","sources","positionContext");break;
+                out=select(source,"generatedAt","quoteAsOf","fundamentals","news","sources");break;
             case "agent_derivatives":
-                out=select(source,"quoteAsOf","quoteFreshness","positions","risk","positionDesk","positionContext","ledger","funding","hedgeComparisons");break;
+                out=select(source,"generatedAt","quoteAsOf","market","technical","portfolioIncluded","bookRevision","portfolio","valuation","risk","scenarios","funding","coach","sources");break;
             case "agent_bull":case "agent_bear":
-                out=select(source,"quoteAsOf","quoteFreshness","spot","technical","risk","positionDesk");
+                out=select(source,"generatedAt","quoteAsOf","market","technical","portfolioIncluded","bookRevision","portfolio","valuation","risk","sources");
                 out.put("analystSummaries",summaries(previous,3));break;
             case "agent_risk":
-                out=select(source,"quoteAsOf","quoteFreshness","positions","risk","positionDesk","funding","hedgeComparisons");
+                out=select(source,"generatedAt","quoteAsOf","market","technical","portfolioIncluded","bookRevision","portfolio","valuation","risk","scenarios","funding","coach","sources");
                 out.put("analystSummaries",summaries(previous,5));break;
             default:throw new Exception("Unknown agent role.");
         }
@@ -56,10 +60,11 @@ final class AgentDesk {
     static JSONObject run(AiClient client,String key,String model,String question,JSONObject evidence,Progress progress)throws Exception{
         validate(question,evidence);
         JSONArray findings=new JSONArray();
+        JSONObject usage=new JSONObject();
         String focus=question.trim().isEmpty()
             ?"Review the saved HAL position, uncertain evidence, hedge and next rollover risks.":question;
         for(int i=0;i<MODES.length;i++){
-            progress.announce(i+1,LABELS[i]);
+            if(progress!=null)progress.announce(i+1,LABELS[i]);
             JSONObject packet=stageEvidence(MODES[i],evidence,findings);
             if(packet.toString().length()>24000)throw new Exception("An agent's evidence exceeds the request limit.");
             JSONObject result;
@@ -69,15 +74,23 @@ final class AgentDesk {
             }
             String reply=result.optString("reply","").trim();
             if(reply.isEmpty())throw new Exception("An agent returned no usable analysis.");
+            try{AiNumericClaimGuard.validateFreeForm(reply,packet);}
+            catch(Exception unsupported){throw new AiClient.Failure(
+                LABELS[i]+" (stage "+(i+1)+"/6) cited an unsupported INR value. Retry with only verified app figures.");}
             findings.put(new JSONObject().put("role",LABELS[i]).put("reply",reply));
+            usage=AiUsageMetrics.combine(usage,result.optJSONObject("usage"));
         }
         JSONArray sources=evidence.optJSONArray("sources");
         return new JSONObject().put("success",true).put("direct",true)
             .put("source",model+" · six sequential calls")
             .put("reply",findings.getJSONObject(5).optString("reply"))
-            .put("agents",findings).put("grounded",false)
+            .put("agents",findings).put("usage",usage).put("grounded",false)
             .put("generatedAt",Instant.now().toString()).put("dataAsOf",evidence.opt("quoteAsOf"))
-            .put("sources",sources==null?new JSONArray():sources);
+            .put("sources",sources==null?new JSONArray():sources)
+            .put("portfolioIncluded",evidence.optBoolean("portfolioIncluded",false))
+            .put("bookRevision",evidence.opt("bookRevision"))
+            .put("evidenceDigest",AiPolicy.evidenceDigest(evidence))
+            .put("evidenceGeneratedAt",evidence.opt("generatedAt"));
     }
 }
 

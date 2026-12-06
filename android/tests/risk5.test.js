@@ -39,3 +39,39 @@ test('lifetime scenario includes booked realized and costs once',()=>{
  A.equal(R.lifetimeNet(hypothetical,null,34720.5),null);
 });
 test('dates before valuation date rejected',()=>A.throws(()=>R.protectionCoverage([F], '2026-11-14','2026-11-15'),/before/));
+
+test('signed common expiry payoff bounds handle short futures and naked calls',()=>{
+ const f={...F,id:'f',side:'SELL'},c={id:'c',type:'CE',side:'SELL',expiry:F.expiry,lots:1,lotSize:150,strike:5000,entry:60};
+ const [g]=R.signedExpiryGroups([f,c],'2026-12-04');
+ A.equal(g.lossUnbounded,true);A.equal(g.minimum,null);A.equal(g.maxLoss,null);A.equal(g.tailSlope,-450);
+ near(g.maximum,F.entry*300+9000);
+ const [covered]=R.signedExpiryGroups([{...f,side:'BUY',lots:1},c],'2026-12-04');
+ A.equal(covered.lossUnbounded,false);A.equal(covered.gainUnbounded,false);near(covered.maximum,(5000-F.entry+60)*150);
+ const [protectedGroup]=R.signedExpiryGroups([{...F,id:'f'}, {...P,id:'p',expiry:F.expiry,lots:2}],'2026-12-04');
+ near(protectedGroup.maxLoss,(F.entry-P.strike+P.entry)*300);
+ A.equal(protectedGroup.gainUnbounded,true);
+});
+test('signed expiry stress includes all sides and keeps dates separate',()=>{
+ const all=[{...F,id:'f',side:'SELL'},{...P,id:'p',side:'SELL'}, {...P,id:'c',type:'CE',side:'BUY',expiry:F.expiry}];
+ const groups=R.signedExpiryGroups(all,'2026-11-01');
+ A.equal(groups.length,2);
+ const rows=R.signedExpiryStress(groups[1],5000);
+ A.equal(rows.length,7);near(rows[0].settlement,4000);near(rows[3].gross,(F.entry-5000)*300+(5000-P.strike-P.entry)*150);
+ const expired=R.signedExpiryGroups(all,'2026-12-04')[0];
+ A.equal(expired.available,false);A.throws(()=>R.signedExpiryStress(expired,4500),/active expiry/);
+ A.throws(()=>R.signedExpiryGroups([{...F,id:'f',side:'unknown'}],'2026-12-04'),/side/);
+ A.throws(()=>R.signedExpiryGroups([{...F,id:'f'},{...F,id:'f'}],'2026-12-04'),/duplicate/);
+ A.throws(()=>R.signedExpiryStress(groups[1],0),/positive/);
+});
+
+test('signed dated scenario separates futures and underlying on the same expiry and across dates',()=>{
+ const shortF={...F,id:'f',side:'SELL'},call={id:'c',type:'CE',side:'BUY',expiry:F.expiry,lots:1,lotSize:150,strike:5000,entry:60},shortPut={...P,id:'p',side:'SELL'};
+ const groups=R.signedExpiryGroups([shortF,call,shortPut],'2026-11-01');
+ const legs=groups.flatMap(g=>g.legs);
+ const scenario=R.settlementScenario(legs,{futureAtExpiry:{[F.expiry]:5000},spotAtExpiry:{[F.expiry]:5100,[P.expiry]:4300}});
+ A.equal(scenario.complete,true);
+ near(scenario.total,-39960);
+ A.equal(R.settlementScenario(legs,{futureAtExpiry:{[F.expiry]:5000},spotAtExpiry:{[P.expiry]:4300}}).total,null);
+ A.equal(R.settlementScenario(legs,{futureAtExpiry:{[F.expiry]:0},spotAtExpiry:{[F.expiry]:5100,[P.expiry]:4300}}).total,null);
+ A.equal(R.settlementScenario(legs,{futureAtExpiry:{[F.expiry]:5000},spotAtExpiry:{[F.expiry]:0,[P.expiry]:4300}}).complete,true);
+});

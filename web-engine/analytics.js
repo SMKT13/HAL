@@ -2,6 +2,7 @@
 (function(root){
 'use strict';
 const C=typeof module!=='undefined'&&typeof require==='function'?require('./core.js'):root.HALCore;
+const History=typeof module!=='undefined'&&typeof require==='function'?require('../android/app/src/main/assets/history5.js'):root.HAL5History;
 const {finite,value,validDate}=C,DAY=86400000;
 const istDate=(t=Date.now())=>new Date(t+19800000).toISOString().slice(0,10);
 const expiryTime=C.expiryTime;
@@ -37,12 +38,14 @@ function technicals(raw,frame='D',now=Date.now(),fetchedAt=null){
  return {ready:n>=50,stale,rows,all,frame,asOf:last.t,provisional:all.length>rows.length,close:last.c,sma20:s20.at(-1),sma50:s50.at(-1),sma200:s200.at(-1),rsi:rs.at(-1),macd:macd.at(-1),signal:signal.at(-1),hist,atr:atr(rows),mfi,bbLow:finite(sd)?bbMean-2*sd:null,bbHigh:finite(sd)?bbMean+2*sd:null,vol,pivot:p,s1:2*p-last.h,r1:2*p-last.l,support:Math.min(...rows.slice(-20).map(r=>r.l)),resistance:Math.max(...rows.slice(-20).map(r=>r.h)),bias:n<50?'Insufficient history':stale?'Data needs refresh':score>=2?'Bullish':score<=-2?'Bearish':'Neutral',evidence,series:{sma20:s20,sma50:s50,rsi:rs,macd,signal}};
 }
 function chainFor(l,s){return s?.option_expiry===l.expiry?{...s,fetched_at_iso:s.optionChainFetchedAt||s.fetched_at_iso}:s?.chains?.[l.expiry];}
-function optionFor(l,s){return (chainFor(l,s)?.option_rows||[]).find(x=>x.strike===l.strike)?.put||null;}
+function chainUsable(l,s,now){const chain=chainFor(l,s),age=now-Date.parse(chain?.fetched_at_iso);return !s?.researchUnavailable&&!s?.failedExpiries?.includes(l.expiry)&&!chain?.chain_error&&finite(age)&&age>=-60000&&age<=120000;}
+function optionRows(l,s){return (chainFor(l,s)?.option_rows||[]).filter(x=>x.strike===l.strike);}
+function optionFor(l,s){const rows=optionRows(l,s);return rows.length===1?rows[0].put||null:null;}
 function risk(legs,s,now=Date.now()){
  const active=legs.filter(l=>expiryTime(l.expiry)>=now),futs=active.filter(l=>l.type==='FUT'),puts=active.filter(l=>l.type==='PE');
  const units=l=>l.lots*l.lotSize,futureUnits=sum(futs.map(units)),putUnits=sum(puts.map(units));
  let delta=futureUnits,theta=0,greeksComplete=true;const warnings=[];
- for(const l of puts){const q=optionFor(l,s),chain=chainFor(l,s),age=now-Date.parse(chain?.fetched_at_iso);if(s?.researchUnavailable||s?.failedExpiries?.includes(l.expiry)||chain?.chain_error||!finite(age)||age< -60000||age>120000||q?.lot_size!==l.lotSize||!finite(q?.delta)||q.delta>0||q.delta< -1||!finite(q?.theta)){greeksComplete=false;continue;}delta+=q.delta*units(l);theta+=q.theta*units(l);}
+ for(const l of puts){const q=optionFor(l,s);if(!chainUsable(l,s,now)||q?.lot_size!==l.lotSize||!finite(q?.delta)||q.delta>0||q.delta< -1||!finite(q?.theta)){greeksComplete=false;continue;}delta+=q.delta*units(l);theta+=q.theta*units(l);}
  const dates=[...new Set(active.map(l=>l.expiry))].sort();
  const timeline=dates.map(d=>{const f=sum(futs.filter(l=>l.expiry>d).map(units)),p=sum(puts.filter(l=>l.expiry>d).map(units));return {date:d,futureUnits:f,putUnits:p,uncovered:Math.max(0,f-p),expiring:active.filter(l=>l.expiry===d)};});
  if(legs.some(l=>expiryTime(l.expiry)<now))warnings.push({level:'warn',title:'Expired leg needs review',detail:'Record the actual close or settlement, then update the open book. It is excluded from active exposure.'});
@@ -61,18 +64,45 @@ function putPrice(S,K,T,iv,r=0.06,q=0){
 }
 function scenario(legs,s,{spot,days=0,ivShift=0,fallbackIV=null,rate=6,dividend=0},now=Date.now()){
  C.validate(legs);if(!finite(spot)||spot<=0||!finite(days)||days<0||!finite(ivShift)||![rate,dividend].every(finite))throw Error('Enter valid price, time and model assumptions.');
- const base=s?.spot?.last_price;if(!finite(base)||base<=0)throw Error('A HAL spot quote is required.');
- const horizon=now+days*DAY;if(legs.some(l=>expiryTime(l.expiry)<now))throw Error('Review expired legs before modelling the open basket.');
+ const horizon=now+days*DAY;if(!finite(now)||!finite(horizon))throw Error('Invalid valuation time.');
+ const base=s?.spot?.last_price;if(legs.some(l=>expiryTime(l.expiry)<now))throw Error('Review expired legs before modelling the open basket.');
  if(legs.some(l=>horizon>expiryTime(l.expiry)+1000))throw Error('Choose a horizon on or before the earliest expiry. A later price cannot determine an earlier settlement payoff.');
- const rows=legs.map(l=>{let mark,iv=null;const T=Math.max(0,(expiryTime(l.expiry)-horizon)/DAY/365);if(l.type==='FUT'){const m=C.mark(l,s,now);if(!finite(m.price))throw Error('A current futures mark is required.');mark=T===0?spot:m.price+(spot-base);}else{const option=optionFor(l,s);if(finite(option?.lot_size)&&option.lot_size!==l.lotSize)throw Error('Put lot size differs from the listed contract.');const provider=option?.iv;iv=finite(provider)&&provider>0?provider:fallbackIV;if(!finite(iv)||iv<=0)throw Error('Put IV missing. Load its chain or enter an explicit IV assumption.');iv+=ivShift;if(iv<=0||iv>500)throw Error('Scenario IV must be above 0% and at most 500%.');mark=putPrice(spot,l.strike,T,iv/100,rate/100,dividend/100);}return {...l,modelPrice:mark,iv,pnl:(mark-l.entry)*l.lots*l.lotSize};});
- return {total:sum(rows.map(l=>l.pnl)),rows,horizon,assumptions:'European Black–Scholes puts; futures move one-for-one with spot at constant basis before expiry. No path, margin, fees or execution-price guarantee.'};
+ const rows=legs.map(l=>{
+  let mark,iv=null,ivSource=null;
+  const T=Math.max(0,(expiryTime(l.expiry)-horizon)/DAY/365);
+  if(T===0){
+   mark=l.type==='FUT'?spot:Math.max(l.strike-spot,0);
+  }else if(l.type==='FUT'){
+   if(!finite(base)||base<=0)throw Error('A HAL spot quote is required.');
+   const m=C.mark(l,s,now);if(!finite(m.price))throw Error('A current futures mark is required.');
+   mark=m.price+(spot-base);if(mark<=0)throw Error('Scenario futures price must be positive.');
+  }else{
+   if(optionRows(l,s).length>1)throw Error('Ambiguous put contract; refresh the chain.');
+   const option=optionFor(l,s);
+   if(finite(option?.lot_size)&&option.lot_size!==l.lotSize)throw Error('Put lot size differs from the listed contract.');
+   const provider=chainUsable(l,s,now)&&option?.lot_size===l.lotSize?option.iv:null;
+   if(finite(provider)&&provider>0){iv=provider;ivSource='Recent chain IV';}
+   else {iv=fallbackIV;ivSource='Explicit IV assumption';}
+   if(!finite(iv)||iv<=0)throw Error('Put IV missing or stale. Load its chain or enter an explicit IV assumption.');
+   iv+=ivShift;if(iv<=0||iv>500)throw Error('Scenario IV must be above 0% and at most 500%.');
+   mark=putPrice(spot,l.strike,T,iv/100,rate/100,dividend/100);
+  }
+  return {...l,modelPrice:mark,iv,ivSource,pnl:(mark-l.entry)*l.lots*l.lotSize};
+ });
+ return {total:sum(rows.map(l=>l.pnl)),rows,horizon,assumptions:'European Black–Scholes puts with recent chain IV or explicit fallback; futures move one-for-one with spot at constant basis before expiry. At expiry, hypothetical settlement equals entered spot and puts use intrinsic value. No path, margin, fees or execution-price guarantee.'};
 }
 function closeLeg(book,index,lots,exit,fees,date){
- const leg=book.legs[index];if(!leg||!Number.isInteger(lots)||lots<1||lots>leg.lots||!finite(exit)||exit<0||!finite(fees)||fees<0||!validDate(date)||date>istDate())throw Error('Check closed lots, price, charges and date.');
+ const leg=book.legs[index];if(!leg||!Number.isInteger(lots)||lots<1||lots>leg.lots||!finite(exit)||exit<0||leg.type==='FUT'&&exit===0||!finite(fees)||fees<0||!validDate(date)||date>istDate())throw Error('Check closed lots, price, charges and date.');
  const next=JSON.parse(JSON.stringify(book)),record={id:'j-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),kind:'close',date,leg:{...leg,lots},exit,fees,gross:(exit-leg.entry)*lots*leg.lotSize};
  next.journal.push(record);if(lots===leg.lots)next.legs.splice(index,1);else next.legs[index].lots-=lots;return next;
 }
-function ledger(book,s,now=Date.now()){const journal=book.journal||[],closed=journal.filter(j=>j.kind==='close');const realized=(book.legacy?.realized||0)+sum(closed.map(j=>(j.exit-j.leg.entry)*j.leg.lots*j.leg.lotSize)),charges=(book.legacy?.costs||0)+sum(journal.filter(j=>j.kind==='fee').map(j=>j.amount))+sum(closed.map(j=>j.fees));const open=C.mtm(book.legs||[],s,now);return {realized,charges,open:open.total,net:open.complete||!book.legs.length?realized+(open.total||0)-charges:null,settlements:sum(journal.filter(j=>j.kind==='settlement').map(j=>j.amount)),netPutPremium:sum(closed.filter(j=>j.leg.type==='PE').map(j=>(j.leg.entry-j.exit)*j.leg.lots*j.leg.lotSize))+sum(book.legs.filter(l=>l.type==='PE').map(l=>l.entry*l.lots*l.lotSize))};}
+function ledger(book,s,now=Date.now()){
+ const journal=checkedJournalIds(book.journal||[],'ledger-row'),closed=journal.filter(j=>j.kind==='close');
+ const history=History.validate(book.history,{...book,journal});
+ const {realized,charges}=History.totals({...book,journal,history});
+ const open=C.mtm(book.legs||[],s,now);
+ return {realized,charges,open:open.total,net:open.complete||!book.legs.length?realized+(open.total||0)-charges:null,settlements:sum(journal.filter(j=>j.kind==='settlement').map(j=>j.amount)),netPutPremium:sum(closed.filter(j=>j.leg.type==='PE'&&!history.excludedJournalIds.includes(j.id)).map(j=>(j.leg.entry-j.exit)*j.leg.lots*j.leg.lotSize))+sum(book.legs.filter(l=>l.type==='PE').map(l=>l.entry*l.lots*l.lotSize))};
+}
 function hedgePreferences(input={},required=false){
  const p={budget:null,maxLoss:null,protectThrough:null,buyFees:0,exitFees:0,slippage:0.5,maxSpread:10,ivShift:0,rate:6,dividend:0};
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Invalid hedge preferences.');
@@ -102,16 +132,31 @@ function riskProfile(input={}){
  return p;
 }
 function emptyBook(){return {version:2,riskProfile:riskProfile(),legs:[],journal:[],notes:[],bookmarks:[],hedge:hedgePreferences(),rollover:rollPreferences(),funding:{margin:null,free:null,at:null},preferences:{theme:'dark',auto:true,markMode:'ltp'}};}
-function validateBook(b){
+// Financial records with duplicate identities are ambiguous, not additive.
+ // Missing legacy IDs get deterministic, distinct local IDs; no transaction is
+ // dropped or deduplicated by its economics. Reject collisions after normalization.
+ function checkedJournalIds(rows,prefix){
+  const ids=new Set(),result=[];
+  for(let i=0;i<rows.length;i++){
+   const row=rows[i];
+   if(!row||typeof row!=='object'||Array.isArray(row))throw Error('Invalid journal record.');
+   const id=row.id==null||row.id===''?prefix+'-'+i:row.id;
+   if(typeof id!=='string'||!id.trim()||id.length>100||ids.has(id))throw Error('Duplicate or invalid journal identifier. Review the original backup.');
+   ids.add(id);result.push({...row,id});
+  }
+  return result;
+ }
+ function validateBook(b){
  if(!b||b.version!==2||!Array.isArray(b.legs)||b.legs.length>12)throw Error('Not a HAL Desk version 2 backup.');
  if(b.legs.length)C.validate(b.legs);const clean=emptyBook();clean.legs=b.legs.map(l=>({type:l.type,expiry:l.expiry,lots:l.lots,lotSize:l.lotSize,entry:l.entry,strike:l.type==='PE'?l.strike:null,manual:l.manual??null,manualAt:typeof l.manualAt==='string'?l.manualAt:null}));
  if(!Array.isArray(b.journal)||b.journal.length>2000||!Array.isArray(b.notes)||b.notes.length>500||!Array.isArray(b.bookmarks)||b.bookmarks.length>200)throw Error('Backup exceeds supported record limits.');
- clean.journal=b.journal.map(j=>{if(!j||!['close','fee','settlement'].includes(j.kind)||!validDate(j.date))throw Error('Invalid journal record.');const x={id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,note:String(j.note||'').slice(0,1000)};if(j.kind==='close'){C.validate([j.leg]);if(!finite(j.exit)||j.exit<0||!finite(j.fees)||j.fees<0)throw Error('Invalid close record.');Object.assign(x,{leg:{type:j.leg.type,expiry:j.leg.expiry,lots:j.leg.lots,lotSize:j.leg.lotSize,entry:j.leg.entry,strike:j.leg.type==='PE'?j.leg.strike:null,manual:j.leg.manual??null},exit:j.exit,fees:j.fees});}else{if(!finite(j.amount)||(j.kind==='fee'&&j.amount<0))throw Error('Invalid cash record.');x.amount=j.amount;}return x;});
+ clean.journal=checkedJournalIds(b.journal,'legacy-import-row').map(j=>{if(!j||!['close','fee','settlement'].includes(j.kind)||!validDate(j.date))throw Error('Invalid journal record.');const x={id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,note:String(j.note||'').slice(0,1000)};if(j.kind==='close'){C.validate([j.leg]);if(!finite(j.exit)||j.exit<0||j.leg.type==='FUT'&&j.exit===0||!finite(j.fees)||j.fees<0)throw Error('Invalid close record.');Object.assign(x,{leg:{type:j.leg.type,expiry:j.leg.expiry,lots:j.leg.lots,lotSize:j.leg.lotSize,entry:j.leg.entry,strike:j.leg.type==='PE'?j.leg.strike:null,manual:j.leg.manual??null},exit:j.exit,fees:j.fees});}else{if(!finite(j.amount)||(j.kind==='fee'&&j.amount<0))throw Error('Invalid cash record.');x.amount=j.amount;}return x;});
  clean.notes=b.notes.map(n=>({id:String(n.id||'').slice(0,100),date:validDate(n.date)?n.date:istDate(),title:String(n.title||'').slice(0,200),text:String(n.text||'').slice(0,3000),url:safeURL(n.url)||'',category:['Order book','Deliveries','Guidance','Results','Operations','Other'].includes(n.category)?n.category:'Other',eventDate:validDate(n.eventDate)?n.eventDate:null}));
  clean.bookmarks=b.bookmarks.filter(n=>safeURL(n.url)).map(n=>({title:String(n.title||'').slice(0,300),url:safeURL(n.url),published:String(n.published||'').slice(0,60),source:String(n.source||'').slice(0,100)}));
  const f=b.funding||{};clean.funding={margin:finite(f.margin)&&f.margin>=0?f.margin:null,free:finite(f.free)&&f.free>=0?f.free:null,at:typeof f.at==='string'?f.at:null};
  const p=b.preferences||{};clean.preferences={theme:['dark','light','system'].includes(p.theme)?p.theme:'dark',auto:p.auto!==false,markMode:p.markMode==='bid'?'bid':'ltp'};clean.hedge=hedgePreferences(b.hedge);clean.rollover=rollPreferences(b.rollover);clean.riskProfile=riskProfile(b.riskProfile);
- if(b.legacy!==undefined){const x=b.legacy;if(!x||!finite(x.realized)||!finite(x.costs)||x.costs<0||!Array.isArray(x.journal)||x.journal.length>2000)throw Error('Invalid legacy reconciliation.');clean.legacy={realized:x.realized,costs:x.costs,journal:x.journal.map(j=>{if(!j||!validDate(j.date)||!['close','fee','settlement'].includes(j.kind)||!finite(j.amount))throw Error('Invalid legacy journal.');return {id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,amount:j.amount,note:String(j.note||'').slice(0,1000)};})};}
+ if(b.legacy!==undefined){const x=b.legacy;if(!x||!finite(x.realized)||!finite(x.costs)||x.costs<0||!Array.isArray(x.journal)||x.journal.length>2000)throw Error('Invalid legacy reconciliation.');clean.legacy={realized:x.realized,costs:x.costs,journal:checkedJournalIds(x.journal,'legacy-notebook-row').map(j=>{if(!j||!validDate(j.date)||!['close','fee','settlement'].includes(j.kind)||!finite(j.amount))throw Error('Invalid legacy journal.');return {id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,amount:j.amount,note:String(j.note||'').slice(0,1000)};})};}
+ if(b.history!=null)clean.history=History.validate(b.history,clean);
  return clean;
 }
 function topic(text){const s=text.toLowerCase();if(/\bmou\b|memorandum/.test(s))return 'MoU';if(/result|profit|revenue|earning|dividend/.test(s))return 'Results';if(/order|contract|procurement/.test(s))return 'Orders';if(/deliver|production|engine|supply|tejas/.test(s))return 'Operations';if(/government|defence|defense|policy|budget/.test(s))return 'Sector';return 'Market';}

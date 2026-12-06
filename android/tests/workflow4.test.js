@@ -177,3 +177,41 @@ test('expired unreconciled positions outrank missing prices and connection warni
  const connected=W.priority({book:expired,risk,valuation,market:m},true,NOW);
  A.equal(connected.action,'go-book');A.match(connected.title,/expired/i);
 });
+
+test('market alert quiet hours in IST and per-trigger cooldown are deterministic',()=>{
+ const at=s=>Date.parse('2026-11-02T'+s+':00+05:30');
+ A.equal(W.marketAlertAllowed([],'up',at('07:59')),false);
+ A.equal(W.marketAlertAllowed([],'up',at('08:00')),true);
+ A.equal(W.marketAlertAllowed([],'up',at('21:59')),true);
+ A.equal(W.marketAlertAllowed([],'up',at('22:00')),false);
+ A.equal(W.marketAlertAllowed([],'up',at('22:00'),false),true);
+ const prior=[{group:'Market',trigger:'up',at:new Date(at('10:00')).toISOString()}];
+ A.equal(W.marketAlertAllowed(prior,'up',at('10:59')),false);
+ A.equal(W.marketAlertAllowed(prior,'up',at('11:00')),true);
+ A.equal(W.marketAlertAllowed(prior,'down',at('10:01')),true);
+ A.equal(W.marketAlertAllowed(prior,'up',NaN),false);
+});
+
+test('automatic research refresh respects distinct cadence, pending requests and failure backoff',()=>{
+ const h={lastSuccess:new Date(NOW).toISOString()};
+ for(const [section,frame,ttl] of [['news','D',900000],['filings','D',900000],['fundamentals','D',21600000],['candles','D',900000],['candles','15m',180000],['hedges','2026-11-23',120000],['context','D',60000]]){
+  A.equal(W.refreshDue(section,frame,h,NOW+ttl-1),false);
+  A.equal(W.refreshDue(section,frame,h,NOW+ttl),true);
+  A.equal(W.refreshDue(section,frame,{...h,pending:STAMP},NOW+ttl,true),false);
+ }
+ A.equal(W.refreshDue('news','D',{lastFailure:STAMP},NOW),false);
+ A.equal(W.refreshDue('news','D',{lastFailure:STAMP},NOW+300000),true);
+ A.equal(W.refreshDue('news','D',{lastAttempt:STAMP},NOW,true),false);
+ A.equal(W.refreshDue('news','D',h,NOW,true),true);
+});
+test('risk inbox only uses price-dependent review alerts when evidence is usable',()=>{
+ const b=book(),m=market();b.riskProfile.reviewBelow=5000;b.riskProfile.reviewAbove=6000;
+ const ready=W.riskAlerts(b,m,NOW).map(w=>w.code);
+ A.ok(ready.includes('lower_review'));A.ok(ready.includes('quantity_gap'));
+ A.ok(!ready.includes('upper_review'));
+ for(const failure of ['cached','network_unavailable','market_integrity_review']){
+  const blocked=W.riskAlerts(b,{...m,failure},NOW).map(w=>w.code);
+  A.ok(!blocked.includes('lower_review'));A.ok(!blocked.includes('loss_limit'));A.ok(blocked.includes('quantity_gap'));
+ }
+ A.deepEqual(W.riskAlerts(E.emptyBook(),m,NOW),[]);
+});

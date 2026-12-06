@@ -44,3 +44,20 @@ test('HAL stock-derivative expiry clocks agree across platforms at each normal-s
  }
  A.ok(Number.isNaN(C.expiryTime('2026-02-30')));
 });
+
+test('One authoritative historical ledger reconciles opening loss, source rows, excluded closes and cumulative charges',()=>{
+ const [w,a]=books([f,p]);
+ const journal=[
+  {id:'already-reconciled',kind:'close',date:'2026-11-25',leg:{...p,id:'closed-put',expiry:'2026-11-24',lots:1,entry:40,manual:null,manualAt:null},exit:10,fees:100},
+  {id:'late-fee',kind:'fee',date:'2026-12-01',amount:50},
+  {id:'cash',kind:'settlement',date:'2026-11-25',amount:20000}
+ ];
+ const history={version:1,records:[{id:'broker/1',type:'PE',contractMonth:'2026-11',expiry:'2026-11-24',date:'2026-11-25',strike:4400,units:150,entry:40,exit:10,gross:-4500,source:{id:'broker',name:'Broker statement',row:'1'}}],excludedJournalIds:['already-reconciled'],excludeLegacyRealized:false,charges:{amount:500,asOf:'2026-11-30',source:'Cumulative broker charges',coversExisting:true}};
+ const legacy={realized:-43900,costs:100,journal:[]};
+ const web=W.validateBook({...w,journal,history,legacy}),android=E.validateBook({...a,journal,history,legacy});
+ A.deepEqual(web.history,android.history);
+ const x=W.ledger(web,null,now),y=E.ledger(android,{},{now});
+ near(x.realized,-48400);near(x.charges,550);near(x.net,y.net);near(x.realized,y.realized);near(x.charges,y.charges);near(x.settlements,y.settlements);
+ A.throws(()=>W.validateBook({...web,history:{...history,excludedJournalIds:['missing']}}));
+ A.throws(()=>W.validateBook({...web,history:{...history,records:[history.records[0],history.records[0]]}}));
+});

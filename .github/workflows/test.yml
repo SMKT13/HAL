@@ -5,7 +5,7 @@ name: HAL desktop, finance and Android regression tests
 # Run on main, on ready-for-review PR changes, or deliberately via Actions UI.
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/hal-atlas-5.5.0-simplification']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -60,6 +60,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+          # Persist SDK/dependency downloads on trusted development pushes as well.
+          # PR builds remain read-only, including PRs from this repository.
+          cache-read-only: ${{ github.event_name == 'pull_request' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feature/hal-atlas-5.5.0-simplification') }}
       - name: Verify root Gradle compatibility entry point
         run: |
           sh -n gradlew
@@ -109,14 +112,32 @@ jobs:
         run: |
           HAL_UNSIGNED_ONLY=1 ANDROID_SDK_ROOT="$ANDROID_HOME" bash android/build.sh
           test -s "android/build/HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned.apk"
+      - name: Debug native regression and lint
+        working-directory: android
+        run: bash gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
+      - name: Audit packaged unsigned APK and record exact digest
+        working-directory: android
+        env:
+          HAL_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          apk="build/HAL-Atlas-v${HAL_VERSION}-unsigned.apk"
+          python3 -E scripts/verify-apk.py "$apk" --unsigned --ci-unsigned --build-tools "$ANDROID_HOME/build-tools/35.0.0" | tee build/apk-verification-ci.json
+          python3 -E scripts/audit-release-contents.py "$apk" | tee build/apk-content-audit.txt
+          git rev-parse HEAD > build/apk-source-commit.txt
       - name: Upload unsigned candidate and test reports
         uses: actions/upload-artifact@v4
         with:
           name: HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned-and-reports
           path: |
             android/build/HAL-Atlas-v${{ steps.release.outputs.version }}-unsigned.apk
+            android/build/apk-verification-ci.json
+            android/build/apk-content-audit.txt
+            android/build/apk-source-commit.txt
             android/app/build/reports/tests/testReleaseUnitTest/
             android/app/build/reports/lint-results-release.html
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/reports/lint-results-debug.html
           retention-days: 7
           if-no-files-found: error
       - run: npm run test:ui

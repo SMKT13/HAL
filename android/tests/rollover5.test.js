@@ -72,3 +72,50 @@ test('no cash or automatic trade is implied by futures spread',()=>{
  A.equal(p.actualMarginCash,null);A.equal(p.physicalSettlementCash,null);
  A.match(p.assumptions.join(' '),/NOT cash paid to roll/);
 });
+
+const bundleMarket=()=>{const m=market();m.contracts.push(
+ {type:'PE',instrumentKey:'P1',expiry:'2026-11-23',strike:4500,lotSize:150},
+ {type:'PE',instrumentKey:'P2',expiry:'2026-12-29',strike:4400,lotSize:150});
+ m.quotes.P1=quote(30,29,31);m.quotes.P2=quote(40,39,41);return m;};
+const bundleRequests=()=>[
+ {...params(),lots:2,exit:4998,entry:5032},
+ {legId:'p',targetInstrumentKey:'P2',lots:2,exitFees:50,newFees:60,slippagePerUnit:1,exit:28,entry:42}];
+test('combined rollover models separate premium and futures spread, without double-allocating protection',()=>{
+ const b=book(),m=bundleMarket(),before=JSON.stringify([b,m]);
+ const result=R.compareBundle(b,m,bundleRequests(),now);
+ A.equal(result.rows.length,2);A.equal(result.netPutPremium,14*300);A.equal(result.futuresSpread,34*300);
+ near(result.gross,(4998-4927.35)*300+(28-50)*300);
+ near(result.conditionalCloseNet,result.gross-200);
+ A.equal(result.totalFees,460);A.equal(result.before.uncoveredUnits,0);A.equal(result.after.uncoveredUnits,0);
+ const futureOnly=R.compareBundle(b,m,[bundleRequests()[0]],now);
+ A.equal(futureOnly.after.uncoveredUnits,300);
+ const more={...b,legs:[...b.legs,{...leg,id:'second'}]};
+ A.equal(R.coverage(more.legs).uncoveredUnits,300);
+ A.equal(JSON.stringify([b,m]),before);
+});
+test('linked rollover records only broker-confirmed actual prices, separate opening fees, and partial quantities',()=>{
+ const b=book(),m=bundleMarket(),before=JSON.stringify(b),requests=bundleRequests();
+ requests[0].lots=1;requests[0].exit=4990;requests[0].entry=5040;
+ const meta={id:'roll-fixture',date:'2026-11-15',confirmed:true};
+ A.throws(()=>R.recordBundle(b,m,requests,{...meta,confirmed:false},now),/Confirm/);
+ const next=R.recordBundle(b,m,requests,meta,now);
+ A.equal(JSON.stringify(b),before);A.equal(next.journal.length,4);
+ A.equal(next.legs.find(l=>l.id==='f').lots,1);
+ const f=next.legs.find(l=>l.id==='roll-fixture/0/open');
+ A.equal(f.entry,5040);A.equal(f.openedDate,meta.date);
+ A.equal(next.legs.find(l=>l.id==='roll-fixture/1/open').strike,4400);
+ A.equal(next.journal.find(j=>j.id==='roll-fixture/0/close').exit,4990);
+ A.equal(next.journal.find(j=>j.id==='roll-fixture/0/fee').amount,200);
+ A.equal(E.ledger(next,{}, {now}).charges,460);
+ A.throws(()=>R.recordBundle(next,m,requests,meta,now));
+});
+test('invalid second replacement blocks entire rollover without altering original records',()=>{
+ const b=book(),before=JSON.stringify(b),m=bundleMarket(),requests=bundleRequests();
+ requests[1].lots=3;
+ A.throws(()=>R.recordBundle(b,m,requests,{id:'roll-reject',date:'2026-11-15',confirmed:true},now),/lots exceed/);
+ A.equal(JSON.stringify(b),before);
+ const q=bundleRequests();q[1].newFees=null;
+ A.throws(()=>R.compareBundle(b,m,q,now),/charges/);
+ m.contractConflicts=['P2'];
+ A.throws(()=>R.compareBundle(b,m,bundleRequests(),now),/replacement contract/);
+});

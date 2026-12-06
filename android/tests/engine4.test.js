@@ -203,3 +203,98 @@ test('backup normalization and completed journal refuse zero futures exit but pr
  A.equal(result.journal[0].exit,0);
  A.equal(result.journal[0].gross,-750000);
 });
+
+test('legacy book import withholds short open and closed rows from long-only accounting', () => {
+ const leg = {id:'short', side:'SELL', type:'FUT', expiry:'2030-06-25', entry:100, lots:1, lotSize:10};
+ const close = {kind:'close', id:'sold', date:'2030-01-01', leg, exit:105, fees:1};
+ for (const book of [{legs:[leg],journal:[]}, {legs:[],journal:[close]}]) {
+  A.throws(() => E.validateBook({version:4,...book}), /long HAL/);
+ }
+});
+
+test('chart ranges are bounded by the latest observed completed IST session, without inventing bars',()=>{
+ const row=(day,hour='10:00')=>({t:Date.parse(day+'T'+hour+':00+05:30'),c:100});
+ const rows=[row('2025-11-01'),row('2026-02-01'),row('2026-10-01'),row('2026-10-26'),row('2026-11-01','09:15'),row('2026-11-01','15:15')];
+ A.deepEqual(E.chartWindow(rows,'1D'),rows.slice(-2));
+ A.deepEqual(E.chartWindow(rows,'1W'),rows.slice(-3));
+ A.deepEqual(E.chartWindow(rows,'1M'),rows.slice(-3));
+ A.deepEqual(E.chartWindow(rows,'3M'),rows.slice(-4));
+ A.deepEqual(E.chartWindow(rows,'1Y'),rows.slice(1));
+ A.deepEqual(E.chartWindow([], '1D'),[]);
+ A.deepEqual(E.chartWindow(rows,'unknown'),[]);
+});
+test('optional display settings survive book validation while legacy books retain fallback behavior',()=>{
+ const older=E.emptyBook(),legacy=E.validateBook(older);
+ A.equal(legacy.preferences.privacy,undefined);
+ const next=E.validateBook({...older,preferences:{...older.preferences,privacy:'on',density:'Compact',sensitivity:'Detailed',quiet:'off'}});
+ A.deepEqual(next.preferences,{...older.preferences,privacy:'on',density:'Compact',sensitivity:'Detailed',quiet:'off'});
+ A.equal(E.validateBook({...older,preferences:{...older.preferences,privacy:'invalid'}}).preferences.privacy,undefined);
+});
+
+test('EMA20/50 and Wilder ADX warm up only on completed observations',()=>{
+ const make=(n,direction)=>Array.from({length:n},(_,i)=>{
+  const c=100+direction*i;return [new Date(NOW-(n-i)*E.DAY).toISOString(),c,c+1,c-1,c,1000];
+ });
+ const short=E.technicals(make(19,1),'D',NOW,STAMP);
+ A.equal(short.ema20,null);A.equal(short.ema50,null);A.equal(short.adx,null);
+ const first=E.technicals(make(28,1),'D',NOW,STAMP);
+ near(first.adx,100);near(first.plusDI,50);near(first.minusDI,0);
+ const full=E.technicals(make(60,1),'D',NOW,STAMP);
+ near(full.ema20,159-9.5);near(full.ema50,159-24.5);near(full.adx,100);
+ A.equal(full.series.ema20.filter(Number.isFinite).length,41);
+ A.equal(full.series.ema50.filter(Number.isFinite).length,11);
+ const down=E.technicals(make(60,-1),'D',NOW,STAMP);
+ near(down.adx,100);near(down.plusDI,0);near(down.minusDI,50);
+ const flat=E.technicals(make(60,0),'D',NOW,STAMP);
+ near(flat.adx,0);near(flat.plusDI,0);near(flat.minusDI,0);
+ const incomplete=[...make(60,1),[new Date(NOW).toISOString(),200,201,199,200,1000]];
+ const checked=E.technicals(incomplete,'D',NOW,STAMP);
+ near(checked.ema20,full.ema20);near(checked.adx,full.adx);
+ A.equal(checked.completedCount,60);
+});
+
+test('futures candle cache is bound to exact contract, expiry and interval without spot fallback',()=>{
+ const D=require('../app/src/main/assets/data4.js'),c={type:'FUT',instrumentKey:'NSE_FO|123',expiry:'2026-12-29'};
+ const frame='D-123-2026-12-29',row=bars(1)[0],packet={section:'futurecandles',frame,data:{instrument_key:c.instrumentKey,expiry:c.expiry,interval:'D',history:{candles:[row]}},fetched_at_iso:STAMP};
+ const s=D.ingest(D.empty(),'research',packet,STAMP);
+ A.deepEqual(D.futureCandles(s,c,'D').raw,[row]);
+ A.equal(D.futureCandles(s,c,'15m').raw.length,0);
+ A.equal(D.futureCandles(s,{...c,instrumentKey:'NSE_FO|124'},'D').raw.length,0);
+ A.equal(D.futureCandles(s,{...c,expiry:'2027-01-26'},'D').raw.length,0);
+ const bad=D.ingest(D.empty(),'research',{...packet,data:{...packet.data,expiry:'2027-01-26'}},STAMP);
+ A.equal(D.futureCandles(bad,c,'D').raw.length,0);
+});
+
+test('read-only signed valuation preserves all six position sides without enabling long-only risk',()=>{
+ const legs=[
+  F({id:'f-long',lots:1}),F({id:'f-short',lots:1,side:'SELL'}),
+  P({id:'p-long'}),P({id:'p-short',side:'SELL'}),
+  P({id:'c-long',type:'CE',instrumentKey:'C',strike:4500}),
+  P({id:'c-short',type:'CE',instrumentKey:'C',strike:4500,side:'SELL'})];
+ const m=M();m.contracts.push({instrumentKey:'C',type:'CE',expiry:'2026-11-24',strike:4500,lotSize:150});
+ m.quotes.C=Q(60);
+ const b=B(legs);b.journal=[{id:'short-close',kind:'close',date:'2026-10-27',leg:legs[1],exit:4800,fees:25}];
+ const result=E.inspectSignedLedger(b,m,opts);
+ A.equal(result.readOnly,true);A.equal(result.unsupportedRisk,true);A.equal(result.complete,true);
+ near(result.open,0);near(result.realized,(4927.35-4800)*150);near(result.bookedNet,result.realized-25);
+ near(result.rows[0].pnl,-result.rows[1].pnl);
+ near(result.rows[2].pnl,-result.rows[3].pnl);
+ near(result.rows[4].pnl,-result.rows[5].pnl);
+ A.equal(result.rows[1].signedUnits,-150);
+ A.throws(()=>E.validateBook(b),/long HAL/);A.throws(()=>E.risk(b,m,NOW),/long HAL/);
+ A.throws(()=>E.ledger(b,m,opts),/long HAL/);
+ const bid=E.inspectSignedLedger(b,m,{...opts,markMode:'bid'});
+ near(bid.rows[5].pnl,(legs[5].entry-m.quotes.C.ask)*150);
+ const bad=copy(m);bad.contracts.find(x=>x.instrumentKey==='C').strike=4550;
+ const missing=E.inspectSignedLedger(b,bad,opts);
+ A.equal(missing.open,null);A.equal(missing.net,null);A.equal(missing.realized,result.realized);
+ const conflict=copy(m);conflict.contracts.push({...m.contracts.at(-1),strike:4550});
+ A.equal(E.inspectSignedLedger(b,conflict,opts).open,null);
+});
+
+test('CSV escaping preserves numeric negative values and protects formula-like text',()=>{
+ for(const s of ['  =1+1','\nvalue','\tvalue','  @label','  -3'])A.equal(E.csvCell(s),'"'+"'"+s+'"');
+ A.equal(E.csvCell(-3),'"-3"');A.equal(E.csvCell('a,"b"\nc'),'"a,""b""\nc"');
+ const b={...E.emptyBook(),journal:[{id:'safe',kind:'settlement',date:'2026-10-01',amount:-3,note:'  =1+1'}]};
+ A.ok(E.journalCSV(b).includes('"  =1+1"')===false);A.ok(E.journalCSV(b).includes('"'+ "'"+'  =1+1"'));
+});

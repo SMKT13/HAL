@@ -18,6 +18,16 @@ public class BookValidatorTest{
   b.put("journal",new org.json.JSONArray().put(record));
   return b.toString();
  }
+ @Test public void legacyShortCannotBeProjectedAsALong() throws Exception {
+  for(String raw : new String[]{book("null"), closeRecord("PE",25)}) {
+   org.json.JSONObject doc = new org.json.JSONObject(raw);
+   org.json.JSONObject leg = doc.getJSONArray("journal").length()==0
+     ? doc.getJSONArray("legs").getJSONObject(0)
+     : doc.getJSONArray("journal").getJSONObject(0).getJSONObject("leg");
+   leg.put("side","SELL");
+   assertEquals("invalid_contract",assertThrows(Exception.class,()->BookValidator.parse(doc.toString())).getMessage());
+  }
+ }
  @Test public void bookedFuturesCloseCannotHaveZeroExitPrice()throws Exception{
   try{BookValidator.parse(closeRecord("FUT",0));fail("zero futures close must fail");}
   catch(Exception e){assertTrue(e.getMessage().contains("invalid_numeric_exit"));}
@@ -29,4 +39,16 @@ public class BookValidatorTest{
     .getJSONArray("journal").getJSONObject(0).getDouble("exit"),0);
  }
  @Test public void malformedLotsDateAndVersionRejected()throws Exception{for(String bad:new String[]{book("null").replace("\"lots\":2","\"lots\":1.5"),book("null").replace("2026-12-29","2026-02-31"),book("null").replace("\"version\":4","\"version\":99")}){try{BookValidator.parse(bad);fail();}catch(Exception e){}}}
+
+ @Test public void optionalOpeningDateRespectsExpiryAndCloseDate()throws Exception{
+  org.json.JSONObject doc=new org.json.JSONObject(book("null"));
+  org.json.JSONObject leg=doc.getJSONArray("legs").getJSONObject(0);
+  leg.put("openedDate","2026-11-10");
+  assertEquals("2026-11-10",BookValidator.parse(doc.toString()).getJSONArray("legs").getJSONObject(0).getString("openedDate"));
+  leg.put("openedDate","2027-01-01");
+  assertEquals("invalid_opened_date",assertThrows(Exception.class,()->BookValidator.parse(doc.toString())).getMessage());
+  org.json.JSONObject closed=new org.json.JSONObject(closeRecord("PE",25));
+  closed.getJSONArray("journal").getJSONObject(0).getJSONObject("leg").put("openedDate","2026-11-11");
+  assertEquals("close_before_open",assertThrows(Exception.class,()->BookValidator.parse(closed.toString())).getMessage());
+ }
 }

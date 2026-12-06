@@ -1,4 +1,4 @@
-# HAL Atlas 5.2.0 — local Windows verification without paid GitHub runners.
+# HAL Atlas — local Windows verification without paid GitHub runners.
 # Run on your own trusted machine, after manually backing up 4.6 data.
 # This NEVER installs/uninstalls an app, opens a broker session or uploads keys.
 [CmdletBinding()]
@@ -8,6 +8,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+if($Sign){throw 'HAL Atlas signing is blocked until both legacy and Library Room v2 database upgrades are verified.'}
 if($Sign -and $SkipBrowser){throw 'Signed candidate requires browser tests. Omit -SkipBrowser.'}
 $repoRoot=Split-Path -Parent $PSScriptRoot
 $sdk=$env:ANDROID_SDK_ROOT
@@ -19,8 +20,12 @@ $apksigner=Join-Path $buildTools 'apksigner.bat'
 $gradle=Join-Path $repoRoot 'gradlew.bat'
 $release=Join-Path $repoRoot 'app\build\outputs\apk\release\app-release-unsigned.apk'
 $dist=Join-Path $repoRoot 'build'
-$unsigned=Join-Path $dist 'HAL-Atlas-v5.2.0-unsigned.apk'
-$signed=Join-Path $dist 'HAL-Atlas-v5.2.0-signed.apk'
+$buildText=Get-Content -LiteralPath (Join-Path $repoRoot 'app\build.gradle') -Raw
+$versions=[regex]::Matches($buildText, '(?m)^\s*versionName\s+[''"]([0-9]+\.[0-9]+\.[0-9]+)[''"]\s*$')
+if($versions.Count -ne 1){throw 'Expected one numeric versionName in app/build.gradle'}
+$version=$versions[0].Groups[1].Value
+$unsigned=Join-Path $dist "HAL-Atlas-v$version-unsigned.apk"
+$signed=Join-Path $dist "HAL-Atlas-v$version-signed.apk"
 $expected='a9e9cd47ef90edc5771ef9ec75046e1ff9033ad043f00325f286173b96837382'
 foreach($path in @($zipalign,$apksigner,$gradle)){
  if(!(Test-Path -LiteralPath $path)){throw "Missing required build tool: $path"}
@@ -35,15 +40,13 @@ function Run-Checked([string]$exe,[string[]]$arguments){
 }
 Push-Location $repoRoot
 try{
- $buildText=Get-Content -LiteralPath (Join-Path $repoRoot 'app\build.gradle') -Raw
- if(!$buildText.Contains("applicationId 'in.smkt.haldesk'") -or
-    !$buildText.Contains('versionCode 35') -or
-    !$buildText.Contains("versionName '5.2.0'")){
-  throw 'Release identity mismatch: expected in.smkt.haldesk / versionCode 35 / 5.2.0'
- }
+ $py=Get-Command python.exe -ErrorAction SilentlyContinue
+ if(!$py){throw 'Python 3 required to verify release identity and SQLite compatibility.'}
+ Run-Checked 'python.exe' @('tests/check_release_identity.py')
  Write-Host '[VERIFY] Immutable package and upgrade version matched.'
  Run-Checked 'npm.cmd' @('ci','--no-audit','--no-fund')
  Run-Checked 'npm.cmd' @('test')
+ Run-Checked 'python.exe' @('-m','unittest','discover','-s','tests','-p','test_*.py','-v')
  Run-Checked 'npm.cmd' @('run','assets')
  if(!$SkipBrowser){
   Run-Checked 'npx.cmd' @('playwright','install','chromium')

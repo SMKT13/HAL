@@ -10,7 +10,42 @@ public final class AiEvidenceTest {
         check(clean.getBoolean("portfolioIncluded"));check(clean.getString("bookRevision").equals("rev-1234abcd"));
         check(clean.getJSONObject("valuation").getInt("open")==0);check(clean.getJSONObject("portfolio").getJSONArray("legs").getJSONObject(0).getInt("manual")==0);
         check(clean.getJSONArray("news").getJSONObject(0).isNull("url"));check(clean.getJSONObject("market").getJSONObject("spot").getInt("price")==4900);
+        JSONObject privateUrl=packet().put("sources",new JSONArray().put(new JSONObject().put("url","https://example.org/report?access_token=private#secret")));
+        check(AiPolicy.sanitizeEvidence(privateUrl,"research").getJSONArray("sources").getJSONObject(0).isNull("url"));
+        check(!AiPolicy.sanitizeEvidence(packet(),"agent_business").has("portfolio"));
+        check(!AiPolicy.sanitizeEvidence(packet(),"agent_technical").has("funding"));
+        check(!AiPolicy.sanitizeEvidence(packet().put("portfolioIncluded","true"),"copilot").has("portfolio"));
+        JSONObject recoveryPacket=packet().put("contextNote","untrusted custom instruction");
+        JSONObject recoverySafe=AiPolicy.sanitizeEvidence(recoveryPacket,"copilot");
+        check(recoverySafe.getString("contextNote").contains("Do not infer it."));
+        check(!recoverySafe.toString().contains("untrusted custom instruction"));
+        JSONObject partial=packet()
+            .put("valuation",new JSONObject().put("complete",false)
+                .put("open",-19000.50).put("net",-25000.25)
+                .put("rows",new JSONArray().put(new JSONObject().put("pnl",-111111))))
+            .put("scenarios",new JSONArray()
+                .put(new JSONObject().put("complete",false).put("total",-222222)
+                    .put("rows",new JSONArray().put(new JSONObject().put("pnl",-333333)))
+                    .put("errors",new JSONArray().put("Missing option mark")))
+                .put(new JSONObject().put("complete",true).put("total",-1200)
+                    .put("rows",new JSONArray())));
+        JSONObject partialSafe=AiPolicy.sanitizeEvidence(partial,"copilot");
+        JSONObject valuationSafe=partialSafe.getJSONObject("valuation");
+        check(!valuationSafe.getBoolean("complete"));
+        check(!valuationSafe.has("net")&&!valuationSafe.has("open"));
+        check(valuationSafe.getJSONArray("rows").length()==0);
+        JSONObject invalidScenario=partialSafe.getJSONArray("scenarios").getJSONObject(0);
+        check(!invalidScenario.has("total")&&invalidScenario.getJSONArray("rows").length()==0);
+        check(invalidScenario.getJSONArray("errors").getString(0).contains("Missing option mark"));
+        check(partialSafe.getJSONArray("scenarios").getJSONObject(1).getInt("total")==-1200);
+        check(!partialSafe.toString().contains("111111")&&!partialSafe.toString().contains("222222")
+            &&!partialSafe.toString().contains("333333"));
+        check(AiPolicy.evidenceDigest(partialSafe).equals(
+            AiPolicy.evidenceDigest(AiPolicy.sanitizeEvidence(partialSafe,"copilot"))));
         String hash=AiPolicy.evidenceDigest(clean);check(hash.matches("[a-f0-9]{64}"));check(hash.equals(AiPolicy.evidenceDigest(AiPolicy.sanitizeEvidence(clean,"copilot"))));
+        JSONObject roleWithoutPrivate=AiPolicy.sanitizeEvidence(packet().put("portfolioIncluded",false),"agent_derivatives");
+        check(!roleWithoutPrivate.has("portfolio")&&!roleWithoutPrivate.has("risk"));
+        check(roleWithoutPrivate.getString("analysisScope").contains("No verified private position"));
         JSONObject research=AiPolicy.sanitizeEvidence(packet(),"research");check(!research.getBoolean("portfolioIncluded"));
         for(String key:new String[]{"portfolio","bookRevision","funding","valuation","risk","scenarios","coach"})check(!research.has(key));
         check(research.has("market")&&research.has("news"));check(research.getJSONObject("fundamentals").getJSONArray("metrics").getJSONObject(0).getString("period").equals("synthetic period"));

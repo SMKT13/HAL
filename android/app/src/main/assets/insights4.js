@@ -17,7 +17,7 @@ function canonical(value){
  return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
 }
 function fingerprint(value){let h=2166136261;const s=canonical(value);for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return 'rev-'+(h>>>0).toString(16).padStart(8,'0');}
-function contract(leg){return select(leg,['id','type','expiry','strike','lots','lotSize','entry','manual','manualAt','instrumentKey']);}
+function contract(leg){const out=select(leg,['id','type','expiry','strike','lots','lotSize','entry','manual','manualAt','instrumentKey']);if(leg?.openedDate)out.openedDate=leg.openedDate;return out;}
 function confirmationFingerprint(book){
  return fingerprint({legs:array(book?.legs).map(contract),journal:array(book?.journal).map(j=>({id:j.id,kind:j.kind,date:j.date,leg:j.leg?contract(j.leg):null,exit:number(j.exit),fees:number(j.fees),amount:number(j.amount)})),legacy:select(book?.legacy,['realized','costs']),funding:select(book?.funding,['margin','free','at']),markMode:book?.preferences?.markMode||'ltp',riskProfile:select(book?.riskProfile,['capital','maxLoss','hedgeBudget','reserve','minCoverage','maxMarginUsage','reviewBelow','reviewAbove','expiryWarningDays'])});
 }
@@ -52,12 +52,25 @@ function technicalEvidence(t={}){
  return out;
 }
 function valuationEvidence(v={}){
- return {...select(v,['open','realized','charges','net','complete','openPutPremium','settlements','fundingMovements']),rows:array(v.rows).slice(0,30).map(r=>({leg:contract(r.leg||{}),units:number(r.units),pnl:number(r.pnl),mark:select(r.mark,['price','source','quoteAt','tradeAt','retrievedAt','status'])}))};
+ // Keep incomplete financial totals out of the *first* consent preview, not only
+ // the later Android sanitizer. Retain a visible incompleteness marker.
+ const complete=v.complete===true;
+ return {...(complete?select(v,['open','realized','charges','net','openPutPremium','settlements','fundingMovements']):{}),
+  complete,
+  rows:complete?array(v.rows).slice(0,30).map(r=>({leg:contract(r.leg||{}),units:number(r.units),pnl:number(r.pnl),mark:select(r.mark,['price','source','quoteAt','tradeAt','retrievedAt','status'])})):[]
+ };
 }
 function riskEvidence(r={}){
  return {...select(r,['futureUnits','putUnits','coveredUnits','uncoveredUnits','coverage','delta','theta','greeksComplete','nextExpiry']),warnings:array(r.warnings).slice(0,12).map(w=>typeof w==='string'?text(w,220):select(w,['code','title','detail'])),distribution:array(r.distribution).slice(0,30).map(x=>select(x,['expiry','strike','units','lots','type']))};
 }
-function scenarioEvidence(s){return array(s).slice(0,12).map(x=>({...select(x,['total','horizon','complete','spot','shock','ivShift','rate','dividend']),errors:array(x.errors).map(x=>text(x,160)).slice(0,5),assumptions:array(x.assumptions).map(x=>text(x,200)).slice(0,6),rows:array(x.rows).slice(0,30).map(r=>({leg:contract(r.leg||{}),modelPrice:number(r.modelPrice),pnl:number(r.pnl),iv:number(r.iv)}))}));}
+function scenarioEvidence(s){return array(s).slice(0,12).map(x=>{
+ const complete=x.complete===true;
+ return {...select(x,complete?['total','horizon','spot','shock','ivShift','rate','dividend']:['horizon','spot','shock','ivShift','rate','dividend']),
+  complete,errors:array(x.errors).map(v=>text(v,160)).slice(0,5),
+  assumptions:array(x.assumptions).map(v=>text(v,200)).slice(0,6),
+  rows:complete?array(x.rows).slice(0,30).map(r=>({leg:contract(r.leg||{}),modelPrice:number(r.modelPrice),pnl:number(r.pnl),iv:number(r.iv)})):[]
+ };
+});}
 function fundamentalEvidence(f={}){
  const profile=select(f.profile,['name','symbol','sector','industry','description','source','retrievedAt']);profile.url=safeURL(f.profile?.url);
  const metrics=array(f.metrics).slice(0,30).map(m=>({...select(m,['label','value','unit','period','source','retrievedAt','kind']),url:safeURL(m.url)})).filter(m=>m.label&&(m.kind==='provider'||m.kind==='derived'));

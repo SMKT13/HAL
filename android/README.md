@@ -1,4 +1,15 @@
-# HAL Atlas Android — 5.2.0 source (versionCode 35)
+# Current Android source — HAL Atlas 5.5.1 (versionCode 62)
+
+The guide below records historical 5.3 and earlier behavior. **It is not the current navigation or release acceptance specification.** For the active three-tab Analysis / Portfolio / Ask Atlas application, use the [repository README](../README.md), [remaining function register](docs/REMAINING-FUNCTIONS-5.5.1.md), [release evidence](docs/RELEASE-EVIDENCE-5.5.1.md), and [branch consolidation register](../docs/REPOSITORY-CONSOLIDATION.md). The package remains `in.smkt.haldesk`; no signed 5.5.1 release is certified by this documentation.
+
+---
+
+# HAL Atlas Android — 5.3.0 development source (versionCode 59)
+
+> **5.3 development warning:** Do not install this branch over a Library HAL Atlas 5.1.24 device. That release may use Room database schema 2, while this integration still runs the original BookStore schema 1. A compatible migration and preserved-history test are required first. A higher versionCode does not establish storage compatibility.
+
+**Rebuild in progress.** Preserves the GitHub JavaScript finance/portfolio engine, secure book storage, read-only Upstox/NSE adapters and Options Lab. Adds a read-only native Compose terminal inspired by Library Atlas 5.1.24. The existing Room v2 sidecar is bridged for supported long futures/puts with revision conflict safeguards; legacy v1 remains unchanged. Native-only contracts and ledger data remain separate. This interoperability requires full Android/device testing before release.
+
 
 This update preserves the Android package and SQLite schema-4 book used by 4.6.0 (versionCode 31).
 

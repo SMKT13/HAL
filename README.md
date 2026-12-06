@@ -1,43 +1,34 @@
 # HAL Atlas
 
-Personal research, derivatives risk and portfolio accounting for **Hindustan Aeronautics Limited (NSE: HAL)**. This repository contains two **separate** applications: the primary HAL Atlas Android app (formerly HAL Desk) and an older desktop/browser viewer. Neither application sends orders, reads broker account holdings or transfers funds.
+Personal research, derivatives risk and portfolio accounting for **Hindustan Aeronautics Limited (NSE: HAL)**. This repository contains two **separate** applications: the primary HAL Atlas Android app (formerly HAL Desk) and an older desktop/browser viewer. Neither application sends orders or transfers funds. Android supports explicitly reviewed read-only broker-position imports; it does not silently replace the saved book.
 
 ## Current release sources
 
 | Application | Source | Version | Storage |
 | --- | --- | --- | --- |
-| Android HAL Atlas | `android/` | **5.2.0 source**, versionCode **35** | SQLite real-book schema 4, protected Android Keystore credentials, separate PAPER research cache |
+| Android HAL Atlas | `android/` | **5.5.1 unsigned CI candidate**, versionCode **62** | SQLite real-book schema 4, protected Android Keystore credentials, separate PAPER research cache |
 | Desktop/web HAL viewer | `src/`, `backend/`, `server.ts`, `server.py` | Separate web product | Browser-origin-local portfolio, optional local Python market feed |
 
 **The two apps do not automatically share positions, history, model outputs or subscriptions.** Export/import only through documented, validated formats. The web viewer is not the canonical Android portfolio.
 
-## Getting started on Android
+## Current navigation and scope
 
-1. If upgrading, export your saved book first and install the signed APK over the existing app. HAL Atlas 5.2.0 supports Android 8.0 and later; a new signed build has not been verified.
-2. Open Settings to connect your read-only Upstox Analytics Token. Refresh market data and check the displayed timestamps before using marks.
-3. In **Position → Book**, review your existing legs or enter your HAL futures and protective puts. Check expiry, lots, units per lot and entry prices against your records.
-4. Use **Position** for performance, protection gaps, stress scenarios and hedge or rollover comparisons. Open **History** for completed trades, charges, funding and backups.
-5. Open **Analysis → Options Lab** to model a hypothetical strategy and track it in the PAPER journal. Use **Research** for company and market evidence and **AI Desk** for optional analysis.
+The Android app has three primary destinations: **Analysis**, **Portfolio**, and **Ask Atlas**. Settings and notifications are available from the header.
 
-Daily interpretations are now available under **Analysis → Daily Analysis** and on **Position → Overview**; the market report uses dated data and describes conditional scenarios, news implications and saved-position hedge gaps without inventing prices. See [Atlas upgrade details](android/docs/ATLAS-UPGRADE-5.2.md).
+- **Analysis:** evidence-led market review, cash and exact-expiry futures charts, technical indicators, F&O and news/company research. Missing or stale observations remain explicitly unavailable.
+- **Portfolio:** actual positions, booked and open P&L, history, risk, dated stress scenarios, completed close/rollover review, backup and recovery. Short futures and call/put editing are supported in the native terminal; the legacy WebView and desktop long-futures/protective-put editors remain guarded until full parity is verified.
+- **Ask Atlas:** local-first explanations and optional consented Gemini requests. Deterministic app calculations remain authoritative.
+- **Settings and notifications:** read-only connection settings, display preferences, diagnostic and recovery tools. Live-provider and physical-device acceptance remain release gates.
 
-See the [Android feature guide](android/README.md) for the five tabs, data sources, calculations and backup behaviour.
+The retired standalone Options Lab, Quant Lab and backtest navigation are not active product requirements. Older source and research remain recoverable through Git history. The separately developed standalone Android app (package `in.smkt.halatlas`) is not this repository's legacy package and must not be merged into it.
 
-## Android desk capabilities
-
-- **Position:** exact-contract long HAL futures and protective puts, partial closes, reconciliation, lifetime trading charges, risk and expiry gaps, multi-leg scenarios and break-even.
-- **History:** actual completed trades, broker-reviewed statement imports, charges, funding snapshots, explicit backups and recovery.
-- **Analysis / Options Lab:** expiry-specific chain, standard trading indicators, **PAPER-only** CE/PE/FUT strategies, 38 reference categories (only mathematically defined recipes can be auto-built), payoff graphs, Greek models, OI/IV snapshots, watchlist and paper journal. Opening PAPER trades freezes the position and entry snapshot in 4.6; editing requires a clone, not a retrospective rewrite.
-- **Research:** corporate disclosures, fundamentals, company news and separately sourced official NSE cash-market observations.
-- **AI Desk:** optional user-authorized Gemini calls and opt-in offline FinBERT. Deterministic calculations remain authoritative.
-
-Data quality is explicit: retrieval time is not a trade time; incomplete chains cannot produce complete PCR/max pain; expired derivative legs require reconciliation; a single future spot cannot determine the settlement of already expired puts. Options with physical settlement entail broker-specific delivery/margin obligations. No hedge, recovery plan or model output guarantees profits.
+**Authoritative status and navigation:** [remaining 5.5.1 functions](android/docs/REMAINING-FUNCTIONS-5.5.1.md), [release evidence](android/docs/RELEASE-EVIDENCE-5.5.1.md), and [repository consolidation register](docs/REPOSITORY-CONSOLIDATION.md). Historical guides describe their own versions and do not override these documents.
 
 ## Run and test
 
 ### Android source
 
-**Canonical build:** open `android/` in Android Studio. The repository-root `gradlew` and `gradlew.bat` delegate to the pinned wrapper in `android/`; APK outputs are under `android/app/build/outputs/`. There is no independent root Android build or asset generator. Run `npm --prefix android ci` before invoking Gradle directly. See [build consolidation](docs/BUILD-CONSOLIDATION.md).
+The canonical Android Gradle project is `android/`; root Gradle launchers delegate to its pinned wrapper. See [5.5.1 verification evidence](android/docs/RELEASE-EVIDENCE-5.5.1.md). CI artifacts are unsigned, not approved for installation over a signed app.
 
 Requires **JDK 17**, Android **SDK 35** and Build Tools **35.0.0**, Gradle wrapper **8.10.2**, Node **22** and pinned npm packages.
 
@@ -47,7 +38,7 @@ npm ci
 npm test
 npx playwright install chromium
 npm run test:ui
-HAL_UNSIGNED_ONLY=1 ANDROID_SDK_ROOT="$ANDROID_HOME" bash build.sh
+HAL_BASELINE_APK=/path/to/HAL-Atlas-5.3.0-signed.apk ANDROID_SDK_ROOT="$ANDROID_HOME" bash scripts/release-5.4.sh build
 ```
 
 **4.6 change:** `app/src/main/assets/desk4.js` and `web-assets-sha256.json` are generated artifacts, **not committed files**. The pinned build script `scripts/build-assets.js` regenerates them for browser tests, and Gradle automatically regenerates and verifies them before Android packaging. No hand-edited or stale WebView bundle is used as source of truth.
@@ -87,4 +78,4 @@ The 4.6 source refactor removes stale generated files, adds an immutable PAPER l
 
 See [refactor audit and remaining tasks](docs/REFACTOR-4.6.md).
 
-**Atlas 5.2.0 is a source update, not a verified signed APK.** Run the local release checks, retain the original package ID and signing certificate, and compare backup/book values after an in-place install.
+**HAL Atlas 5.3.0 is the restore baseline.** Keep its signed APK and a separately verified data backup. The 5.5.1 candidate uses the same package ID and requires the original signing certificate.

@@ -9,11 +9,21 @@ import { AICopilotView } from "./components/AICopilotView";
 import { SettingsModal } from "./components/SettingsModal";
 import { Notice } from "./components/UI";
 import { A } from "./utils/engine";
-import { loadBook, saveBook } from "./utils/book";
+import { loadBook, saveBook, replaceBook, bookRevision, BOOK_KEY } from "./utils/book";
 import { api, viewerKey, when } from "./utils/api";
 
 export function App() {
-  const [initial] = useState(() => loadBook(localStorage));
+  const [initial] = useState(() => ({...loadBook(localStorage),revision:bookRevision(localStorage)}));
+  const savedRevision=useRef(initial.revision);
+  const blocked=useRef(Boolean(initial.blocked));
+  useEffect(()=>{
+    const changed=()=>{
+      if(bookRevision(localStorage)!==savedRevision.current)
+        setNotice("Saved book changed in another tab. Reload before editing or restoring.");
+    };
+    window.addEventListener("storage",changed);
+    return ()=>window.removeEventListener("storage",changed);
+  },[]);
   const [book, setBook] = useState(initial.book),
     [notice, setNotice] = useState(initial.notice);
   const [tab, setTab] = useState("overview"),
@@ -30,11 +40,12 @@ export function App() {
     generation = useRef(0);
   const updateBook = (next: any) => {
     try {
-      if (initial.blocked && !localStorage.getItem("hal_recovery_ack"))
+      if (blocked.current)
         throw Error(
           "Recover or import the saved book in Settings before editing.",
         );
-      const clean = saveBook(localStorage, next);
+      const clean = saveBook(localStorage, next,savedRevision.current);
+      savedRevision.current=bookRevision(localStorage);
       setBook(clean);
       setNotice("Saved on this device.");
       return true;
@@ -231,9 +242,16 @@ export function App() {
         <SettingsModal
           book={book}
           updateBook={updateBook}
-          onImport={(next: any) => {
-            initial.blocked = false;
-            setBook(next);
+          onImport={(next: any, reviewedRevision:string) => {
+            if(reviewedRevision!==savedRevision.current)throw Error("Book changed after backup review. Review again.");
+            // A blocked legacy-only source has no single raw BOOK_KEY to recover.
+            // Do not replace it with an empty recovery snapshot.
+            if(blocked.current&&localStorage.getItem(BOOK_KEY)===null)
+              throw Error("Legacy source requires recovery in its original format before replacement.");
+            const clean=replaceBook(localStorage,current.current,next,savedRevision.current);
+            savedRevision.current=bookRevision(localStorage);
+            blocked.current=false;
+            setBook(clean);
             setNotice(
               "Backup imported and saved. Previous data is retained as a recovery copy.",
             );

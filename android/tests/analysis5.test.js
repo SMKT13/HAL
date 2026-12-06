@@ -89,3 +89,33 @@ test('Saved source timestamps cannot convert stale data to live evidence',()=>{
  assert.equal(r.quality,'Historical / cached evidence');
  assert.equal(r.benchmark.relative,0.68);
 });
+
+test('daily review uses the date-aware derivative expiry boundary',()=>{
+ const expiry='2026-12-29',at=Date.parse(expiry+'T15:45:00+05:30');
+ const book={legs:[{type:'FUT',lots:1,lotSize:150,expiry},{type:'PE',lots:1,lotSize:150,expiry,strike:4400}]};
+ assert.equal(A.build({book,confirmed:true},at-1).position.putUnits,150);
+ assert.equal(A.build({book,confirmed:true},at+1).position.putUnits,0);
+});
+
+test('historical audit: period-tagged metrics are classified without mistaking margins for earnings',()=>{
+ const metric=(label,period)=>({label,kind:'provider',value:5,period});
+ const result=A.fundamentalReview({metrics:[metric('income / revenue growth','FY26'),metric('income / revenue',null),metric('income / net profit margin','FY26'),metric('ratios / P/E ratio','FY26')]});
+ assert.deepEqual(result.readings.map(x=>x.title),['Profitability margin','Valuation']);
+ assert.equal(A.fundamentalReview({metrics:[metric('income / PAT','FY26')]}).readings[0].title,'Net earnings');
+});
+test('historical audit: integrity blocks comparisons and scenarios; invalid and future volume evidence is withheld',()=>{
+ const r=call({integrityBlocked:true,market:{nifty:{price:100,quoteAt:technical.asOf,changePct:2}}});
+ assert.equal(r.ready,false);assert.equal(r.benchmark.relative,null);assert.equal(r.scenarios.length,0);
+ assert.equal(call({technical:{...technical,asOf:'2026-11-19T22:00:00+05:30'}}).price,null);
+ const bars=rows.map((r,i)=>i===52?{...r,v:null}:r);
+ assert.equal(call({technical:{...technical,rows:bars}}).volumeRatio,null);
+ assert.equal(A.benchmarkReview({nifty:{price:100,quoteAt:'2026-11-19T22:00:00+05:30',changePct:2}},'2026-11-19',2,now).relative,null);
+ assert.match(A.benchmarkReview({nifty:{price:100,quoteAt:technical.asOf,changePct:2}},'2026-11-19',2,now).summary,/matched/);
+});
+test('historical audit: second put expiry can be first actual protection gap; expiry uses civil dates',()=>{
+ const leg=(type,expiry)=>({type,expiry,lots:1,lotSize:150});
+ const book={legs:[leg('FUT','2026-12-29'),leg('PE','2026-11-23'),leg('PE','2026-12-01')]};
+ const p=call({book}).position;
+ assert.equal(p.uncoveredUnitsAfter,150);assert.ok(p.messages.some(m=>m.includes('extend beyond 2026-12-01')));
+ assert.equal(A.positionReview({legs:[leg('PE','2026-12-29')]},null,false,Date.parse('2026-12-29T10:00:00+05:30'),false).expiryDays,0);
+});

@@ -3,7 +3,8 @@ const C=require('../core.js');
 const f={type:'FUT',expiry:'2026-10-27',lots:2,lotSize:100,entry:5124.9,strike:null,manual:null};
 const p1={type:'PE',expiry:'2026-10-27',lots:1,lotSize:100,entry:24.1,strike:4300,manual:null};
 const p2={type:'PE',expiry:'2026-10-27',lots:1,lotSize:100,entry:57.4,strike:4500,manual:null};
-const fixture={spot:{last_price:5000,quote_as_of:'2026-10-15T10:00:00Z',last_trade_at:'2026-10-15T10:00:00Z'},futures:[{expiry:'2026-10-27',lot_size:100,quote:{last_price:5000}}],option_expiry:'2026-10-27',option_rows:[{strike:4300,put:{ltp:13.2,lot_size:100}},{strike:4500,put:{ltp:37.15,lot_size:100}}]};
+const clocks={quote_as_of:'2026-10-15T10:00:00Z',last_trade_at:'2026-10-15T10:00:00Z'};
+const fixture={spot:{last_price:5000,quote_as_of:'2026-10-15T10:00:00Z',last_trade_at:'2026-10-15T10:00:00Z'},futures:[{expiry:'2026-10-27',lot_size:100,quote:{last_price:5000,...clocks}}],option_expiry:'2026-10-27',option_rows:[{strike:4300,put:{ltp:13.2,lot_size:100,quote:{last_price:13.2,...clocks}}},{strike:4500,put:{ltp:37.15,lot_size:100,quote:{last_price:37.15,...clocks}}}]};
 const valuationTime=Date.parse('2026-10-15T10:00:30Z');
 const mark=(l,s)=>C.mark(l,s,valuationTime),mtm=(l,s)=>C.mtm(l,s,valuationTime);
 let n=0;function test(name,fn){fn();n++;console.log('PASS '+name);}
@@ -36,3 +37,43 @@ test('Zero provider LTP is not a usable mark',()=>assert.equal(mark(f,{futures:[
 test('Expired contract with manual or provider mark stays unavailable',()=>{const t=Date.parse('2026-10-28T00:00:00Z');assert.equal(C.mark({...f,manual:5000},fixture,t).price,null);assert.equal(C.mtm([f,p1],fixture,t).total,null);});
 test('Legacy zero futures mark remains stored but unpriced',()=>{assert.equal(mark({...f,manual:0},fixture).price,null);assert.equal(mtm([{...f,manual:0}],fixture).total,null);});
 console.log(`${n} calculation checks passed. Synthetic lot size used only in tests.`);
+
+test('put bid preference never changes futures valuation',()=>{
+ const snap={...fixture,markMode:'bid',futures:[{expiry:f.expiry,lot_size:100,quote:{last_price:5000,bid:4990,...clocks}}]};
+ assert.equal(mark(f,snap).price,5000);
+});
+test('missing listed lot size and failed refresh withhold automatic marks',()=>{
+ assert.equal(mark(f,{...fixture,futures:[{expiry:f.expiry,quote:{last_price:5000}}]}).price,null);
+ assert.equal(mark(f,{...fixture,researchUnavailable:true}).price,null);
+ assert.equal(mark(p1,{...fixture,failedExpiries:[p1.expiry]}).price,null);
+ assert.equal(mark({...p1,manual:0},{...fixture,researchUnavailable:true}).price,0);
+});
+
+test('ambiguous, stale and future dated derivative observations never price automatically',()=>{
+ for(const patch of [{last_trade_at:null},{quote_as_of:'2026-10-15T09:00:00Z'},{last_trade_at:'2026-10-15T09:00:00Z'},{quote_as_of:'2026-10-15T10:01:00Z'}]){
+  assert.equal(mark(f,{...fixture,futures:[{...fixture.futures[0],quote:{...fixture.futures[0].quote,...patch}}]}).price,null);
+ }
+ assert.equal(mark(f,{...fixture,futures:[...fixture.futures,...fixture.futures]}).price,null);
+ assert.equal(mark(p1,{...fixture,option_rows:[...fixture.option_rows,fixture.option_rows[0]]}).price,null);
+});
+
+test('lot lookup refuses ambiguous, invalid or failed contract metadata',()=>{
+ assert.equal(C.lotFor(f,fixture),100);
+ assert.equal(C.lotFor(p1,fixture),100);
+ assert.equal(C.lotFor(f,{...fixture,futures:[...fixture.futures,...fixture.futures]}),null);
+ assert.equal(C.lotFor(p1,{...fixture,option_rows:[...fixture.option_rows,fixture.option_rows[0]]}),null);
+ for(const lot_size of [0,-1,1.5,'100',100001,null]){
+  assert.equal(C.lotFor(f,{...fixture,futures:[{...fixture.futures[0],lot_size}]}),null);
+ }
+ assert.equal(C.lotFor(f,{...fixture,researchUnavailable:true}),null);
+ assert.equal(C.lotFor(p1,{...fixture,failedExpiries:[p1.expiry]}),null);
+ assert.equal(C.lotFor(p1,{...fixture,chain_error:'unavailable'}),null);
+ assert.equal(C.lotFor(p1,{chains:{[p1.expiry]:fixture}}),100);
+});
+
+test('failed put chain cannot price automatic marks but explicit manual mark remains valid',()=>{
+ for(const snapshot of [{...fixture,chain_error:'unavailable'},{...fixture,option_expiry:'other',chains:{[p1.expiry]:{option_rows:fixture.option_rows,chain_error:'unavailable'}}}]){
+  assert.equal(mark(p1,snapshot).price,null);
+  assert.equal(mark({...p1,manual:0},snapshot).price,0);
+ }
+});

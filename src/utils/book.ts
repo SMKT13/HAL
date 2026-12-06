@@ -1,11 +1,50 @@
-import { A, C } from "./engine";
+import { A, C, AndroidBook, Portable, SignedRisk } from "./engine";
 export const BOOK_KEY = "hal_desk_v2";
 export const RECOVERY_KEY = "hal_before_import_v2";
+// Exact raw storage values, including legacy migration inputs. No persistent
+// recovery-ack flag may authorize a later unrelated corrupt book.
+const sourceKeys=[BOOK_KEY,"hal_positions_v1","halpos3","halpos2","halfunding","haljournal","halnotes"];
+export function bookRevision(storage: Storage): string {
+  return JSON.stringify(sourceKeys.map(k=>storage.getItem(k)));
+}
+function assertRevision(storage: Storage, expected?: string) {
+  if(expected!==undefined&&bookRevision(storage)!==expected)
+    throw Error("Saved book changed in another tab. Reload and review before writing.");
+}
+export function desktopArchive(book:any){
+  return {app:"HAL Desk",schema:2,exportedAt:new Date().toISOString(),book:A.validateBook(book)};
+}
+export async function encryptedDesktopArchive(book:any,password:string){
+  if(!globalThis.crypto?.subtle)throw Error("Encrypted backup requires a secure browser context.");
+  return Portable.seal(desktopArchive(book),password);
+}
+export async function inspectBackup(raw:any,password:string=""){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error("Invalid backup.");
+  if(raw.format===Portable.roomFormat||raw.format===Portable.aiFormat)
+    throw Error("This native Room or AI archive must be reviewed and restored in Android Atlas. Desktop does not support replacing it.");
+  if(raw.format===Portable.format){
+    if(!globalThis.crypto?.subtle)throw Error("Encrypted backup requires a secure browser context.");
+    if(!password)throw Error("Enter the backup password before selecting the file.");
+    try {raw=await Portable.unlock(raw,password);}
+    catch {throw Error("Unlock failed. Check password and archive integrity.");}
+  }else if(raw.format!==undefined)throw Error("Unsupported backup format.");
+  const doc=raw?.book??raw;
+  if(doc?.version===4){
+    // The legacy desktop schema cannot round-trip checkpoints, leg IDs,
+    // linked rollovers and all journal kinds. Never downgrade the document.
+    const review=AndroidBook.inspectSignedLedger(doc);
+    return {kind:"android" as const,legs:review.legs,journal:review.journal,history:review.history,
+      realized:review.realized,charges:review.charges,net:review.bookedNet,signedPositions:review.unsupportedRisk,
+      expiryGroups:SignedRisk.signedExpiryGroups(review.rows.map((r:any)=>r.leg),AndroidBook.istDate())};
+  }
+  return {kind:"desktop" as const,book:importBook(raw)};
+}
 export function importBook(doc: any) {
   if (!doc || typeof doc !== "object" || Array.isArray(doc))
     throw Error("Choose a HAL Desk backup.");
   if (doc.book || doc.legs) {
     let b = doc.book || doc;
+    if (b.version === 4) throw Error("Android schema 4 is read-only on desktop; use Android Atlas for restoration.");
     if (b.version === 1) b = { ...A.emptyBook(), legs: b.legs };
     return A.validateBook(b);
   }
@@ -93,18 +132,26 @@ export function loadBook(storage: Storage) {
     };
   }
 }
-export function saveBook(storage: Storage, book: any) {
+export function saveBook(storage: Storage, book: any, expected?: string) {
   const clean = A.validateBook(book);
+  assertRevision(storage,expected);
   storage.setItem(BOOK_KEY, JSON.stringify(clean));
   return clean;
 }
-export function replaceBook(storage: Storage, current: any, input: any) {
+export function replaceBook(storage: Storage, current: any, input: any, expected?: string) {
   const clean = importBook(input); // Validate everything before touching storage/state.
-  storage.setItem(
-    RECOVERY_KEY,
-    storage.getItem(BOOK_KEY) || JSON.stringify(current),
-  );
-  return saveBook(storage, clean);
+  assertRevision(storage,expected);
+  const oldRecovery=storage.getItem(RECOVERY_KEY);
+  storage.setItem(RECOVERY_KEY,storage.getItem(BOOK_KEY)??JSON.stringify(current));
+  try{return saveBook(storage,clean,expected);}
+  catch(e){
+    // Best-effort restore of the prior recovery copy. The book was not replaced.
+    try{
+      if(oldRecovery!==null)storage.setItem(RECOVERY_KEY,oldRecovery);
+      else storage.removeItem(RECOVERY_KEY);
+    }catch{/* Preserve the new pre-change recovery if rollback storage is unavailable. */}
+    throw e;
+  }
 }
 export function download(name: string, value: any, type = "application/json") {
   const blob = new Blob(
@@ -119,7 +166,5 @@ export function download(name: string, value: any, type = "application/json") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function csvCell(value: any) {
-  let s = String(value ?? "");
-  if (/^[\s]*[=+@-]/.test(s)) s = "'" + s;
-  return '"' + s.replaceAll('"', '""') + '"';
+  return AndroidBook.csvCell(value);
 }

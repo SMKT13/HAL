@@ -39,6 +39,17 @@ public class PlatformSafetyTest {
   assertFalse(settings.getAllowFileAccessFromFileURLs());assertFalse(settings.getAllowUniversalAccessFromFileURLs());
   assertFalse(settings.getJavaScriptCanOpenWindowsAutomatically());
   assertEquals(WebSettings.MIXED_CONTENT_NEVER_ALLOW,settings.getMixedContentMode());
+  assertTrue((controller.get().getWindow().getAttributes().flags&android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0);
+  android.webkit.WebResourceRequest request=new android.webkit.WebResourceRequest(){
+   public android.net.Uri getUrl(){return android.net.Uri.parse("https://example.invalid/not-a-bundled-asset");}
+   public boolean isForMainFrame(){return false;}
+   public boolean isRedirect(){return false;}
+   public boolean hasGesture(){return false;}
+   public String getMethod(){return "GET";}
+   public java.util.Map<String,String> getRequestHeaders(){return java.util.Collections.emptyMap();}
+  };
+  android.webkit.WebResourceResponse blocked=web.getWebViewClient().shouldInterceptRequest(web,request);
+  assertNotNull(blocked);assertEquals(404,blocked.getStatusCode());assertEquals(-1,blocked.getData().read());
   controller.pause().stop().destroy();
  }
 

@@ -1,4 +1,30 @@
-plugins { id 'com.android.application'; id 'com.google.protobuf' }
+plugins { id 'com.google.devtools.ksp'; id 'com.android.application'; id 'com.google.protobuf'; id 'org.jetbrains.kotlin.android'; id 'org.jetbrains.kotlin.plugin.compose' }
+// Resolve the exact Robolectric 4.14.1 SDK jars through Gradle's dependency
+// cache before the test workers start. No runtime Maven downloads or skipped SDKs.
+// Each SDK is a different version of the same Maven module. Resolve each
+// independently so Gradle conflict resolution cannot discard older SDK jars.
+def robolectricSdkVersions = [
+    '8.0.0_r4-robolectric-r1-i7',
+    '9-robolectric-4913185-2-i7',
+    '15-robolectric-12650502-i7'
+]
+def robolectricSdkJars = robolectricSdkVersions.collect { sdk ->
+    def sdkConfiguration = configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:${sdk}"))
+    sdkConfiguration.transitive = false
+    return sdkConfiguration
+}
+def robolectricSdkDir = layout.buildDirectory.dir('robolectric-sdk-jars')
+def prepareRobolectricSdks = tasks.register('prepareRobolectricSdks', Sync) {
+    robolectricSdkJars.each { sdk -> from(sdk) }
+    into(robolectricSdkDir)
+    doLast {
+        robolectricSdkVersions.each { sdk ->
+            if (!new File(robolectricSdkDir.get().asFile, "android-all-instrumented-${sdk}.jar").isFile()) {
+                throw new GradleException("Missing Robolectric SDK ${sdk}")
+            }
+        }
+    }
+}
 android {
     namespace 'in.smkt.haldesk'
     compileSdk 35
@@ -7,19 +33,23 @@ android {
         applicationId 'in.smkt.haldesk'
         minSdk 26
         targetSdk 35
-        versionCode 35
-        versionName '5.2.0'
+        versionCode 62
+        versionName '5.5.1'
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
+    kotlinOptions { jvmTarget = '17' }
+    buildFeatures { compose true }
     buildTypes { release { minifyEnabled false } }
     testOptions {
         unitTests.includeAndroidResources = true
         unitTests.all {
-            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
-            ['https.proxyHost','https.proxyPort','http.proxyHost','http.proxyPort'].each { name ->
+            dependsOn(prepareRobolectricSdks)
+            systemProperty 'robolectric.dependency.dir', robolectricSdkDir.get().asFile.absolutePath
+            systemProperty 'robolectric.offline', 'true'
+            ['https.proxyHost','https.proxyPort','http.proxyHost','http.proxyPort','javax.net.ssl.trustStore'].each { name ->
                 if (System.getProperty(name)) systemProperty name, System.getProperty(name)
             }
         }
@@ -37,7 +67,18 @@ protobuf {
     }
 }
 dependencies {
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7'
+    implementation 'androidx.room:room-ktx:2.6.1'
+    ksp 'androidx.room:room-compiler:2.6.1'
+    implementation 'androidx.work:work-runtime-ktx:2.10.0'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation platform('androidx.compose:compose-bom:2025.02.00')
+    implementation 'androidx.activity:activity-compose:1.10.1'
+    implementation 'androidx.compose.material3:material3'
     implementation 'com.google.protobuf:protobuf-javalite:3.25.5'
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     testImplementation 'org.json:json:20250517'

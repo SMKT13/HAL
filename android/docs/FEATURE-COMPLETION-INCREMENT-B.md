@@ -1,0 +1,9 @@
+# 5.5 completion increment B
+
+Verified prior baseline 796c1dd: CI 47491128417, 524 JavaScript and 57 browser checks, native build green. F01 synchronization bef79fc copies exact audited main web fixes. This increment adds:
+
+- Analysis chart: 1D (latest completed 15-minute IST session), 1W/1M/3M/1Y (7/30/90/365 calendar-day windows over actual completed daily bars). Default 1M line; selectable candles, optional volume, moving-average/position overlays and focused full-screen mode with Back/Escape. Displays latest selected bar OHLC and volume, provider 52-week fields when available, dates, source and stale state. No invented sessions or filling missing history; ranges anchored to latest completed bar, not a live-session promise. No futures candle feed added. Intraday interval choice remains in technical analysis where supported.
+- Settings: privacy, density, alert sensitivity and quiet hours now live in the same validated book preferences transaction as theme, auto-refresh and mark mode. Old local preferences are read-only fallbacks for books lacking the new optional fields. Failed database save no longer partially changes settings. Existing book import/recovery can restore saved settings; no native schema version change.
+- Deterministic range/preference tests, synthetic browser chart interaction and failed-write atomicity tests.
+
+Fresh integrated CI required. Not a signed release. R02/R03/R04/R05/R06/R07/R09, remaining native data paths, complete feature parity and device/release validation are still open. Chart improvements are partial F05; atomic settings addresses R08. Do not infer daily P&L or change financial records.

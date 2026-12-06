@@ -7,16 +7,16 @@ test('release build retains package identity, API 26 minimum and higher upgrade 
  A.match(b,/namespace\s+['"]in\.smkt\.haldesk['"]/);
  A.match(b,/minSdk\s+26\b/);
  const code=Number(b.match(/versionCode\s+(\d+)/)?.[1]);
- A.ok(code===35,'Atlas must upgrade code34');
- A.match(b,/versionName\s+['"]5\.2\.0['"]/);
+ A.ok(code===62,'Atlas must upgrade code 61');
+ A.match(b,/versionName\s+['"]5\.5\.1['"]/);
 });
 test('source version matches Gradle and npm lock metadata',()=>{
  const pkg=JSON.parse(read('package.json')),lock=JSON.parse(read('package-lock.json'));
- A.equal(pkg.version,'5.2.0');
+ A.equal(pkg.version,'5.5.1');
  A.equal(lock.version,pkg.version);
  A.equal(lock.packages[''].version,pkg.version);
  A.match(read('app/src/main/java/in/smkt/haldesk/MainActivity.java'),
-  /obj\.put\("version","5\.2\.0"\)/);
+  /obj\.put\("version","5\.5\.1"\)/);
 });
 test('private original-certificate release signing remains mandatory',()=>{
  const build=read('build.sh');
@@ -65,6 +65,32 @@ test('free Windows local verifier defaults to unsigned, requires full checks bef
  A.doesNotMatch(script,/adb\s+uninstall|pm\s+clear|gh\s+workflow\s+run/);
 });
 
+test('local release scripts run read-only legacy/Room compatibility audits',()=>{
+ const bash=read('build.sh'),win=read('scripts/local-windows-release.ps1');
+ A.ok(bash.includes("test_*.py"));
+ A.ok(win.includes("test_*.py"));
+ A.match(bash,/Python 3 required/);
+ A.match(win,/Python 3 required/);
+});
+
+test('local scripts run the audit and memory-only migration rehearsal',()=>{
+ const bash=read('build.sh'),win=read('scripts/local-windows-release.ps1');
+ const rehearsal=read('tests/rehearse_room_v2.py');
+ A.ok(bash.includes("test_*.py"));
+ A.ok(win.includes("test_*.py"));
+ A.match(rehearsal,/sqlite3\.connect\(":memory:"\)/);
+ A.match(rehearsal,/mode=ro/);
+ A.match(bash,/signing is blocked/);
+ A.match(win,/signing is blocked/);
+});
+
+test('bash release source requires finance and browser tests before Gradle packaging',()=>{
+ const src=read('build.sh');
+ A.match(src,/npm test/);
+ A.match(src,/npm run test:ui/);
+ A.ok(src.indexOf('npm test') < src.indexOf(':app:testReleaseUnitTest'));
+ A.ok(src.indexOf('npm run test:ui') < src.indexOf(':app:testReleaseUnitTest'));
+});
 test('build script resolves actual Gradle version and rejects invalid arguments', {skip:process.platform==='win32'},()=>{
  const cp=require('node:child_process');
  const version=read('app/build.gradle').match(/^\s*versionName\s+['"](\d+\.\d+\.\d+)['"]\s*$/m)[1];
@@ -79,6 +105,29 @@ test('workflow uploads the exact versioned unsigned APK and installs browser bef
  A.ok(workflow.indexOf('Install Chromium for Android browser tests')>=0);
  A.ok(workflow.indexOf('Install Chromium for Android browser tests')<workflow.indexOf('Native tests, lint and unsigned APK'));
  A.match(workflow,/HAL_UNSIGNED_ONLY=1/);
+});
+
+test('CI APK audit is explicitly unsigned and preserves the original baseline gate',()=>{
+ const verifier=read('scripts/verify-apk.py'),workflow=read('../.github/workflows/test.yml');
+ A.match(verifier,/--ci-unsigned requires --unsigned and forbids --previous/);
+ A.match(verifier,/--previous is required for original-identity release verification/);
+ A.match(verifier,/baselineCertificateVerified/);
+ A.match(workflow,/scripts\/verify-apk\.py "\$apk" --unsigned --ci-unsigned/);
+ A.match(workflow,/scripts\/audit-release-contents\.py "\$apk"/);
+ A.ok(workflow.indexOf('Audit packaged unsigned APK')<workflow.indexOf('Upload unsigned candidate and test reports'));
+ const local=read('scripts/release-5.4.sh');
+ A.match(local,/--previous "\$HAL_BASELINE_APK"/);
+ A.match(local,/HAL_ACCEPTED_UNSIGNED_SHA256/);
+ A.doesNotMatch(local,/--ci-unsigned/);
+});
+
+test('CI verifies both Android build variants before publishing unsigned artifacts',()=>{
+ const workflow=read('../.github/workflows/test.yml'),bash=read('build.sh');
+ A.match(bash,/:app:testReleaseUnitTest :app:lintRelease :app:assembleRelease/);
+ A.match(workflow,/:app:testDebugUnitTest :app:lintDebug/);
+ A.ok(workflow.indexOf('Debug native regression and lint')<workflow.indexOf('Upload unsigned candidate and test reports'));
+ A.match(workflow,/reports\/tests\/testDebugUnitTest\//);
+ A.match(workflow,/reports\/lint-results-debug\.html/);
 });
 
 test('only the canonical Android build and transpiling asset generator remain',()=>{

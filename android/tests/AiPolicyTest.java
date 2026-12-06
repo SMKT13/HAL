@@ -6,7 +6,7 @@ public final class AiPolicyTest {
     static void check(boolean ok){checks++;if(!ok)throw new AssertionError("Check "+checks);}
     static void rejects(Checked action)throws Exception {try{action.run();}catch(Exception expected){checks++;return;}throw new AssertionError("Accepted invalid input");}
     public static void main(String[] args)throws Exception {
-        check(AiPolicy.endpoint(AiPolicy.DEFAULT_MODEL).equals("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"));
+        check(AiPolicy.endpoint(AiPolicy.DEFAULT_MODEL).equals("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"));
         for(String value:new String[]{"https://evil.example/","gemini-test?key=leak","gemini-test/../../other","gemini-test#fragment","gemini-x\r\nHeader:x","models/gemini-test","gemini-","gemini-"+new String(new char[80]).replace('\0','x')})rejects(()->AiPolicy.endpoint(value));
         check(AiPolicy.model("gemini-3.5-flash-lite").equals("gemini-3.5-flash-lite"));
         check(AiPolicy.validKey("SYNTHETIC_KEY_1234567890-TEST"));

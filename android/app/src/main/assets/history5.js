@@ -54,6 +54,15 @@
     });
     return {version:1,records,revisions,imports,excludedJournalIds:excluded,excludeLegacyRealized:h.excludeLegacyRealized===true,charges:chargesRecord(h.charges)};
   }
+  // One signed execution primitive shared by historical totals and the
+  // read-only all-side valuation. Quantity remains an absolute whole number.
+  function executionPnl(leg,mark){
+    check(leg&&types.includes(leg.type)&&(leg.side===undefined||['BUY','SELL'].includes(leg.side)),'Invalid position type or side.');
+    check(Number.isSafeInteger(leg.lots)&&leg.lots>0&&leg.lots<=10000&&Number.isSafeInteger(leg.lotSize)&&leg.lotSize>0&&leg.lotSize<=100000,'Invalid position quantity.');
+    amount(leg.entry,'entry price',leg.type==='FUT'?Number.MIN_VALUE:0,1e7);
+    amount(mark,'execution or valuation price',leg.type==='FUT'?Number.MIN_VALUE:0,1e7);
+    return (mark-leg.entry)*leg.lots*leg.lotSize*(leg.side==='SELL'?-1:1);
+  }
   function totals(book) {
     const h=book.history||initial(),excluded=new Set(h.excludedJournalIds);
     const byType={FUT:0,PE:0,CE:0},journal=book.journal||[];
@@ -63,7 +72,7 @@
     function record(type,value){gross.push(value);byType[type]+=paise(value);count++;}
     h.records.forEach(r=>record(r.type,r.gross));
     for(const j of journal){
-      if(j.kind==='close'&&!excluded.has(j.id))record(j.leg.type,(j.exit-j.leg.entry)*j.leg.lots*j.leg.lotSize);
+      if(j.kind==='close'&&!excluded.has(j.id))record(j.leg.type,executionPnl(j.leg,j.exit));
       if(!h.charges||j.date>h.charges.asOf){if(j.kind==='close')fees.push(j.fees);if(j.kind==='fee')fees.push(j.amount);}
     }
     types.forEach(t=>byType[t]/=100);
@@ -163,6 +172,7 @@
     const safe=x=>{let s=String(x??'');if(typeof x==='string'&&/^\s*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
     return rows.map(row=>row.map(safe).join(',')).join('\r\n');
   }
-  const api={validate,totals,previewImport,applyImport,setCharges,correct,csv};
-  if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HAL5History=api;
-})(this);
+  const api={validate,totals,executionPnl,previewImport,applyImport,setCharges,correct,csv};
+  if(typeof module!=='undefined'&&module.exports)module.exports=api;
+  root.HAL5History=api;
+})(typeof globalThis!=='undefined'?globalThis:this);

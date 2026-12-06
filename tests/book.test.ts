@@ -9,6 +9,7 @@ import {
   csvCell,
   BOOK_KEY,
   RECOVERY_KEY,
+  bookRevision, inspectBackup, encryptedDesktopArchive,
 } from "../src/utils/book";
 class Memory {
   data = new Map<string, string>();
@@ -114,7 +115,7 @@ test("CSV handles commas, quotes, newlines and spreadsheet formulas", () => {
   assert.equal(csvCell('a,"b"\nc'), '"a,""b""\nc"');
   assert.equal(csvCell("=1+1"), '"\'=1+1"');
 });
-test("bid marking uses provider bid and never changes entry or quantities", () => {
+test("put bid preference does not change futures LTP or quantities", () => {
   const l = leg(),
     s = {
       futures: [
@@ -125,12 +126,13 @@ test("bid marking uses provider bid and never changes entry or quantities", () =
             last_price: 5100,
             bid: 5090,
             quote_as_of: "2026-10-17T04:00:00Z",
+            last_trade_at: "2026-10-17T04:00:00Z",
           },
         },
       ],
     };
   assert.equal(C.mtm([l], s, valuationTime).total, 15000);
-  assert.equal(C.mtm([l], { ...s, markMode: "bid" }, valuationTime).total, 13500);
+  assert.equal(C.mtm([l], { ...s, markMode: "bid" }, valuationTime).total, 15000);
   assert.equal(l.entry, 5000);
 });
 test("legacy realized totals survive subsequent actual close without double-counting settlements", () => {
@@ -167,6 +169,7 @@ test("full option quotes retain their own provider price and timestamp", () => {
             last_price: 100,
             bid: 99,
             quote_as_of: "2026-10-17T04:01:00Z",
+            last_trade_at: "2026-10-17T04:01:00Z",
           },
         },
       },
@@ -191,11 +194,55 @@ test("option marks never substitute retrieval time for an unknown provider time"
     };
     for (const snapshot of [chain, { chains: { [l.expiry]: chain } }]) {
       const result = C.mark(l, snapshot, valuationTime);
-      assert.equal(result.price, quote ? 100 : 90);
+      assert.equal(result.price, null);
       assert.equal(result.stamp, null);
       const bid = C.mark(l, { ...snapshot, markMode: "bid" }, valuationTime);
-      assert.equal(bid.price, quote ? 99 : 89);
+      assert.equal(bid.price, null);
       assert.equal(bid.stamp, null);
     }
   }
+});
+
+test("stale browser revisions block ordinary writes and destructive imports",()=>{
+  const s=new Memory() as any,b=A.emptyBook();
+  saveBook(s,b);const rev=bookRevision(s);
+  const newer={...b,notes:[{id:"n",title:"Newer",text:"Keep this",date:"2026-12-04"}]};
+  saveBook(s,newer,rev);const raw=s.getItem(BOOK_KEY);
+  assert.throws(()=>saveBook(s,b,rev),/another tab/);
+  assert.throws(()=>replaceBook(s,b,b,rev),/another tab/);
+  assert.equal(s.getItem(BOOK_KEY),raw);assert.equal(s.getItem(RECOVERY_KEY),null);
+});
+test("encrypted desktop backup authenticates and preserves historical charges",async()=>{
+  const b=A.emptyBook();
+  b.journal=[{id:"fee",kind:"fee",date:"2026-12-04",amount:25}];
+  const envelope=await encryptedDesktopArchive(b,"strong-test-password");
+  assert.equal(envelope.format,"HAL Atlas encrypted book");
+  assert.ok(!JSON.stringify(envelope).includes("2026-12-04"));
+  const result=await inspectBackup(envelope,"strong-test-password");
+  assert.equal(result.kind,"desktop");
+  if(result.kind==="desktop")assert.equal(result.book.journal[0].amount,25);
+  await assert.rejects(inspectBackup(envelope,"incorrect-password"),/Unlock failed/);
+});
+test("Android schema 4 review does not downgrade history or funding cash",async()=>{
+  const b={version:4,legs:[],journal:[{id:"cash",kind:"funding",date:"2026-12-04",amount:10000}],legacy:{realized:-43900,costs:50,journal:[]}};
+  const result=await inspectBackup({schema:4,book:b});
+  assert.equal(result.kind,"android");
+  if(result.kind==="android"){assert.equal(result.net,-43950);assert.equal(result.journal,1);}
+  assert.throws(()=>importBook(b),/read-only/);
+  await assert.rejects(inspectBackup({format:"HAL Atlas encrypted Room archive",version:1}),/Android Atlas/);
+});
+
+test("Android all-side schema 4 archive retains signed closed P&L in read-only review",async()=>{
+ const leg={id:"short",type:"CE",side:"SELL",expiry:"2026-12-29",strike:4500,lots:1,lotSize:150,entry:60};
+ const doc={version:4,legs:[leg],journal:[{id:"close-short",kind:"close",date:"2026-12-04",leg,exit:20,fees:25}]};
+ const result=await inspectBackup({schema:4,book:doc});
+ assert.equal(result.kind,"android");
+ if(result.kind==="android"){assert.equal(result.realized,6000);assert.equal(result.net,5975);assert.equal(result.signedPositions,true);}
+ assert.throws(()=>importBook(doc),/read-only/);
+});
+
+test("desktop CSV shares Android formula protection and preserves numeric negative values",()=>{
+  assert.equal(csvCell(-3), '"-3"');
+  assert.equal(csvCell("  =1+1"), "\"'  =1+1\"");
+  assert.equal(csvCell("\tvalue"), "\"'\tvalue\"");
 });

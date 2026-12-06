@@ -89,7 +89,9 @@ public class HistoryImportTest {
         byte[][] rejected={
             worksheet("<row><c><f>1+2</f><v>3</v></c></row>",""),
             worksheet("","TargetMode='External'"),
-            worksheet("<row r='1'><c r='A1' t='s'></c></row>","")
+            worksheet("<row r='1'><c r='A1' t='s'></c></row>",""),
+            worksheet("<row r='1'><c r='A1' t='s'><v>+0</v></c></row>",""),
+            worksheet("<row r='1'><c r='A1' t='s'><v>99999999999999999</v></c></row>","")
         };
         for(byte[] bytes:rejected){try{HistoryDocument.read(new ByteArrayInputStream(bytes),"test.xlsx");fail("untrusted worksheet accepted");}
         catch(IOException expected){assertFalse(expected.getMessage().isEmpty());}}
