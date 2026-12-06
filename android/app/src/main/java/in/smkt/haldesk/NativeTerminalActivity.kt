@@ -111,6 +111,7 @@ private fun readSnapshot(context: Context): Snapshot = try {
                         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                             CountCard("Futures",state.legs.count{it.type=="FUT"},Modifier.weight(1f))
                             CountCard("Puts",state.legs.count{it.type=="PE"},Modifier.weight(1f))
+                            CountCard("Calls",state.legs.count{it.type=="CE"},Modifier.weight(1f))
                         }
                     }
                 }
@@ -238,7 +239,7 @@ private fun readSnapshot(context: Context): Snapshot = try {
     }
     Panel("Native tradebook") {
         if(legacy) Text("Opening the native tradebook upgrades this database to Room v2 and keeps the original book and recovery records.")
-        Button(enabled=!opening,onClick={opening=true}) { Text(if(opening) "Opening…" else if(targetTab==4)"Open native alert settings" else "Open advanced portfolio") }
+        Button(enabled=!opening,onClick={opening=true}) { Text(if(opening) "Opening…" else if(targetTab==4)"Open native alert settings" else "Open portfolio editor") }
         if(message.isNotEmpty()) Text(message)
     }
 }

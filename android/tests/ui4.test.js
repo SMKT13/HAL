@@ -77,10 +77,17 @@ await check('5.5 fresh Analysis, three-tab navigation and every approved disclos
  A.deepEqual(x.errors,[]);
  A.equal(await p.evaluate(()=>calls.filter(c=>['ai','finbertInstall'].includes(c[0])).length),0);
 });
-await check('Advanced native tools use the existing Portfolio and Settings disclosures without saving holdings',async()=>{
+await check('Reviewed all-side portfolio access works from overview and book without saving holdings',async()=>{
  const before=await p.evaluate(()=>JSON.stringify(saved));
- await nav(p,'position','book');await click(p,'native-portfolio');
+ await nav(p,'position','overview');
+ A.match(await p.locator('main').innerText(),/Manage all position types/);
+ A.equal(await p.locator('[data-action="native-portfolio"]').count(),1);
+ await click(p,'native-portfolio');
  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='terminalSection'&&c[1]==='portfolio').length),1);
+ await nav(p,'position','book');
+ A.equal(await p.locator('[data-action="native-portfolio"]').count(),1);
+ await click(p,'native-portfolio');
+ A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='terminalSection'&&c[1]==='portfolio').length),2);
  await p.locator('#settings').click();await p.getByText('Alerts and notifications',{exact:true}).click();await click(p,'native-alerts');
  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='terminalSection'&&c[1]==='alerts').length),1);
  A.equal(await p.evaluate(()=>JSON.stringify(saved)),before);
@@ -821,6 +828,10 @@ await check('settings are committed atomically; a failed database write does not
   A.match(await p.locator('main').innerText(),/Financial privacy is on/);
   const prefs=await p.evaluate(()=>saved.preferences);
   A.equal(prefs.privacy,'on');A.equal(prefs.density,'Compact');A.equal(prefs.theme,'light');
+  await nav(p,'position','overview');
+  A.match(await p.locator('main').innerText(),/Financial privacy is on/);
+  A.equal(await p.locator('[data-action="native-portfolio"]').count(),0);
+  A.equal(await p.locator('[data-action="open-native-terminal"]').count(),0);
   A.deepEqual(x.errors,[]);
  }finally{await x.context.close();}
 });
