@@ -66,6 +66,7 @@ internal class NativeListedContracts(private val http:OkHttpClient){
     }
     // Discovery is read-only; the selected keys are checked separately at review.
     fun loadHal():Map<String,NativeMarkIdentity> = download(null)
+    fun verifyPosition(key:String):NativeMarkIdentity? = download(setOf(key))[key]
     private fun download(keys:Set<String>?):Map<String,NativeMarkIdentity>{
         val req=Request.Builder().url("https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz").build()
         return http.newCall(req).execute().use{response->

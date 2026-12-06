@@ -166,4 +166,21 @@ class NativeAccountingSafetyTest {
    assertThrows(IllegalArgumentException::class.java){planNativePosition(null,"fixture",edited(9,"2026-12-07"),today)}
    assertThrows(IllegalArgumentException::class.java){planNativePosition(null,"fixture",edited(4,"1.5"),today)}
  }
+
+ @Test fun selectedPositionListingMustMatchExactIdentityAndRemainActive(){
+   val today=LocalDate.parse("2026-12-06")
+   val now=Instant.parse("2026-12-06T10:00:00Z").toEpochMilli()
+   val fields=listOf("SELL","CE","2026-12-29","4400","2","150","29.45","","","2026-12-01")
+   val row=planNativePosition(null,"fixture",fields,today)
+   val target=NativeMarkIdentity("NSE_FO|123","CE","2026-12-29",150,4400.0)
+   val bound=bindNativePositionListing(row,target,now)
+   assertEquals(target,nativeMarkIdentity(JSONObject(bound.payload)))
+   assertFalse(JSONObject(row.payload).has("instrumentKey"))
+   assertThrows(IllegalArgumentException::class.java){bindNativePositionListing(row,target.copy(lotSize=100),now)}
+   assertThrows(IllegalArgumentException::class.java){bindNativePositionListing(row,target.copy(strike=4500.0),now)}
+   assertThrows(IllegalArgumentException::class.java){bindNativePositionListing(row,target.copy(type="PE"),now)}
+   assertThrows(IllegalArgumentException::class.java){bindNativePositionListing(row,target,requireNotNull(nativeExpiryTime(target.expiry))+1)}
+   assertTrue(eligibleNativePositionTargets(listOf(target,target),now).isEmpty())
+   assertEquals(listOf(target),eligibleNativePositionTargets(listOf(target,target.copy(key="NSE_FO|456",expiry="2026-11-24")),now))
+ }
 }

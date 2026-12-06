@@ -86,14 +86,14 @@ private fun targetLabel(c:NativeMarkIdentity)=c.expiry+" · "+c.type+
         dismissButton={TextButton(onClick=dismiss){Text("Cancel")}})
 }
 
-@Composable private fun RolloverTargetPicker(candidates:List<NativeMarkIdentity>,selected:NativeMarkIdentity?,onSelect:(NativeMarkIdentity)->Unit){
+@Composable internal fun RolloverTargetPicker(candidates:List<NativeMarkIdentity>,selected:NativeMarkIdentity?,prompt:String="Choose listed replacement",onSelect:(NativeMarkIdentity)->Unit){
     var expanded by remember{mutableStateOf(false)}
     var expiry by remember{mutableStateOf("")}
     var query by remember{mutableStateOf("")}
     val expiries=candidates.map{it.expiry}.distinct()
-    TextButton(onClick={expanded=!expanded}){Text(selected?.let(::targetLabel)?:"Choose listed replacement")}
+    TextButton(onClick={expanded=!expanded}){Text(selected?.let(::targetLabel)?:prompt)}
     if(expanded){
-        Text("New expiry")
+        Text("Contract expiry")
         for(d in expiries)TextButton(onClick={expiry=d;query=""}){Text((if(expiry==d)"✓ " else "")+d)}
         if(expiry.isNotEmpty()){
             val list=candidates.filter{it.expiry==expiry}

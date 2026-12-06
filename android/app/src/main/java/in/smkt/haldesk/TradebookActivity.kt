@@ -131,12 +131,25 @@ class MainViewModel(app:Application):AndroidViewModel(app){
     }
     fun test()=act{broker.test();ui.update{it.copy(message="Upstox profile connected")}}
     private val research=Research(app)
-    fun saveLeg(row:FoPositionEntity,before:FoPositionEntity?)=act{db.withTransaction{
-        snapshot()
-        require(before==null||before.id==row.id){"Position identity changed"}
-        if(before!=null)check(dao.removeVersion(before.id,before.payload)==1){"Position changed; reopen the editor"}
-        dao.insertNewPosition(row)
-    }}
+    internal suspend fun positionChoices():List<NativeMarkIdentity>{
+        val listed=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){rollMaster.loadHal()}
+        return eligibleNativePositionTargets(listed.values,System.currentTimeMillis())
+    }
+    internal suspend fun saveReviewedPosition(row:FoPositionEntity,before:FoPositionEntity?,selected:NativeMarkIdentity?){
+        val verified=if(selected==null)row else{
+            val actual=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){rollMaster.verifyPosition(selected.key)}
+            require(actual==selected){"Listed contract changed or is unavailable; reload the list"}
+            bindNativePositionListing(row,selected,System.currentTimeMillis())
+        }
+        db.withTransaction{
+            require(before==null||before.id==verified.id){"Position identity changed"}
+            if(selected!=null)require(nativeExpiryTime(selected.expiry)?.let{System.currentTimeMillis()<=it}==true){"Selected listing expired; reopen editor"}
+            snapshot()
+            if(before!=null)check(dao.removeVersion(before.id,before.payload)==1){"Position changed; reopen the editor"}
+            dao.insertNewPosition(verified)
+        }
+        ui.update{it.copy(message="Saved reviewed position",marks=emptyMap())}
+    }
     private val mcp=PublicSources(prefs)
     fun testMcp()=act{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){mcp.rpc("tools/list",JSONObject()).getJSONArray("tools")};ui.update{it.copy(message="MCP tools connected")}}
     private val repo=HalRepository(app,dao)
@@ -567,22 +580,6 @@ class TradebookActivity:ComponentActivity(){
         "log"->Form("Completed trade",listOf("Gross profit or loss","Charges","Date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->
             val g=paise(a[0].toDouble());val f=paise(a[1].toDouble());require(f>=0 && LocalDate.parse(a[2])<=LocalDate.now(ist))
             vm.recordLedger(TradeLedgerEntity(UUID.randomUUID().toString(),JSONObject().put("date",a[2]).put("kind","close").toString(),g,f))}
-        "leg"->{val before=chosen
-            val old=before?.let{JSONObject(it.payload)}?:JSONObject()
-            val id=remember(before){before?.id?:UUID.randomUUID().toString()}
-            Form(if(before==null)"Record actual HAL position" else "Correct saved HAL position",
-                listOf("BUY or SELL","FUT, CE or PE","Expiry (YYYY-MM-DD)","Strike (options)","Lots","Units per lot","Entry price","Stop-loss (optional)","Target (optional)","Entry date (optional)"),
-                listOf(old.optString("side","BUY"),old.optString("type","FUT"),old.optString("expiry"),old.optString("strike"),old.optString("lots","1"),old.optString("lotSize"),old.optString("entry"),old.optString("stop"),old.optString("target"),recordedOpeningDate(old)?.toString()?:""),
-                dismiss,review={a->
-                    val j=JSONObject(planNativePosition(before,id,a,LocalDate.now(ist)).payload)
-                    j.getString("side")+" HAL "+j.getString("type")+" · "+j.getString("expiry")+
-                    (if(j.getString("type")=="FUT")"" else " · strike "+currency(j.getDouble("strike")))+
-                    "\n"+j.getInt("lots")+" lots · "+kotlin.math.abs(quantity(j))+" units · entry "+currency(j.getDouble("entry"))+
-                    "\n"+(if(j.has("instrumentKey"))"Saved listing identity retained; fresh verification is still required." else "Manual contract; no verified listing attached.")+
-                    "\n"+(if(before==null)"Record only an actual position already held." else "This corrects the recorded position, not a close or rollover.")+
-                    " No broker order will be placed."
-                },confirmLabel=if(before==null)"Record position" else "Confirm correction"){a->
-                vm.saveLeg(planNativePosition(before,id,a,LocalDate.now(ist)),before)
-            }}
+        "leg"->NativePositionForm(vm,chosen,dismiss)
     }
 }
