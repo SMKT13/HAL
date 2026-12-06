@@ -315,3 +315,11 @@ test('historical audit: current quote requires verified fresh retrieval and trad
  A.equal(E.quoteQuality(inconsistent,{...opts,requireFresh:true,requireTrade:true}).valid,false);
  A.equal(E.quoteQuality(Q(5000),opts).fresh,true);
 });
+
+test('historical whole-lot sizing respects exact paise boundaries and never rounds up',()=>{
+ A.deepEqual(E.futuresSizing('7500','25','150'),{lots:2,units:300,lossPerLot:3750,estimatedLoss:7500,unusedBudget:0});
+ A.equal(E.futuresSizing('7499.99','25','150').lots,1);
+ A.equal(E.futuresSizing('3749.99','25','150').lots,0);
+ A.equal(E.futuresSizing('0.30','0.10','3').lots,1);
+ for(const args of [['','25','150'],['7500','0','150'],['7500','0.001','150'],['7500','25','1.5'],['7500','25',''],['7500','25','100001'],['10001','1','1'],['90071992547409.91','90071992547409.91','2']])A.throws(()=>E.futuresSizing(...args));
+});
