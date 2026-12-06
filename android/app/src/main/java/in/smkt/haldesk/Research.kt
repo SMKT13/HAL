@@ -10,11 +10,30 @@ import org.xmlpull.v1.XmlPullParser
 import java.time.LocalDate
 import kotlin.math.abs
 
-data class Strike(val strike:Double,val callOi:Long?,val callPrice:Double?,val putPrice:Double?,val putOi:Long?,val iv:Double?,val callIv:Double?=null)
-data class Chain(val expiry:String,val rows:List<Strike>){
-    val complete get()=rows.isNotEmpty() && rows.all{it.callOi!=null && it.putOi!=null}
-    val pcr get()=if(complete && rows.sumOf{it.callOi!!}>0)rows.sumOf{it.putOi!!}.toDouble()/rows.sumOf{it.callOi!!} else null
+data class Strike(val strike:Double,val callOi:Long?,val callPrice:Double?,val putPrice:Double?,val putOi:Long?,val iv:Double?,val callIv:Double?=null,
+    val callIdentity:NativeMarkIdentity?=null,val putIdentity:NativeMarkIdentity?=null,
+    val callIvAt:Long=0,val putIvAt:Long=0)
+data class Chain(val expiry:String,val rows:List<Strike>,val retrievedAt:Long=0){
+    val complete get()=rows.isNotEmpty() && rows.map{it.strike}.distinct().size==rows.size &&
+        rows.all{it.strike.isFinite()&&it.strike>0&&it.callOi!=null&&it.callOi in 0..1000000000000L&&it.putOi!=null&&it.putOi in 0..1000000000000L}
+    val pcr get()=if(complete && rows.sumOf{it.callOi!!.toDouble()}>0)rows.sumOf{it.putOi!!.toDouble()}/rows.sumOf{it.callOi!!.toDouble()} else null
     fun pain()=if(complete)rows.minByOrNull{p-> rows.sumOf{r->(p.strike-r.strike).coerceAtLeast(0.0)*r.callOi!!+(r.strike-p.strike).coerceAtLeast(0.0)*r.putOi!!}}?.strike else null
+    fun recent(now:Long)=retrievedAt>0&&now-retrievedAt in 0..120000&&(nativeExpiryTime(expiry)?.let{now<=it}==true)
+}
+internal fun nativeChainIv(chain:Chain?,position:JSONObject,now:Long):Double?{
+    val identity=nativeMarkIdentity(position)?:return null
+    if(identity.type=="FUT"||chain==null||chain.expiry!=identity.expiry||!chain.recent(now))return null
+    val row=chain.rows.singleOrNull{it.strike==identity.strike}?:return null
+    val isPut=identity.type=="PE"
+    val listed=if(isPut)row.putIdentity else row.callIdentity
+    val at=if(isPut)row.putIvAt else row.callIvAt
+    val iv=if(isPut)row.iv else row.callIv
+    // Retrieval time is not a provider observation timestamp.
+    return iv?.takeIf{listed==identity&&at>0&&now-at in 0..120000&&at<=chain.retrievedAt&&it.isFinite()&&it>0&&it<=500}
+}
+internal fun nativeChainOi(raw:JSONObject?,key:String):Long?{
+    val n=(raw?.opt(key) as? Number)?.toDouble()?:return null
+    return n.takeIf{it.isFinite()&&it in 0.0..1000000000000.0&&it==Math.rint(it)}?.toLong()
 }
 data class Article(val title:String,val url:String,val date:String)
 data class ResearchData(val chain:Chain?,val facts:Map<String,Double>,val articles:List<Article>,val note:String="")
@@ -23,7 +42,8 @@ class Research(c:Context){
     private val credentials=SecretStore(c.applicationContext)
     private val sources=PublicSources(prefs)
     private val dao=TradebookDb.get(c).book()
-    private val http=OkHttpClient.Builder().followRedirects(false).build()
+    private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(45,java.util.concurrent.TimeUnit.SECONDS).build()
+    private val listed=NativeListedContracts(http)
     private fun request(url:String,token:String?=null):String{
         val r=Request.Builder().url(url).header("User-Agent","Mozilla/5.0")
         if(token!=null)r.header("Authorization","Bearer "+token)
@@ -32,17 +52,33 @@ class Research(c:Context){
     private fun chain(token:String):Chain{
         val root="https://api.upstox.com/v2/option/"
         val key="instrument_key=NSE_EQ%7CINE066F01020"
-        val contracts=JSONObject(request(root+"contract?"+key,token)).getJSONArray("data")
-        val expiry=(0 until contracts.length()).map{contracts.getJSONObject(it).getString("expiry")}.filter{it>=LocalDate.now(ist).toString()}.min()
-        val a=JSONObject(request(root+"chain?"+key+"&expiry_date="+expiry,token)).getJSONArray("data")
-        val rows=List(a.length()){i->
-            val r=a.getJSONObject(i);val c=r.optJSONObject("call_options");val p=r.optJSONObject("put_options")
-            val cm=c?.optJSONObject("market_data");val pm=p?.optJSONObject("market_data")
-            fun oi(j:JSONObject?)=j?.takeUnless{it.isNull("oi")}?.getLong("oi")?.takeIf{it>=0}
-            fun price(j:JSONObject?)=j?.optDouble("ltp")?.takeIf{it.isFinite()&&it>=0}
-            Strike(r.getDouble("strike_price"),oi(cm),price(cm),price(pm),oi(pm),p?.optJSONObject("option_greeks")?.optDouble("iv")?.takeIf{it.isFinite()&&it>0},c?.optJSONObject("option_greeks")?.optDouble("iv")?.takeIf{it.isFinite()&&it>0})
+        val contractsDoc=JSONObject(request(root+"contract?"+key,token));require(contractsDoc.optString("status")=="success")
+        val contracts=contractsDoc.getJSONArray("data")
+        val now=System.currentTimeMillis()
+        val expiry=(0 until contracts.length()).map{contracts.getJSONObject(it)}
+            .filter{it.optString("underlying_key")==halKey||it.optString("underlying_symbol")=="HAL"}
+            .map{it.getString("expiry")}.filter{nativeExpiryTime(it)?.let{end->end>=now}==true}.min()
+        val doc=JSONObject(request(root+"chain?"+key+"&expiry_date="+expiry,token));require(doc.optString("status")=="success")
+        val retrieved=System.currentTimeMillis()
+        val a=doc.getJSONArray("data");require(a.length() in 1..5000)
+        val rawRows=(0 until a.length()).map{a.getJSONObject(it)}
+        require(rawRows.all{it.optString("underlying_key")==halKey&&it.optString("expiry")==expiry}){"Option chain identity mismatch"}
+        val keys=rawRows.flatMap{r->listOfNotNull(r.optJSONObject("call_options"),r.optJSONObject("put_options")).map{it.getString("instrument_key")}}
+        require(keys.distinct().size==keys.size){"Duplicate option contracts"}
+        val identities=listed.load(keys.toSet())
+        val rows=rawRows.map{r->
+            val strike=r.getDouble("strike_price");require(strike.isFinite()&&strike>0)
+            val c=r.optJSONObject("call_options");val p=r.optJSONObject("put_options")
+            fun identity(o:JSONObject?,type:String)=o?.optString("instrument_key")?.let{identities[it]}?.takeIf{it.type==type&&it.expiry==expiry&&it.strike==strike}
+            val ci=identity(c,"CE");val pi=identity(p,"PE")
+            val cm=c?.optJSONObject("market_data")?.takeIf{ci!=null};val pm=p?.optJSONObject("market_data")?.takeIf{pi!=null}
+            val cg=c?.optJSONObject("option_greeks")?.takeIf{ci!=null};val pg=p?.optJSONObject("option_greeks")?.takeIf{pi!=null}
+            fun price(j:JSONObject?)=(j?.opt("ltp") as? Number)?.toDouble()?.takeIf{it.isFinite()&&it>=0}
+            fun iv(j:JSONObject?)=(j?.opt("iv") as? Number)?.toDouble()?.takeIf{it.isFinite()&&it>0&&it<=500}
+            Strike(strike,nativeChainOi(cm,"oi"),price(cm),price(pm),nativeChainOi(pm,"oi"),iv(pg),iv(cg),ci,pi,MarketClient.epoch(cg?.opt("timestamp")),MarketClient.epoch(pg?.opt("timestamp")))
         }
-        return Chain(expiry,rows.sortedBy{it.strike})
+        require(rows.map{it.strike}.distinct().size==rows.size){"Duplicate option strikes"}
+        return Chain(expiry,rows.sortedBy{it.strike},retrieved)
     }
     private fun facts():Map<String,Double>{
         val r=JSONObject(request("https://query1.finance.yahoo.com/v10/finance/quoteSummary/HAL.NS?modules=summaryDetail,defaultKeyStatistics,financialData")).getJSONObject("quoteSummary").getJSONArray("result").getJSONObject(0)
@@ -71,14 +107,17 @@ class Research(c:Context){
         val a=rec.getJSONArray("data")
         val groups=(0 until a.length()).map{a.getJSONObject(it)}.groupBy{it.getString("expiryDate")}
         val fmt=java.time.format.DateTimeFormatter.ofPattern("dd-MMM-yyyy",java.util.Locale.ENGLISH)
-        val day=LocalDate.now(ist)
-        val expiry=groups.keys.map{key->key to runCatching{LocalDate.parse(key,fmt)}.getOrElse{LocalDate.parse(key)}}.filter{it.second>=day}.minBy{it.second}
+        val now=System.currentTimeMillis()
+        val expiry=groups.keys.map{key->key to runCatching{LocalDate.parse(key,fmt)}.getOrElse{LocalDate.parse(key)}}.filter{nativeExpiryTime(it.second.toString())?.let{end->end>=now}==true}.minBy{it.second}
         val rows=groups.getValue(expiry.first).map{r->
             val c=r.optJSONObject("CE");val p=r.optJSONObject("PE")
-            fun oi(o:JSONObject?)=o?.optLong("openInterest",-1)?.takeIf{it>=0}
+            fun oi(o:JSONObject?)=nativeChainOi(o,"openInterest")
             fun value(o:JSONObject?,k:String)=o?.optDouble(k)?.takeIf{it.isFinite()&&it>=0}
             Strike(r.getDouble("strikePrice"),oi(c),value(c,"lastPrice"),value(p,"lastPrice"),oi(p),value(p,"impliedVolatility")?.takeIf{it>0},value(c,"impliedVolatility")?.takeIf{it>0})
-        };return Chain(expiry.second.toString(),rows.sortedBy{it.strike})
+        }
+        require(rows.size in 1..5000&&rows.all{it.strike.isFinite()&&it.strike>0}&&rows.map{it.strike}.distinct().size==rows.size)
+        // Public rows are indicative, without independently verified lot/IV clocks.
+        return Chain(expiry.second.toString(),rows.sortedBy{it.strike},now)
     }
     suspend fun load()=withContext(Dispatchers.IO){
         val t=credentials.get("direct")

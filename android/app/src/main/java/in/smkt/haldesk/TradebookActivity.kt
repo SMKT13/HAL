@@ -221,17 +221,22 @@ class TradebookActivity:ComponentActivity(){
                     chain.rows.sortedBy{kotlin.math.abs(it.strike-(q?.price?:0.0))}.take(11).sortedBy{it.strike}.forEach{r->
                         Metric(listOf(r.callOi,r.callPrice,r.strike,r.putPrice,r.putOi).joinToString("   "){it?.toString()?:"—"})
                     }
-                    if(chain.complete){Metric("Call OI wall  "+chain.rows.maxBy{it.callOi!!}.strike);Metric("Put OI wall  "+chain.rows.maxBy{it.putOi!!}.strike)};chain.pcr?.let{Metric("PCR   %.2f".format(it))};chain.pain()?.let{Metric("Max pain   "+currency(it))}
+                    if(chain.recent(now)&&!s.research!!.note.startsWith("Cached")&&chain.complete){
+                        Metric("Call OI wall  "+chain.rows.maxBy{it.callOi!!}.strike);Metric("Put OI wall  "+chain.rows.maxBy{it.putOi!!}.strike)
+                        chain.pcr?.let{Metric("PCR   %.2f".format(it))};chain.pain()?.let{Metric("Max pain   "+currency(it))}
+                        Text("Indicative chain totals · provider observation clocks may be unavailable")
+                    }else Text("Chain aggregates unavailable: stale or incomplete observations.")
                 }}
             }
             2->{Panel("Portfolio overview"){StatTiles(listOf("Net live MTM" to (totalMtm(s.positions,freshMarks)?.let(::currency)?:"Marks pending"),"Open legs" to s.positions.size.toString()))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={chosen=null;dialog="leg"}){Text("Add leg")};OutlinedButton(onClick={vm.sync()},enabled=!s.syncBusy){Text(if(s.syncBusy)"Retrieving…" else "Review Upstox sync")}}}
                 val legs=s.positions.map{JSONObject(it.payload)}
                 if(q!=null && freshSpot!=null && legs.isNotEmpty()){
-                    val gs=legs.map{j->val iv=s.research?.takeUnless{it.note.startsWith("Cached")}?.chain?.takeIf{it.expiry==j.getString("expiry")}?.rows?.singleOrNull{it.strike==j.optDouble("strike")}?.let{if(j.optString("type")=="PE") it.iv else it.callIv}
-                        greeks(j,q.price,iv,LocalDate.now(ist))}
+                    val gs=legs.map{j->val iv=nativeChainIv(s.research?.takeUnless{it.note.startsWith("Cached")}?.chain,j,now)
+                        greeks(j,q.price,iv,LocalDate.now(ist),now)}
                     if(gs.all{it!=null})Details("Portfolio Greeks · 6.8% rate"){
                         val values=gs.filterNotNull();Metric("Delta %.2f".format(values.sumOf{it.delta}));Metric("Theta/day %.2f".format(values.sumOf{it.thetaDay}));Metric("Vega / IV point %.2f".format(values.sumOf{it.vegaPoint}))}
+                    else Text("Portfolio Greeks unavailable until every contract has verified inputs.")
                 }
                 if(q!=null && legs.isNotEmpty() && legs.map{it.getString("expiry")}.distinct().size==1){
                     Panel("Expiry payoff · ±15% around spot"){
@@ -243,8 +248,8 @@ class TradebookActivity:ComponentActivity(){
                     Metric((j.optString("source","Manual"))+" · BE "+currency(when(j.getString("type")){"FUT"->j.getDouble("entry");"CE"->j.getDouble("strike")+j.getDouble("entry");else->j.getDouble("strike")-j.getDouble("entry")}));Metric("Qty "+j.getInt("lots")*j.getInt("lotSize")+"   Avg "+currency(j.getDouble("entry")))
                     val days=LocalDate.parse(j.getString("expiry")).toEpochDay()-LocalDate.now(ist).toEpochDay()
                     Text(when{days<0->"Expired · reconcile settlement";days<=5->"Rollover window · "+days+" days";else->days.toString()+" days to expiry"})
-                    if(q!=null && freshSpot!=null){val iv=s.research?.takeUnless{it.note.startsWith("Cached")}?.chain?.takeIf{it.expiry==j.getString("expiry")}?.rows?.singleOrNull{it.strike==j.optDouble("strike")}?.let{if(j.optString("type")=="PE") it.iv else it.callIv}
-                        greeks(j,q.price,iv,LocalDate.now(ist))?.let{Metric("Δ %.2f  Θ/day %.2f  Vega %.2f".format(it.delta,it.thetaDay,it.vegaPoint))}
+                    if(q!=null && freshSpot!=null){val iv=nativeChainIv(s.research?.takeUnless{it.note.startsWith("Cached")}?.chain,j,now)
+                        greeks(j,q.price,iv,LocalDate.now(ist),now)?.let{Metric("Δ %.2f  Θ/day %.2f  Vega %.2f".format(it.delta,it.thetaDay,it.vegaPoint))}
                     }
                     freshMarks[p.id]?.let{Metric("LTP  "+currency(it.price))};for(k in listOf("stop","target"))if(!j.isNull(k))Metric(k+"  "+currency(j.getDouble(k)))
                     if(!j.isNull("strike"))Metric("Strike "+currency(j.getDouble("strike")))
