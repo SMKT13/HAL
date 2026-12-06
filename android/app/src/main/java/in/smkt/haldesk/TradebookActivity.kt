@@ -142,6 +142,9 @@ class TradebookActivity:ComponentActivity(){
     var tab by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(initialTab)}
     var dialog by remember{mutableStateOf("")}
     var chosen by remember{mutableStateOf<FoPositionEntity?>(null)}
+    var sessionReview by remember{mutableStateOf<NativeSessionReview?>(null)}
+    var reviewedInventory by remember{mutableStateOf<NativeSessionInventory?>(null)}
+    var sessionError by remember{mutableStateOf("")}
     val goals=NativeRecoveryGoals.read(s.goalRow,vm.prefs,s.ledger)
     val target=goals?.startingLoss?:0.0
     var reveal by remember{mutableStateOf(false)}
@@ -162,6 +165,9 @@ class TradebookActivity:ComponentActivity(){
     val recoveryRows=if(goals==null)emptyList() else s.ledger.filter{it.id !in anchor}.sortedBy{JSONObject(it.payload).optString("date")}
     val recovered=recoveryRows.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
     val net=s.ledger.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
+    val session=remember(s.positions,s.ledger,freshMarks,sessionReview,now){
+        nativeSessionPnl(s.positions,s.ledger,freshMarks,sessionReview,now)
+    }
     LaunchedEffect(Unit){vm.refresh()}
     Scaffold(bottomBar={DeskNav(tab){tab=it}}){pad->key(tab){Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
         TextButton(onClick={(ctx as? android.app.Activity)?.finish()}){Text("‹  HAL Atlas")}
@@ -222,8 +228,23 @@ class TradebookActivity:ComponentActivity(){
                     }else Text("Chain aggregates unavailable: stale or incomplete observations.")
                 }}
             }
-            2->{Panel("Portfolio overview"){StatTiles(listOf("Net live MTM" to (totalMtm(s.positions,freshMarks)?.let(::currency)?:"Marks pending"),"Open legs" to s.positions.size.toString()))
+            2->{Panel("Portfolio overview"){StatTiles(listOf("Net live MTM" to (totalMtm(s.positions,freshMarks)?.let(::currency)?:"Marks pending"),"Open legs" to s.positions.size.toString(),
+                "Today's P&L" to (session.net?.let{currency(it/100.0)}?:"Review required"),
+                "Lifetime net" to (totalMtm(s.positions,freshMarks)?.let{currency(net+it)}?:"Marks pending")))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={chosen=null;dialog="leg"}){Text("Add leg")};OutlinedButton(onClick={vm.sync()},enabled=!s.syncBusy){Text(if(s.syncBusy)"Retrieving…" else "Review Upstox sync")}}}
+                Panel("Trading-session review"){
+                    Text(session.reason)
+                    session.gross?.let{Metric("Session gross "+currency(it/100.0))}
+                    session.charges?.let{Metric("Actual session charges "+currency(it/100.0))}
+                    if(sessionError.isNotBlank())Text(sessionError,color=red)
+                    Text("Session review is temporary, not posted to the ledger. Confirm against the actual broker session.")
+                    TextButton(onClick={
+                        try{
+                            reviewedInventory=nativeSessionInventory(s.positions,s.ledger,LocalDate.now(ist))
+                            sessionError="";dialog="session"
+                        }catch(e:Exception){sessionError=e.message?:"Session records require review"}
+                    }){Text("Reconcile session")}
+                }
                 val legs=s.positions.map{JSONObject(it.payload)}
                 if(q!=null && freshSpot!=null && legs.isNotEmpty()){
                     val gs=legs.map{j->val iv=nativeChainIv(s.research?.takeUnless{it.note.startsWith("Cached")}?.chain,j,now)
@@ -250,7 +271,9 @@ class TradebookActivity:ComponentActivity(){
                     Row{TextButton(onClick={chosen=p;dialog="leg"}){Text("Edit")};TextButton(onClick={chosen=p;dialog="close"}){Text("Close lots & log")}}
                 }}
             }
-            3->{riskSignals(vm.prefs,s.positions,s.ledger,freshMarks,goals?.tradeCap?:0.0,goals?.dailyCap?:0.0).values.forEach{Text(it,color=red)};Panel("Recovery goal"){
+            3->{riskSignals(vm.prefs,s.positions,s.ledger,freshMarks,goals?.tradeCap?:0.0,goals?.dailyCap?:0.0).values.forEach{Text(it,color=red)}
+                if(goals!=null&&goals.dailyCap>0&&session.net!=null&&session.net/100.0<=-goals.dailyCap)Text("Reconciled session daily loss cap reached",color=red)
+                Panel("Recovery goal"){
                 val months=goals?.months?:12
                 Text(if(goals==null)"Recovery goal requires review" else if(target>0)currency((target-recovered).coerceAtLeast(0.0)) else "Set a starting loss",style=MaterialTheme.typography.headlineMedium)
                 if(target>0){Text("Remaining to breakeven");LinearProgressIndicator(progress={(recovered/target).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
@@ -307,6 +330,27 @@ class TradebookActivity:ComponentActivity(){
     }
     val dismiss={dialog=""}
     when(dialog){
+        "session"->reviewedInventory?.let{inv->
+            val previous=sessionReview?.takeIf{it.inventory==inv}
+            val names=listOf("Actual prior trading date","All actual session charges (including confirmed zero)","Type CONFIRM to reconcile against broker records")+
+                inv.rows.flatMap{g->
+                    val c=g.contract;val label=c.side+" "+c.type+" "+c.expiry+(c.strike?.let{" strike "+it}?:"")+" @ "+c.entry+" ("+g.totalLots+" lots total, "+g.closedLots+" closed)"
+                    listOf(label+" · opening lots",label+" · prior settlement/close")
+                }
+            val initial=listOf(previous?.priorDate?.toString()?:"",previous?.charges?.let{(it/100.0).toString()}?:"","")+
+                inv.rows.flatMap{g->
+                    val old=previous?.rows?.singleOrNull{it.id==g.contract.id}
+                    val suggested=g.contract.opened?.let{if(it==inv.day)0 else g.totalLots}
+                    listOf(old?.openingLots?.toString()?:suggested?.toString()?:"",old?.priorMark?.toString()?:"")
+                }
+            Form("Reconcile actual trading session",names,initial,dismiss){a->
+                val current=nativeSessionInventory(s.positions,s.ledger,LocalDate.now(ist))
+                require(current==inv){"Saved records changed; reopen the review"}
+                val rows=inv.rows.mapIndexed{i,g->NativeSessionInput(g.contract.id,a[3+2*i].toInt(),a[4+2*i].takeIf{it.isNotBlank()}?.toDouble())}
+                sessionReview=prepareNativeSession(current,LocalDate.parse(a[0]),a[1].toDouble(),rows,a[2]=="CONFIRM")
+                sessionError=""
+            }
+        }
         "alert"->Form("HAL spot alert",listOf("Condition: above / below / mtm above / mtm below","Threshold"),listOf("above",""),dismiss){a->
             val v=a[1].toDouble();require(v.isFinite() && (v>0 || a[0].startsWith("mtm")) && a[0] in listOf("above","below","mtm above","mtm below"))
             vm.saveAlert(PriceAlertEntity(UUID.randomUUID().toString(),when(a[0]){"above"->"Spot ≥";"below"->"Spot ≤";"mtm above"->"MTM ≥";else->"MTM ≤"},v,true))}
