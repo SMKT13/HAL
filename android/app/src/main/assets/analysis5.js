@@ -116,7 +116,7 @@ function build(context={},now=Date.now()){
  if(up&&down)base.scenarios.push({kind:'range',title:'Consolidation',trigger:'Price stays within '+(down?fmt(down.price):'unavailable')+' to '+(up?fmt(up.price):'unavailable'),interpretation:'Mixed evidence favours observation over assuming a trend. A range can fail in either direction.',next:'Wait for a confirmed change'});
  if(down)base.scenarios.push({kind:'bearish',title:'Support fails',trigger:'Sustained trade and preferably a completed close below '+fmt(down.price),interpretation:'A break weakens the recovery attempt; evaluate protection and exposure, not a guaranteed outcome.',next:base.levels.supports[1]?fmt(base.levels.supports[1].price):'Further support unavailable'});
  const cutoff=Date.parse(t.asOf),stories=arr(context.news).filter(n=>{
-  const p=Date.parse(n?.publishedAt||'');return typeof n?.title==='string'&&Number.isFinite(p)&&p<=now&&(!Number.isFinite(cutoff)||p>=cutoff-30*86400000);
+  const p=Date.parse(n?.publishedAt||'');return typeof n?.title==='string'&&Number.isFinite(p)&&p<=now&&day(n.publishedAt)<=asOf&&p>=cutoff-30*86400000;
  }).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,4);
  base.headlines=stories.map(n=>({title:n.title,source:n.source||'Unspecified',publishedAt:n.publishedAt,url:n.url||null,official:n.official===true,interpretation:relativeNews(n.title)}));
  if(!base.headlines.length)base.caveats.push('No date-verified recent headlines are available. Fundamental and news conclusions are withheld.');

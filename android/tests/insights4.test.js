@@ -107,3 +107,9 @@ test('legacy version-4 checkpoint remains readable with no contract mark data',(
  assert.equal(c.version,4);
  assert.deepEqual(c.positionMarks,[]);
 });
+
+test('historical audit: malformed news records cannot break grouping of valid evidence',()=>{
+ const rows=I.newsGroups([null,undefined,false,42,[],{}, {title:'HAL receives aircraft order',source:'Synthetic provider'}]);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].title,'HAL receives aircraft order');
+});
