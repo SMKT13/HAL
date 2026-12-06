@@ -234,7 +234,8 @@ class TradebookActivity:ComponentActivity(){
     var reveal by remember{mutableStateOf(false)}
     var token by remember{mutableStateOf("")}
     var now by remember{mutableLongStateOf(System.currentTimeMillis())}
-    LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(30000);now=System.currentTimeMillis()}}
+    LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(10000);now=System.currentTimeMillis()}}
+    LaunchedEffect(s.marks){now=System.currentTimeMillis()}
     var range by remember{mutableIntStateOf(63)}
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val permission=androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()){}
@@ -250,6 +251,7 @@ class TradebookActivity:ComponentActivity(){
     val recovered=recoveryRows.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
     val net=s.ledger.sumOf{java.math.BigDecimal.valueOf(it.gross,2)-java.math.BigDecimal.valueOf(it.fees,2)}.toDouble()
     val openPnl=remember(s.positions,freshMarks,now){totalMtm(s.positions,freshMarks,now)}
+    val sidedClose=remember(s.positions,freshMarks,now){nativeSidedCloseEstimate(s.positions,freshMarks,now)}
     val sessionReview=remember(s.positions,s.ledger,savedSession,now){
         NativeSessionStore.decode(savedSession,s.positions,s.ledger,now)
     }
@@ -320,6 +322,8 @@ class TradebookActivity:ComponentActivity(){
                 "Today's P&L" to (session.net?.let{currency(it/100.0)}?:"Review required"),
                 "Recorded net + open" to (openPnl?.let{currency(net+it)}?:"Review required")))
                 Text("Open P&L uses fresh exact-contract last-traded prices, not executable prices. Recorded net includes saved ledger amounts and recorded charges only; combined value is not broker-certified lifetime P&L.")
+                Metric("Indicative bid/ask close gross "+(sidedClose?.let(::currency)?:"Unavailable"))
+                Text("Longs at bid, shorts at ask; requires provider-generated quote within 30 seconds and sufficient reported top-level quantity (treated as units). Excludes charges and slippage; actual depth units and execution remain unverified.")
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={chosen=null;dialog="leg"}){Text("Add leg")};OutlinedButton(onClick={vm.sync()},enabled=!s.syncBusy){Text(if(s.syncBusy)"Retrieving…" else "Review Upstox sync")}}}
                 if(s.positions.isNotEmpty())TextButton(onClick={rolloverInventory=s.positions.toList();dialog="rollover"}){Text("Record completed rollover")}
                 Panel("Trading-session review"){
