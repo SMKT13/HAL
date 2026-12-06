@@ -35,13 +35,14 @@ private fun describe(j:JSONObject):String =
 internal fun planBrokerSync(existing:List<FoPositionEntity>,incoming:List<FoPositionEntity>,closedKeys:Set<String>):BrokerSyncPlan{
     require(existing.map{it.id}.distinct().size==existing.size)
     require(incoming.map{it.id}.distinct().size==incoming.size){"Duplicate broker contracts"}
+    require(incoming.map{contract(JSONObject(it.payload))}.distinct().size==incoming.size){"Duplicate economic broker contracts; reconcile before importing"}
     val writes=mutableListOf<FoPositionEntity>()
     val review=mutableListOf<String>()
     val conflicts=mutableListOf<String>()
     val matched=mutableSetOf<String>()
     for(row in incoming){
         val j=JSONObject(row.payload)
-        require(row.id.startsWith("NSE_FO|")&&j.optString("instrumentKey")==row.id)
+        require(row.id.matches(Regex("NSE_FO\\|[A-Za-z0-9]+"))&&j.optString("instrumentKey")==row.id)
         val economics=economic(j)
         val candidates=existing.filter{
             val p=JSONObject(it.payload)

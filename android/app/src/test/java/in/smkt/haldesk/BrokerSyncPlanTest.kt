@@ -57,4 +57,19 @@ class BrokerSyncPlanTest {
         assertTrue(planBrokerSync(listOf(row("a"),row("b")),listOf(incoming),emptySet()).conflicts.isNotEmpty())
         assertThrows(IllegalArgumentException::class.java){planBrokerSync(emptyList(),listOf(incoming,incoming),emptySet())}
     }
+    @Test fun duplicateEconomicContractsWithDifferentTokensCannotBothBeInserted(){
+        val other="NSE_FO|456"
+        assertThrows(IllegalArgumentException::class.java){planBrokerSync(emptyList(),listOf(row(key,key),row(other,other)),emptySet())}
+    }
+    @Test fun nonzeroBrokerQuantityCannotDisappearThroughIntegerTruncation(){
+        fun positions(quantity:Any,token:String=key)=org.json.JSONArray().put(JSONObject().put("exchange","NFO").put("quantity",quantity).put("instrument_token",token))
+        assertTrue(nonzeroNfoPositions(positions(0)).isEmpty())
+        assertEquals(1,nonzeroNfoPositions(positions(150)).size)
+        assertEquals(1,nonzeroNfoPositions(positions(-150)).size)
+        for(bad in listOf(0.5,-0.5,"0","150",JSONObject.NULL,1000000001L)){
+            assertThrows(Exception::class.java){nonzeroNfoPositions(positions(bad))}
+        }
+        assertThrows(Exception::class.java){nonzeroNfoPositions(positions(150,"unknown"))}
+    }
+
 }

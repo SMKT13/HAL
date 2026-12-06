@@ -13,10 +13,29 @@ import com.google.gson.JsonParser
 
 internal data class BrokerPreview(val plan:BrokerSyncPlan,val createdAt:Long,val tokenDigest:String)
 
+/** Never truncate a fractional or malformed broker quantity into a zero position. */
+internal fun brokerQuantity(p:JSONObject,name:String):Int {
+    val value=p.opt(name) as? Number ?: error("Invalid broker quantity")
+    val n=value.toDouble()
+    require(n.isFinite()&&n==Math.rint(n)&&kotlin.math.abs(n)<=1000000000.0){"Invalid broker quantity"}
+    return n.toInt()
+}
+internal fun nonzeroNfoPositions(rows:org.json.JSONArray):List<JSONObject> =
+    (0 until rows.length()).map{rows.getJSONObject(it)}.filter{
+        if(it.optString("exchange")!="NFO")false
+        else {
+            val qty=brokerQuantity(it,"quantity")
+            if(qty==0)false else {
+                require(it.optString("instrument_token").matches(Regex("NSE_FO\\|[A-Za-z0-9]+"))){"Unresolved derivative contract"}
+                true
+            }
+        }
+    }
+
 class Broker(context:Context,private val db:TradebookDb){
     private val prefs=settings(context)
     private val appContext=context.applicationContext
-    private val http=OkHttpClient.Builder().followRedirects(false).build()
+    private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(45,java.util.concurrent.TimeUnit.SECONDS).build()
     private fun tokenDigest(token:String)=java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
     private fun read(path:String, token:String?=prefs.getString("token",null)):JSONObject{
         require(path in listOf("user/profile","portfolio/short-term-positions"))
@@ -26,11 +45,12 @@ class Broker(context:Context,private val db:TradebookDb){
     }
     suspend fun test()=withContext(Dispatchers.IO){require(read("user/profile").getString("status")=="success")}
     internal suspend fun preview():BrokerPreview=withContext(Dispatchers.IO){
+        val started=android.os.SystemClock.elapsedRealtime()
         val token=prefs.getString("token",null).orEmpty()
         val response=read("portfolio/short-term-positions",token)
         require(response.optString("status")=="success"){"Broker response was not successful"}
         val rows=response.getJSONArray("data")
-        val positions=(0 until rows.length()).map{rows.getJSONObject(it)}.filter{it.optString("exchange")=="NFO" && it.optInt("quantity")!=0 && it.optString("instrument_token").startsWith("NSE_FO|")}
+        val positions=nonzeroNfoPositions(rows)
         val wanted=positions.associateBy{it.getString("instrument_token")}
         require(wanted.size==positions.size){"Multiple broker products share a contract; review them before syncing"}
         val updates=mutableListOf<FoPositionEntity>()
@@ -41,24 +61,29 @@ class Broker(context:Context,private val db:TradebookDb){
                 require(response.isSuccessful);JsonReader(GZIPInputStream(response.body!!.byteStream()).reader()).use {reader->
                     reader.beginArray()
                     while(reader.hasNext()){
-                        val c=JsonParser.parseReader(reader).asJsonObject
-                        val key=c["instrument_key"]?.asString?:continue
+                        val value=JsonParser.parseReader(reader)
+                        if(!value.isJsonObject)continue
+                        val c=value.asJsonObject
+                        val key=c["instrument_key"]?.takeIf{it.isJsonPrimitive&&it.asJsonPrimitive.isString}?.asString?:continue
                         val p=wanted[key]?:continue
                         require(resolved.add(key)){"Duplicate listed contract metadata"}
-                        if(c["underlying_symbol"]?.asString!="HAL" || c["segment"]?.asString!="NSE_FO")continue
-                        val type=c["instrument_type"].asString;require(type in listOf("FUT","PE","CE"))
-                        val rawQty=p.getDouble("quantity");val rawSize=c["lot_size"].asDouble
-                        require(rawQty.isFinite()&&rawQty==Math.rint(rawQty)&&rawQty!=0.0&&kotlin.math.abs(rawQty)<=1000000000.0&&rawSize in 1.0..100000.0&&rawSize==Math.rint(rawSize)){"Invalid broker quantity"}
-                        val qty=rawQty.toInt();val size=rawSize.toInt();require(qty%size==0)
-                        val expiry=java.time.Instant.ofEpochMilli(c["expiry"].asLong).atZone(ist).toLocalDate()
-                        val j=JSONObject().put("type",type).put("side",if(qty>0)"BUY" else "SELL").put("expiry",expiry.toString())
-                            .put("lots",kotlin.math.abs(qty)/size).put("lotSize",size).put("entry",p.getDouble("average_price"))
+                        val underlying=c["underlying_symbol"]?.takeIf{it.isJsonPrimitive&&it.asJsonPrimitive.isString}?.asString
+                        require(!underlying.isNullOrBlank()&&c["segment"]?.asString=="NSE_FO"){"Unresolved derivative identity"}
+                        if(underlying!="HAL")continue
+                        val identity=requireNotNull(listedNativeIdentity(c)){"Invalid HAL contract metadata"}
+                        val qty=brokerQuantity(p,"quantity");val size=identity.lotSize;require(qty!=0&&qty%size==0)
+                        val entry=(p.opt("average_price") as? Number)?.toDouble()?:error("Invalid broker entry")
+                        val j=JSONObject().put("type",identity.type).put("side",if(qty>0)"BUY" else "SELL").put("expiry",identity.expiry)
+                            .put("lots",kotlin.math.abs(qty)/size).put("lotSize",size).put("entry",entry)
                             .put("instrumentKey",key).put("source","UPSTOX").put("retrievedAt",System.currentTimeMillis())
-                        if(type!="FUT")j.put("strike",c["strike_price"].asDouble)
-                        if(!p.isNull("last_price"))j.put("brokerMark",p.getDouble("last_price"))
-                        if(p.optInt("overnight_quantity",-1)==0)j.put("opened",java.time.LocalDate.now(ist).toString())
+                        if(identity.type!="FUT")j.put("strike",identity.strike)
+                        // Broker last_price has no independently validated trade clock.
+                        // Do not persist it as a usable financial mark.
+                        if(!p.isNull("overnight_quantity")&&brokerQuantity(p,"overnight_quantity")==0)j.put("opened",java.time.LocalDate.now(ist).toString())
                         updates.add(FoPositionEntity(key,j.toString()))
                     }
+                    reader.endArray()
+                    require(reader.peek()==com.google.gson.stream.JsonToken.END_DOCUMENT){"Unexpected instrument master contents"}
                 }
             }
         }
@@ -68,7 +93,8 @@ class Broker(context:Context,private val db:TradebookDb){
         db.withTransaction{
             val existing=dao.positions().first()
             val closed=updates.map{it.id}.filter{dao.cached("closed/"+it)!=null}.toSet()
-            BrokerPreview(planBrokerSync(existing,updates,closed),android.os.SystemClock.elapsedRealtime(),tokenDigest(token))
+            require(android.os.SystemClock.elapsedRealtime()-started in 0..120000){"Broker preview expired; retrieve again"}
+            BrokerPreview(planBrokerSync(existing,updates,closed),started,tokenDigest(token))
         }
     }
     internal suspend fun apply(preview:BrokerPreview):Int=withContext(Dispatchers.IO){
