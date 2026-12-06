@@ -63,6 +63,11 @@ jobs:
           # Persist SDK/dependency downloads on trusted development pushes as well.
           # PR builds remain read-only, including PRs from this repository.
           cache-read-only: ${{ github.event_name == 'pull_request' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feature/hal-atlas-5.5.0-simplification') }}
+      - name: Verify root Gradle compatibility entry point
+        run: |
+          sh -n gradlew
+          bash gradlew --version | tee /tmp/hal-gradle-version.txt
+          grep -Fx 'Gradle 8.10.2' /tmp/hal-gradle-version.txt
       - name: Validate release script and source identity
         id: release
         run: |

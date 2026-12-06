@@ -1,6 +1,6 @@
 # HAL Atlas
 
-Personal research, derivatives risk and portfolio accounting for **Hindustan Aeronautics Limited (NSE: HAL)**. This repository contains two **separate** applications: the primary HAL Atlas Android app (formerly HAL Desk) and an older desktop/browser viewer. Neither application sends orders, reads broker account holdings or transfers funds.
+Personal research, derivatives risk and portfolio accounting for **Hindustan Aeronautics Limited (NSE: HAL)**. This repository contains two **separate** applications: the primary HAL Atlas Android app (formerly HAL Desk) and an older desktop/browser viewer. Neither application sends orders or transfers funds. Android supports explicitly reviewed read-only broker-position imports; it does not silently replace the saved book.
 
 ## Current release sources
 
@@ -11,27 +11,18 @@ Personal research, derivatives risk and portfolio accounting for **Hindustan Aer
 
 **The two apps do not automatically share positions, history, model outputs or subscriptions.** Export/import only through documented, validated formats. The web viewer is not the canonical Android portfolio.
 
-## Getting started on Android
+## Current navigation and scope
 
-1. HAL Atlas 5.5.1 targets Android 8.0 and later. Rehearse the upgrade on a backed-up test installation before using a phone that holds the original trading book.
-2. Open Settings to connect your read-only Upstox Analytics Token. Refresh market data and check the displayed timestamps before using marks.
-3. In **Position → Book**, review your existing legs or enter your HAL futures and protective puts. Check expiry, lots, units per lot and entry prices against your records.
-4. Use **Position** for performance, protection gaps, stress scenarios and hedge or rollover comparisons. Open **History** for completed trades, charges, funding and backups.
-5. Open **Analysis → Options Lab** to model a hypothetical strategy and track it in the PAPER journal. Use **Research** for company and market evidence and **AI Desk** for optional analysis.
+The Android app has three primary destinations: **Analysis**, **Portfolio**, and **Ask Atlas**. Settings and notifications are available from the header.
 
-Daily interpretations are now available under **Analysis → Daily Analysis** and on **Position → Overview**; the market report uses dated data and describes conditional scenarios, news implications and saved-position hedge gaps without inventing prices. See [Atlas upgrade details](android/docs/ATLAS-UPGRADE-5.2.md).
+- **Analysis:** evidence-led market review, cash and exact-expiry futures charts, technical indicators, F&O and news/company research. Missing or stale observations remain explicitly unavailable.
+- **Portfolio:** actual positions, booked and open P&L, history, risk, dated stress scenarios, completed close/rollover review, backup and recovery. Short futures and call/put editing are supported in the native terminal; the legacy WebView and desktop long-futures/protective-put editors remain guarded until full parity is verified.
+- **Ask Atlas:** local-first explanations and optional consented Gemini requests. Deterministic app calculations remain authoritative.
+- **Settings and notifications:** read-only connection settings, display preferences, diagnostic and recovery tools. Live-provider and physical-device acceptance remain release gates.
 
-See the [Android feature guide](android/README.md) for the five tabs, data sources, calculations and backup behaviour.
+The retired standalone Options Lab, Quant Lab and backtest navigation are not active product requirements. Older source and research remain recoverable through Git history. The separately developed standalone Android app (package `in.smkt.halatlas`) is not this repository's legacy package and must not be merged into it.
 
-## Android desk capabilities
-
-- **Position:** exact-contract long HAL futures and protective puts, partial closes, reconciliation, lifetime trading charges, risk and expiry gaps, multi-leg scenarios and break-even.
-- **History:** actual completed trades, broker-reviewed statement imports, charges, funding snapshots, explicit backups and recovery.
-- **Analysis / Options Lab:** expiry-specific chain, standard trading indicators, **PAPER-only** CE/PE/FUT strategies, 38 reference categories (only mathematically defined recipes can be auto-built), payoff graphs, Greek models, OI/IV snapshots, watchlist and paper journal. Opening PAPER trades freezes the position and entry snapshot in 4.6; editing requires a clone, not a retrospective rewrite.
-- **Research:** corporate disclosures, fundamentals, company news and separately sourced official NSE cash-market observations.
-- **AI Desk:** optional user-authorized Gemini calls and opt-in offline FinBERT. Deterministic calculations remain authoritative.
-
-Data quality is explicit: retrieval time is not a trade time; incomplete chains cannot produce complete PCR/max pain; expired derivative legs require reconciliation; a single future spot cannot determine the settlement of already expired puts. Options with physical settlement entail broker-specific delivery/margin obligations. No hedge, recovery plan or model output guarantees profits.
+**Authoritative status and navigation:** [remaining 5.5.1 functions](android/docs/REMAINING-FUNCTIONS-5.5.1.md), [release evidence](android/docs/RELEASE-EVIDENCE-5.5.1.md), and [repository consolidation register](docs/REPOSITORY-CONSOLIDATION.md). Historical guides describe their own versions and do not override these documents.
 
 ## Run and test
 
