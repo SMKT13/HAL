@@ -41,6 +41,41 @@ function expiryPayoff(legs,settlement,expiry){
   return sum+(l.side==='long'?1:-1)*l.quantity*(payout-l.entry);
  },0);
 }
+// Conditional expiry bounds on a common non-negative settlement axis.
+// Piecewise-linear payoff extrema occur at zero, a strike, or the infinite tail.
+function signedExpiryGroups(savedLegs,asOfDate){
+ if(!Array.isArray(savedLegs)||savedLegs.length>100||!validDate(asOfDate))throw Error('Invalid signed expiry review');
+ const ids=new Set(),groups=new Map();
+ for(const raw of savedLegs){
+  if(!raw||typeof raw.id!=='string'||!raw.id.trim()||ids.has(raw.id))throw Error('Invalid or duplicate position identity');
+  ids.add(raw.id);
+  if(raw.side!==undefined&&!['BUY','SELL'].includes(raw.side))throw Error('Invalid saved side');
+  if(!Number.isSafeInteger(raw.lots)||raw.lots<1||raw.lots>10000||!Number.isSafeInteger(raw.lotSize)||raw.lotSize<1||raw.lotSize>100000)throw Error('Invalid saved quantity');
+  if(!finite(raw.entry)||raw.entry>1e7||raw.type==='FUT'&&raw.entry<=0||raw.type!=='FUT'&&(!finite(raw.strike)||raw.strike>1e7))throw Error('Invalid saved price');
+  const l=validateLeg({...raw,quantity:raw.lots*raw.lotSize,side:raw.side==='SELL'?'short':'long'});
+  if(!groups.has(l.expiry))groups.set(l.expiry,[]);
+  groups.get(l.expiry).push(l);
+ }
+ return [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([expiry,legs])=>{
+  if(expiry<asOfDate)return {expiry,legs,available:false,reason:'Expired saved contracts require actual settlement reconciliation.'};
+  const knots=[...new Set([0,...legs.filter(l=>l.type!=='FUT').map(l=>l.strike)])].sort((a,b)=>a-b);
+  const values=knots.map(spot=>expiryPayoff(legs,spot,expiry));
+  const tailSlope=legs.filter(l=>l.type==='FUT'||l.type==='CE').reduce((n,l)=>n+l.quantity*(l.side==='short'?-1:1),0);
+  if(!Number.isSafeInteger(tailSlope)||!values.every(finite))throw Error('Payoff exceeds supported numerical range');
+  const minimum=tailSlope<0?null:Math.min(...values),maximum=tailSlope>0?null:Math.max(...values);
+  return {expiry,legs,available:true,tailSlope,minimum,maximum,
+   lossUnbounded:tailSlope<0,gainUnbounded:tailSlope>0,
+   maxLoss:minimum===null?null:Math.max(0,-minimum),
+   assumption:'All contracts in this expiry use one hypothetical non-negative underlying/futures settlement value; entry-based gross P&L excludes charges, physical settlement and margin cash flows.'};
+ });
+}
+function signedExpiryStress(group,base){
+ if(!group?.available||!finite(base)||base<=0||base>1e7)throw Error('Enter a positive hypothetical settlement base for an active expiry');
+ return [-20,-10,-5,0,5,10,20].map(change=>{
+  const settlement=base*(1+change/100);
+  return {change,settlement,gross:expiryPayoff(group.legs,settlement,group.expiry)};
+ });
+}
 function protectionCoverage(legs,throughDate,asOfDate){
  if(!Array.isArray(legs)||!validDate(throughDate)||(asOfDate!=null&&!validDate(asOfDate)))
   throw Error('invalid date or legs');
@@ -112,7 +147,7 @@ function incrementalRisk({currentMarks,scenarioMarks,quantities,sides}){
   return sum+(sides[i]==='long'?1:-1)*quantities[i]*(scenarioMarks[i]-mark);
  },0);
 }
-const api={validDate,validateLeg,intrinsic,expiryPayoff,protectionCoverage,
+const api={validDate,validateLeg,intrinsic,expiryPayoff,signedExpiryGroups,signedExpiryStress,protectionCoverage,
  protectionTimeline,settlementScenario,lifetimeNet,incrementalRisk};
 if(typeof module==='object'&&module.exports)module.exports=api;
 root.HAL5Risk=api;

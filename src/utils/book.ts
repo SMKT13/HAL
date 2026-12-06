@@ -1,4 +1,4 @@
-import { A, C, AndroidBook, Portable } from "./engine";
+import { A, C, AndroidBook, Portable, SignedRisk } from "./engine";
 export const BOOK_KEY = "hal_desk_v2";
 export const RECOVERY_KEY = "hal_before_import_v2";
 // Exact raw storage values, including legacy migration inputs. No persistent
@@ -34,7 +34,8 @@ export async function inspectBackup(raw:any,password:string=""){
     // linked rollovers and all journal kinds. Never downgrade the document.
     const review=AndroidBook.inspectSignedLedger(doc);
     return {kind:"android" as const,legs:review.legs,journal:review.journal,history:review.history,
-      realized:review.realized,charges:review.charges,net:review.bookedNet,signedPositions:review.unsupportedRisk};
+      realized:review.realized,charges:review.charges,net:review.bookedNet,signedPositions:review.unsupportedRisk,
+      expiryGroups:SignedRisk.signedExpiryGroups(review.rows.map((r:any)=>r.leg),AndroidBook.istDate())};
   }
   return {kind:"desktop" as const,book:importBook(raw)};
 }

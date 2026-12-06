@@ -2,6 +2,7 @@ import React, { useState, useRef } from "react";
 import { viewerKey, setViewerKey } from "../utils/api";
 import { importBook, inspectBackup, encryptedDesktopArchive, desktopArchive, bookRevision, download, RECOVERY_KEY } from "../utils/book";
 import { Notice, Field } from "./UI";
+import { SignedExpiryReview } from "./SignedExpiryReview";
 export function SettingsModal({
   book,
   updateBook,
@@ -170,7 +171,8 @@ export function SettingsModal({
           <h3>Android archive · read-only</h3>
           <p>{androidReview.legs} open legs · {androidReview.journal} journal entries · {androidReview.history} historical records</p>
           <p>Realised gross ₹{androidReview.realized} · charges ₹{androidReview.charges} · booked net ₹{androidReview.net}</p>
-          {androidReview.signedPositions&&<p>Includes short positions or calls. Signed accounting reviewed; risk modelling and editing are not enabled here.</p>}
+          {androidReview.signedPositions&&<p>Includes short positions or calls. Signed accounting reviewed; expiry risk is conditional, editing remains disabled.</p>}
+          <SignedExpiryReview groups={androidReview.expiryGroups}/>
           <p>Restore the original archive in Android Atlas. Desktop cannot safely edit all schema 4 records.</p>
           <button onClick={()=>setAndroidReview(null)}>Close review</button>
         </div>}
