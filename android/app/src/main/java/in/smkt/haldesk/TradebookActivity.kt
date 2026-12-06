@@ -35,6 +35,11 @@ data class DeskState(val positions:List<FoPositionEntity> = emptyList(),val book
     val quote:Quote?=null,val message:String="",val busy:Boolean=false,val research:ResearchData?=null,val marks:Map<String,ContractMark> = emptyMap(), val syncBusy:Boolean=false)
 class MainViewModel(app:Application):AndroidViewModel(app){
     private val db=TradebookDb.get(app)
+    private val appContext=app.applicationContext
+    private fun snapshot(){RoomAutoCopies.capture(appContext,db.openHelper.writableDatabase)}
+    fun saveAlert(row:PriceAlertEntity)=act{db.withTransaction{snapshot();dao.save(row)}}
+    fun removeAlert(row:PriceAlertEntity)=act{db.withTransaction{snapshot();dao.remove(row)}}
+    fun recordLedger(row:TradeLedgerEntity)=act{db.withTransaction{snapshot();dao.log(row)}}
     val dao=db.book()
     val prefs=settings(app)
     private val markFeed=Marks(app)
@@ -60,13 +65,14 @@ class MainViewModel(app:Application):AndroidViewModel(app){
     fun test()=act{broker.test();ui.update{it.copy(message="Upstox profile connected")}}
     private val research=Research(app)
     fun saveLeg(row:FoPositionEntity,before:FoPositionEntity?)=act{db.withTransaction{
+        snapshot()
         if(before!=null)check(dao.removeVersion(before.id,before.payload)==1){"Position changed; reopen the editor"}
         dao.save(row)
     }}
     private val mcp=PublicSources(prefs)
     fun testMcp()=act{kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){mcp.rpc("tools/list",JSONObject()).getJSONArray("tools")};ui.update{it.copy(message="MCP tools connected")}}
     private val repo=HalRepository(app,dao)
-    fun saveGoalSnapshot(payload:String)=act{dao.cache(CachedSnapshotEntity("recovery-goals",payload,System.currentTimeMillis()))}
+    fun saveGoalSnapshot(payload:String)=act{db.withTransaction{snapshot();dao.cache(CachedSnapshotEntity("recovery-goals",payload,System.currentTimeMillis()))}}
     private val ui=MutableStateFlow(DeskState())
     val state=combine(ui,dao.positions(),dao.ledger()){s,p,l->s.copy(positions=p,ledger=l,bookReady=true)}
         .catch{emit(ui.value.copy(message="Book unavailable: "+it.message))}
@@ -82,8 +88,9 @@ class MainViewModel(app:Application):AndroidViewModel(app){
         val gross=(exit-j.getDouble("entry"))*j.getInt("lots")*j.getInt("lotSize")*(if(j.optString("side")=="SELL")-1 else 1)
         val record=JSONObject().put("leg",j.put("id",p.id)).put("exit",exit).put("kind","close").put("date",date.toString()).put("fees",fees)
         db.withTransaction{
+            snapshot()
             check(dao.removeVersion(p.id,p.payload)==1){"Position changed; review before closing"}
-            if(j.optString("instrumentKey").isNotBlank())dao.cache(CachedSnapshotEntity("closed/"+j.getString("instrumentKey"),"{}",System.currentTimeMillis()))
+            if(j.optString("instrumentKey").matches(Regex("NSE_FO\\|[A-Za-z0-9]+")))dao.cache(CachedSnapshotEntity("closed/"+j.getString("instrumentKey"),"{}",System.currentTimeMillis()))
             dao.log(TradeLedgerEntity(UUID.randomUUID().toString(),record.toString(),paise(gross),paise(fees)))
         }
     }
@@ -252,7 +259,7 @@ class TradebookActivity:ComponentActivity(){
                     var on by remember{mutableStateOf(vm.prefs.getBoolean("monitor",false))}
                     Text("15-minute background monitor");Switch(on,{on=it;vm.prefs.edit().putBoolean("monitor",it).apply();Monitor.schedule(ctx,it)})
                     if(android.os.Build.VERSION.SDK_INT>=33)TextButton(onClick={permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)}){Text("Allow notifications")}
-                    for(a in alerts){Row{Text(a.kind+" "+currency(a.threshold));Switch(a.enabled,{vm.act{vm.dao.save(a.copy(enabled=it))}});TextButton(onClick={vm.act{vm.dao.remove(a)}}){Text("Delete")}}}
+                    for(a in alerts){Row{Text(a.kind+" "+currency(a.threshold));Switch(a.enabled,{vm.saveAlert(a.copy(enabled=it))});TextButton(onClick={vm.removeAlert(a)}){Text("Delete")}}}
                     TextButton(onClick={dialog="alert"}){Text("New alert")}
                 }
                 Details("Free data"){var yahoo by remember{mutableStateOf(vm.prefs.getBoolean("yahoo",true))};for((key,label) in listOf("nse" to "NSE Public","news" to "Google News RSS")){var active by remember{mutableStateOf(vm.prefs.getBoolean(key,true))};Text(label);Switch(active,{active=it;vm.prefs.edit().putBoolean(key,it).apply()})};Text("Yahoo Finance");Switch(yahoo,{yahoo=it;vm.prefs.edit().putBoolean("yahoo",it).apply()})}}
@@ -273,7 +280,7 @@ class TradebookActivity:ComponentActivity(){
     when(dialog){
         "alert"->Form("HAL spot alert",listOf("Condition: above / below / mtm above / mtm below","Threshold"),listOf("above",""),dismiss){a->
             val v=a[1].toDouble();require(v.isFinite() && (v>0 || a[0].startsWith("mtm")) && a[0] in listOf("above","below","mtm above","mtm below"))
-            vm.act{vm.dao.save(PriceAlertEntity(UUID.randomUUID().toString(),when(a[0]){"above"->"Spot ≥";"below"->"Spot ≤";"mtm above"->"MTM ≥";else->"MTM ≤"},v,true))}}
+            vm.saveAlert(PriceAlertEntity(UUID.randomUUID().toString(),when(a[0]){"above"->"Spot ≥";"below"->"Spot ≤";"mtm above"->"MTM ≥";else->"MTM ≤"},v,true))}
         "mcp"->Form("MCP connection",listOf("Server URL","Authorization header","Quote tool","Chain tool"),
             listOf("mcp","mcpAuth","quoteTool","chainTool").zip(listOf("","","get_stock_quote","get_option_chain")).map{vm.prefs.getString(it.first,it.second).orEmpty()},dismiss){a->
                 val e=vm.prefs.edit();listOf("mcp","mcpAuth","quoteTool","chainTool").forEachIndexed{i,k->e.putString(k,a[i])};e.apply();vm.refresh()}
@@ -286,7 +293,7 @@ class TradebookActivity:ComponentActivity(){
         "close"->Form("Record completed close",listOf("Actual exit price","Actual charges (enter 0 only if confirmed)","Completed trade date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->val v=a[0].toDouble();val f=a[1].toDouble();val date=LocalDate.parse(a[2]);require(v.isFinite()&&v>=0&&f.isFinite()&&f>=0&&date<=LocalDate.now(ist));vm.close(chosen!!,v,f,date)}
         "log"->Form("Completed trade",listOf("Gross profit or loss","Charges","Date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->
             val g=paise(a[0].toDouble());val f=paise(a[1].toDouble());require(f>=0 && LocalDate.parse(a[2])<=LocalDate.now(ist))
-            vm.act{vm.dao.log(TradeLedgerEntity(UUID.randomUUID().toString(),JSONObject().put("date",a[2]).put("kind","close").toString(),g,f))}}
+            vm.recordLedger(TradeLedgerEntity(UUID.randomUUID().toString(),JSONObject().put("date",a[2]).put("kind","close").toString(),g,f))}
         "leg"->{val old=chosen?.let{JSONObject(it.payload)}?:JSONObject()
             Form("HAL contract",listOf("BUY or SELL","FUT, CE or PE","Expiry (YYYY-MM-DD)","Strike (options)","Lots","Units per lot","Entry price","Stop-loss (optional)","Target (optional)","Entry date (optional)"),
                 listOf(old.optString("side","BUY"),old.optString("type","FUT"),old.optString("expiry"),old.optString("strike"),old.optString("lots","1"),old.optString("lotSize"),old.optString("entry"),old.optString("stop"),old.optString("target"),(recordedOpeningDate(old)?.toString()?:"")),dismiss){a->

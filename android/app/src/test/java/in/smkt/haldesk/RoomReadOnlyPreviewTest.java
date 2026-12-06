@@ -259,4 +259,36 @@ public class RoomReadOnlyPreviewTest {
   }
  }
 
+ @Test public void automaticSnapshotsAuthenticateRotateAndRollbackWithMutation()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   javax.crypto.KeyGenerator generator=javax.crypto.KeyGenerator.getInstance("AES");generator.init(256);
+   javax.crypto.SecretKey key=generator.generateKey(),wrong=generator.generateKey();
+   RoomAutoCopies.Store storage=RoomAutoCopies.store(db);
+   db.beginTransaction();
+   try{
+    for(int i=0;i<4;i++)RoomAutoCopies.capture(storage,RoomNativeArchive.read(db),key);
+    assertEquals(3,RoomAutoCopies.items(storage).length());
+    assertThrows(Exception.class,()->RoomAutoCopies.read(storage,"1",key));
+    assertThrows(Exception.class,()->RoomAutoCopies.read(storage,"4",wrong));
+    String raw=RoomAutoCopies.read(storage,"4",key);
+    assertEquals(0L,RoomArchiveReview.compare(raw,RoomNativeArchive.read(db)).getLong("conflicts"));
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+   db.beginTransaction();
+   try{
+    RoomAutoCopies.capture(storage,RoomNativeArchive.read(db),key);
+    db.execSQL("DELETE FROM FoPositionEntity");
+    // No setTransactionSuccessful: simulated failed edit rolls back both.
+   }finally{db.endTransaction();}
+   db.beginTransaction();
+   try{
+    assertEquals("4",RoomAutoCopies.items(storage).getJSONObject(0).getString("id"));
+    assertEquals("2",RoomAutoCopies.items(storage).getJSONObject(2).getString("id"));
+    assertEquals(1,RoomNativeArchive.read(db).getJSONArray("positions").length());
+    db.execSQL("UPDATE atlas_room_auto_copies SET ciphertext=zeroblob(32) WHERE id=4");
+    assertThrows(Exception.class,()->RoomAutoCopies.read(storage,"4",key));
+   }finally{db.endTransaction();}
+  }
+ }
+
 }

@@ -13,6 +13,7 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
   throw new android.database.sqlite.SQLiteDatabaseCorruptException("database_unreadable_or_unsupported");
  };
  private final int schemaAtOpen;
+ private final Context appContext;
  private long seen=-1;
  /**
   * Detect the installed database version WITHOUT opening it for mutation.
@@ -37,6 +38,7 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
   // opened when the observed version is 0 (unreadable/unsupported).
   super(context,"haldesk_book.db",null,observedSchema==1?1:2,PRESERVE_CORRUPT);
   schemaAtOpen=observedSchema;
+  appContext=context.getApplicationContext();
   if(schemaAtOpen==1||schemaAtOpen==2)setWriteAheadLoggingEnabled(true);
  }
  private void requireCompatible(){
@@ -78,7 +80,7 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
  }
  synchronized JSONObject save(String payload,long expected)throws Exception{
   JSONObject valid=BookValidator.parse(payload);if(expected<0)throw new Exception("invalid_revision");SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
-  try{if(db.getVersion()!=schemaAtOpen)throw new Exception("revision_conflict_reload_required");if(schemaAtOpen==2 && (seen<0 || seen!=AtlasCompat.serial(db)))throw new Exception("revision_conflict_reload_required");JSONObject old=read(db,"book");long rev=old.getLong("revision");if(rev!=expected)throw new Exception("revision_conflict_reload_required");if(!old.isNull("book")){
+  try{if(db.getVersion()!=schemaAtOpen)throw new Exception("revision_conflict_reload_required");if(schemaAtOpen==2 && (seen<0 || seen!=AtlasCompat.serial(db)))throw new Exception("revision_conflict_reload_required");JSONObject old=read(db,"book");long rev=old.getLong("revision");if(rev!=expected)throw new Exception("revision_conflict_reload_required");if(schemaAtOpen==2)RoomAutoCopies.capture(appContext,db);if(!old.isNull("book")){
     if(schemaAtOpen==1)archiveCurrent(db);
     db.execSQL("INSERT OR REPLACE INTO recovery SELECT * FROM book WHERE id=1");
    }
@@ -118,6 +120,21 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
    review.put("rehearsal",rehearsal);
    db.setTransactionSuccessful();return review;
   }finally{db.endTransaction();}
+ }
+ synchronized JSONObject roomAutoCopies()throws Exception{
+  if(schemaAtOpen!=2)throw new Exception("recovery_scope_unsupported");
+  SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
+  try{JSONObject out=RoomAutoCopies.list(appContext,db);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
+ }
+ synchronized JSONObject configureRoomAutoCopies(boolean enabled)throws Exception{
+  if(schemaAtOpen!=2)throw new Exception("recovery_scope_unsupported");
+  SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+  try{RoomAutoCopies.configure(appContext,db,enabled);JSONObject out=RoomAutoCopies.list(appContext,db);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
+ }
+ synchronized JSONObject reviewRoomAutoCopy(String id)throws Exception{
+  if(schemaAtOpen!=2)throw new Exception("recovery_scope_unsupported");
+  SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
+  try{JSONObject out=RoomAutoCopies.review(db,id);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
  }
  synchronized JSONObject roomEncryptedCopies()throws Exception{
   if(schemaAtOpen!=2)return new JSONObject().put("ok",true).put("supported",false);

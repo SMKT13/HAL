@@ -519,6 +519,15 @@ public final class MainActivity extends Activity {
             try{if(!foreground)throw new Exception("storage_unavailable");return books.reviewNativeArchive(raw).toString();}
             catch(Exception e){return storeFailure(e);}
         }
+        @JavascriptInterface public String roomAutoCopies(){
+            try{if(!foreground)throw new Exception("storage_unavailable");return books.roomAutoCopies().toString();}catch(Exception e){return storeFailure(e);}
+        }
+        @JavascriptInterface public String configureRoomAutoCopies(boolean enabled){
+            try{if(!foreground)throw new Exception("storage_unavailable");return books.configureRoomAutoCopies(enabled).toString();}catch(Exception e){return storeFailure(e);}
+        }
+        @JavascriptInterface public String reviewRoomAutoCopy(String id){
+            try{if(!foreground)throw new Exception("storage_unavailable");return books.reviewRoomAutoCopy(id).toString();}catch(Exception e){return storeFailure(e);}
+        }
         @JavascriptInterface public String roomEncryptedCopies(){
             try{if(!foreground)throw new Exception("storage_unavailable");return books.roomEncryptedCopies().toString();}catch(Exception e){return storeFailure(e);}
         }

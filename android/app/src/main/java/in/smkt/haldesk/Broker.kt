@@ -15,6 +15,7 @@ internal data class BrokerPreview(val plan:BrokerSyncPlan,val createdAt:Long,val
 
 class Broker(context:Context,private val db:TradebookDb){
     private val prefs=settings(context)
+    private val appContext=context.applicationContext
     private val http=OkHttpClient.Builder().followRedirects(false).build()
     private fun tokenDigest(token:String)=java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
     private fun read(path:String, token:String?=prefs.getString("token",null)):JSONObject{
@@ -77,6 +78,7 @@ class Broker(context:Context,private val db:TradebookDb){
             val closed=preview.plan.incomingKeys.filter{dao.cached("closed/"+it)!=null}.toSet()
             validateBrokerApproval(preview.plan,dao.positions().first(),closed,android.os.SystemClock.elapsedRealtime()-preview.createdAt)
             require(preview.tokenDigest==tokenDigest(prefs.getString("token",null).orEmpty())){"Connection changed; retrieve a fresh broker review"}
+            RoomAutoCopies.capture(appContext,db.openHelper.writableDatabase)
             for(row in preview.plan.writes)dao.save(row)
             preview.plan.writes.size
         }

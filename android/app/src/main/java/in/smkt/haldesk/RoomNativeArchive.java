@@ -12,9 +12,20 @@ final class RoomNativeArchive {
  static JSONObject read(SQLiteDatabase db)throws Exception{
   if(!db.inTransaction()||db.getVersion()!=2)throw new Exception("room_archive_requires_transaction");
   AtlasCompat.validateSchema(db);
+  return readRows(sql->db.rawQuery(sql,null));
+ }
+ static JSONObject read(androidx.sqlite.db.SupportSQLiteDatabase db)throws Exception{
+  if(!db.inTransaction()||db.getVersion()!=2)throw new Exception("room_archive_requires_transaction");
+  try(Cursor c=db.query("SELECT identity_hash FROM room_master_table WHERE id=42")){
+   if(!c.moveToFirst()||!"f53029bc4c6016b14152a2c56810b12d".equals(c.getString(0)))throw new Exception("room_v2_identity_mismatch");
+  }
+  return readRows(db::query);
+ }
+ private interface Query { Cursor query(String sql); }
+ private static JSONObject readRows(Query db)throws Exception{
   JSONArray positions=new JSONArray(),ledger=new JSONArray(),alerts=new JSONArray(),controls=new JSONArray();
   long bytes=0;
-  try(Cursor c=db.rawQuery("SELECT id,payload FROM FoPositionEntity ORDER BY id",null)){
+  try(Cursor c=db.query("SELECT id,payload FROM FoPositionEntity ORDER BY id")){
    while(c.moveToNext()){
     if(positions.length()>=1000)throw new Exception("room_archive_too_large");
     String id=c.getString(0),raw=c.getString(1);
@@ -22,7 +33,7 @@ final class RoomNativeArchive {
     positions.put(new JSONObject().put("id",id).put("payload",raw));
    }
   }
-  try(Cursor c=db.rawQuery("SELECT id,payload,gross,fees FROM TradeLedgerEntity ORDER BY id",null)){
+  try(Cursor c=db.query("SELECT id,payload,gross,fees FROM TradeLedgerEntity ORDER BY id")){
    while(c.moveToNext()){
     if(ledger.length()>=50000||c.getType(2)!=Cursor.FIELD_TYPE_INTEGER||c.getType(3)!=Cursor.FIELD_TYPE_INTEGER||c.getLong(3)<0)
      throw new Exception("room_archive_invalid_ledger");
@@ -32,7 +43,7 @@ final class RoomNativeArchive {
     ledger.put(new JSONObject().put("id",id).put("payload",raw).put("grossPaise",Long.toString(c.getLong(2))).put("feesPaise",Long.toString(c.getLong(3))));
    }
   }
-  try(Cursor c=db.rawQuery("SELECT id,kind,threshold,enabled FROM PriceAlertEntity ORDER BY id",null)){
+  try(Cursor c=db.query("SELECT id,kind,threshold,enabled FROM PriceAlertEntity ORDER BY id")){
    while(c.moveToNext()){
     String id=c.getString(0),kind=c.getString(1);double threshold=c.getDouble(2);
     if(alerts.length()>=10000||id==null||id.isEmpty()||kind==null||!Double.isFinite(threshold)||c.getType(3)!=Cursor.FIELD_TYPE_INTEGER||(c.getLong(3)!=0&&c.getLong(3)!=1))
@@ -43,7 +54,7 @@ final class RoomNativeArchive {
    }
   }
   // Only explicit native control records; never export arbitrary cache data.
-  try(Cursor c=db.rawQuery("SELECT id,payload,at FROM CachedSnapshotEntity WHERE id='recovery-goals' OR id LIKE 'closed/%' ORDER BY id",null)){
+  try(Cursor c=db.query("SELECT id,payload,at FROM CachedSnapshotEntity WHERE id='recovery-goals' OR id LIKE 'closed/%' ORDER BY id")){
    while(c.moveToNext()){
     String id=c.getString(0),raw=c.getString(1);
     if(controls.length()>=10000||id==null||!(id.equals("recovery-goals")||id.matches("closed/NSE_FO\\|[A-Za-z0-9]+"))||
