@@ -207,4 +207,18 @@ class NativeAccountingSafetyTest {
    assertNull(totalMtm(book,marks,now+301000))
    assertEquals(0.0,totalMtm(emptyList(),emptyMap(),now)!!,0.0)
  }
+
+ @Test fun amountOnlyHistoryRequiresActualReconciliationAndRejectsAmbiguousDuplicate(){
+    val today=LocalDate.parse("2026-12-06");val date=today.minusDays(1)
+    val row=planNativeAmountOnlyClose(-1250.25,12.5,date,today,emptyList(),true,"actual")
+    assertEquals(-125025L,row.gross);assertEquals(1250L,row.fees)
+    assertFalse(JSONObject(row.payload).has("leg"))
+    assertThrows(IllegalArgumentException::class.java){planNativeAmountOnlyClose(-1250.25,12.5,date,today,listOf(row),true,"again")}
+    assertThrows(IllegalArgumentException::class.java){planNativeAmountOnlyClose(10.0,0.0,date,today,emptyList(),false,"new")}
+    assertThrows(IllegalArgumentException::class.java){planNativeAmountOnlyClose(10.0,-0.001,date,today,emptyList(),true,"new")}
+    assertThrows(IllegalArgumentException::class.java){planNativeAmountOnlyClose(10.0,0.0,today.plusDays(1),today,emptyList(),true,"new")}
+    assertThrows(IllegalArgumentException::class.java){planNativeAmountOnlyClose(Double.NaN,0.0,date,today,emptyList(),true,"new")}
+    assertThrows(IllegalArgumentException::class.java){planNativeAmountOnlyClose(20.0,0.0,date,today,listOf(row),true,"actual")}
+    assertEquals(2000L,planNativeAmountOnlyClose(20.0,0.0,date,today,listOf(row),true,"different").gross)
+ }
 }
