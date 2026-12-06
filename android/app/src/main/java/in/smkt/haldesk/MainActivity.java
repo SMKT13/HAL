@@ -561,7 +561,11 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void minimize(){runOnUiThread(()->moveTaskToBack(true));}
         @JavascriptInterface public void ready(){runOnUiThread(()->{pageReady=true;status();openRequestedAiDesk();});}
         @JavascriptInterface public void settings(){runOnUiThread(()->showSettings());}
-        @JavascriptInterface public void terminal(){runOnUiThread(()->startActivityForResult(new Intent(MainActivity.this,NativeTerminalActivity.class), NATIVE_TERMINAL_REQUEST));}
+        @JavascriptInterface public void terminal(){terminalSection("review");}
+        @JavascriptInterface public void terminalSection(String section){
+            if(!"review".equals(section)&&!"portfolio".equals(section)&&!"alerts".equals(section))return;
+            runOnUiThread(()->startActivityForResult(new Intent(MainActivity.this,NativeTerminalActivity.class).putExtra("section",section), NATIVE_TERMINAL_REQUEST));
+        }
         @JavascriptInterface public void refresh(String expiry){MainActivity.this.refresh(expiry);}
         @JavascriptInterface public void nseRefresh(){MainActivity.this.refreshNse();}
         @JavascriptInterface public void research(String request){MainActivity.this.research(request);}

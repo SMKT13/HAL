@@ -82,3 +82,14 @@ test('read-only Room ledger breakdown rejects malformed amounts and avoids P&L c
  A.match(ui,/pending reconciliation/);
  A.match(ui,/not verified lifetime P&L/);
 });
+
+test('advanced entry routes are allowlisted and still gated by the read-only review',()=>{
+ const bridge=read('app/src/main/java/in/smkt/haldesk/MainActivity.java');
+ const native=read('app/src/main/java/in/smkt/haldesk/NativeTerminalActivity.kt');
+ A.match(bridge,/void terminalSection\(String section\)/);
+ A.match(bridge,/!"review"\.equals\(section\).*!"portfolio"\.equals\(section\).*!"alerts"\.equals\(section\)/);
+ A.match(native,/state\.ledgerRows==null\|\|state\.ledgerReconciled/);
+ A.match(native,/require\(checked\.getBoolean\("ledgerReconciled"\)\)/);
+ A.match(native,/targetTab=if\(section=="alerts"\)4 else 2/);
+ A.match(native,/putExtra\("tab",targetTab\)/);
+});

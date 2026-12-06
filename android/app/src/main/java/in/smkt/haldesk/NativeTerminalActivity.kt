@@ -36,7 +36,8 @@ class NativeTerminalActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        setContent { key(visits) { TerminalScreen(this, onClose = { finish() }) } }
+        val section=intent.getStringExtra("section").takeIf{it in listOf("portfolio","alerts","review")} ?: "review"
+        setContent { key(visits) { TerminalScreen(this, section, onClose = { finish() }) } }
     }
 }
 private val dark = Color(0xFF0A1124)
@@ -85,7 +86,8 @@ private fun readSnapshot(context: Context): Snapshot = try {
 } catch (_: Exception) {
     Snapshot(issue = "Saved book unavailable or failed validation. Nothing was changed. Use the existing recovery screen.")
 }
-@Composable private fun TerminalScreen(context: Context, onClose: () -> Unit) {
+@Composable private fun TerminalScreen(context: Context, section:String, onClose: () -> Unit) {
+    var extras by remember { mutableStateOf(section=="alerts") }
     var state by remember(context) { mutableStateOf(Snapshot(loading = true)) }
     LaunchedEffect(context) {
         state = withContext(Dispatchers.IO) { readSnapshot(context) }
@@ -114,6 +116,11 @@ private fun readSnapshot(context: Context): Snapshot = try {
                 }
                 if(state.loading)LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.issue?.let { message -> Panel("Data status"){Text(message,color=muted)} }
+                if(!state.loading&&state.readable&&(state.ledgerRows==null||state.ledgerReconciled)){
+                    TradebookLauncher(context, legacy=state.ledgerRows==null, targetTab=if(section=="alerts")4 else 2)
+                }else if(!state.loading){
+                    Panel("Review only"){Text("Editing is unavailable until the saved book passes reconciliation. Existing records remain intact.",color=muted)}
+                }
                 Panel("Saved open contracts") {
                     if(!state.loading&&state.legs.isEmpty())Text("No saved contracts to display.",color=muted)
                     state.legs.forEach { leg ->
@@ -152,6 +159,8 @@ private fun readSnapshot(context: Context): Snapshot = try {
                         Text("Ledger totals are raw saved entries, not verified lifetime P&L or a market valuation. Reconcile original history, charges and completed contracts before relying on them.", color=muted, fontSize=12.sp)
                     }
                 }
+                TextButton(onClick={extras=!extras}){Text(if(extras)"Hide additional native tools" else "Additional native tools")}
+                if(extras){
                 Panel("AI Intelligence Desk") {
                     Text("Read saved AI reports in a native interface, or open the consent-protected Gemini brief and conversation.",
                         color = muted, fontSize = 12.sp)
@@ -159,15 +168,9 @@ private fun readSnapshot(context: Context): Snapshot = try {
                         context.startActivity(android.content.Intent(context, NativeAiDeskActivity::class.java))
                     }) { Text("Open native AI Desk") }
                 }
-                Panel("Analysis and market data"){
-                    Text("Open the full desk for verified Upstox/NSE quotes, hedge scenarios and lifetime P&L.",color=muted)
-                    Text("This preview does not substitute the HAL spot price for futures or option marks.",color=cyan,fontSize=12.sp)
-                    Button(onClick=onClose){Text("Return to full HAL analysis")}
-                }
-                if (state.readable && (state.ledgerRows == null || state.ledgerReconciled)) {
-                    TradebookLauncher(context, legacy=state.ledgerRows==null)
-                }
                 PriceAlertsPanel(context)
+                }
+                Text("This preview does not substitute the HAL spot price for futures or option marks. Return to the full desk for analysis and Ask Atlas.",color=muted,fontSize=12.sp)
                 Text("Broker access is read-only. Portfolio edits are saved on this device.",color=muted,fontSize=11.sp)
             }
         }
@@ -217,7 +220,7 @@ private fun readSnapshot(context: Context): Snapshot = try {
     }
 }
 
-@Composable private fun TradebookLauncher(context:Context, legacy:Boolean) {
+@Composable private fun TradebookLauncher(context:Context, legacy:Boolean,targetTab:Int) {
     var opening by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     if(opening) LaunchedEffect(Unit) {
@@ -228,14 +231,14 @@ private fun readSnapshot(context: Context): Snapshot = try {
                 val checked=requireNotNull(RoomReadOnlyPreview.read(context))
                 require(checked.getBoolean("ledgerReconciled"))
             }
-            context.startActivity(android.content.Intent(context,TradebookActivity::class.java))
+            context.startActivity(android.content.Intent(context,TradebookActivity::class.java).putExtra("tab",targetTab))
         } catch (e:Exception) {
             message="Could not open the verified native book. Return to the full desk to review your saved data."
         } finally { opening=false }
     }
     Panel("Native tradebook") {
         if(legacy) Text("Opening the native tradebook upgrades this database to Room v2 and keeps the original book and recovery records.")
-        Button(enabled=!opening,onClick={opening=true}) { Text(if(opening) "Opening…" else "Open native tradebook") }
+        Button(enabled=!opening,onClick={opening=true}) { Text(if(opening) "Opening…" else if(targetTab==4)"Open native alert settings" else "Open advanced portfolio") }
         if(message.isNotEmpty()) Text(message)
     }
 }

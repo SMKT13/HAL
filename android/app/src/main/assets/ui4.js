@@ -735,6 +735,7 @@ function workspace(m,l,r){
  const home=group==='position'?'overview':'analysis';
  const sectionBody=key=>{
    if(group==='technicals')return research(m,key);
+   if(key==='book')return position(m,l,r)+card('Advanced portfolio tools','<p class="fine">Use the native tradebook for short futures, calls, account-position synchronization and native-only records. The saved book is reviewed before editing is enabled.</p>',btn('native-portfolio','Review native portfolio','class="text-button"'));
    if(key==='history')return historyView.view();
    if(key==='break-even')return recoveryView.cards(true)+recoveryView.form();
    if(key==='stress'){ui.plan=ui.adjustmentOpen?'compare':'stress';return '<div class="toolbar">'+btn('stress-mode',ui.adjustmentOpen?'Return to stress test':'Compare an adjustment')+'</div>'+plan(m);}
@@ -996,7 +997,7 @@ function settings(){
  const appearance=privacy+density+select('theme','Theme',[['dark','Dark'],['light','Light'],['amoled','AMOLED'],['system','System']],book.preferences.theme);
  const alerts=select('alert-sensitivity','Sensitivity',['Essential','Balanced','Detailed'].map(x=>[x,x]),readDisplayPreference('sensitivity','Balanced'))+
  '<label><input id="quiet-hours" type="checkbox" '+(readDisplayPreference('quiet','on')==='on'?'checked':'')+'>Quiet hours · 10 PM–8 AM IST (market alerts)</label>'+
- '<p class="fine">Market alerts use a 60-minute per-trigger cooldown. Expiry/settlement warnings remain visible in the inbox. Foreground observations only; background delivery is not guaranteed.</p>'+btn('review-alerts','View notifications');
+ '<p class="fine">Market alerts use a 60-minute per-trigger cooldown. Expiry/settlement warnings remain visible in the inbox. Foreground observations only; background delivery is not guaranteed.</p>'+btn('review-alerts','View notifications')+(readDisplayPreference('privacy','off')==='on'?'':btn('native-alerts','Review native background alerts'));
  const backup='<p>Password-protected saved book. Legacy JSON imports are supported. Store an independent copy off the device.</p>'+btn('export','Export book')+btn('import','Import book')+btn('room-archive','Preserve native Room records')+btn('room-local-list','Native encrypted recovery copies')+btn('recovery','Recovery copies')+btn('csv','Journal CSV');
  modal('HAL Atlas · Settings',category('Data connections',data)+category('AI and privacy',btn('ai-settings','Gemini settings'))+category('Alerts and notifications',alerts)+category('Appearance',appearance)+category('Backup and restore',backup)+category('About and diagnostics',row('HAL Atlas','5.5.1 (62)')+btn('health','Data health')+btn('diagnostics','Export redacted diagnostics')),'Save preferences',()=>{commit({...book,preferences:{...book.preferences,privacy:$('financial-privacy').checked?'on':'off',density:text('display-density'),sensitivity:text('alert-sensitivity'),quiet:$('quiet-hours').checked?'on':'off',theme:text('theme'),markMode:text('mark-mode'),auto:$('auto-refresh').checked}});});
 }
@@ -1181,6 +1182,8 @@ Object.assign(actions,{
  'local-suggest':b=>answerOnDevice(suggestedQuestions[Number(b.dataset.questionIndex)]),
  'switch-research':()=>navigate('ai',ui.aiPage==='deep'?'assistant':'deep'),
  'open-native-terminal':()=>native('terminal'),
+ 'native-portfolio':()=>{if(readDisplayPreference('privacy','off')==='on')throw Error('Turn off financial privacy before opening private records.');native('terminalSection','portfolio');},
+ 'native-alerts':()=>{if(readDisplayPreference('privacy','off')==='on')throw Error('Turn off financial privacy before opening private records.');closeModal();native('terminalSection','alerts');},
  'analysis-refresh':()=>{request('candles','D',true);request('news','D',true);request('filings','D',true);request('fundamentals','D',true);request('context','D',true);refresh(false);},
  'go-company':()=>navigate('research','company'),'go-compare':()=>{navigate('position','stress');ui.adjustmentOpen=true;render();},
  'stress-mode':()=>{ui.adjustmentOpen=!ui.adjustmentOpen;ui.reduction=null;render();},
