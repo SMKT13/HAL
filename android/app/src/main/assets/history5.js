@@ -79,6 +79,15 @@
     const realized=total(gross),charges=total(fees);
     return {realized,charges,net:total([realized,-charges]),byType,count,legacyGross,chargesConfirmed:!!h.charges,hasHistory:!!(count||h.charges||book.legacy||charges)};
   }
+  // Legacy amount-only settlement entries are retained separately from the
+  // current journal. They are cash observations, never realized P&L.
+  function cashMovements(book){
+    const current=book.journal||[],legacy=book.legacy?.journal||[];
+    const currentSettlements=total(current.filter(j=>j.kind==='settlement').map(j=>j.amount));
+    const legacySettlements=total(legacy.filter(j=>j.kind==='settlement').map(j=>j.amount));
+    return {currentSettlements,legacySettlements,settlements:total([currentSettlements,legacySettlements]),
+      funding:total(current.filter(j=>j.kind==='funding').map(j=>j.amount))};
+  }
   function normalized(payload){
     check(payload&&['incremental','cumulative'].includes(payload.mode),'Choose incremental or cumulative source coverage.');
     const sourceId=text(payload.sourceId,'source ID',160),sourceName=text(payload.sourceName,'source name');
@@ -172,7 +181,7 @@
     const safe=x=>{let s=String(x??'');if(typeof x==='string'&&/^\s*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
     return rows.map(row=>row.map(safe).join(',')).join('\r\n');
   }
-  const api={validate,totals,executionPnl,previewImport,applyImport,setCharges,correct,csv};
+  const api={validate,totals,cashMovements,executionPnl,previewImport,applyImport,setCharges,correct,csv};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.HAL5History=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

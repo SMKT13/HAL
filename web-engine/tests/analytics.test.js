@@ -77,3 +77,8 @@ test('Older missing journal IDs are stable and do not silently collide with supp
  b.journal=[row,{...row,id:'legacy-import-row-0'}];
  assert.throws(()=>A.validateBook(b),/Duplicate or invalid journal identifier/);
 });
+
+test('historical imported cash is included without counting it as desktop trading profit',()=>{
+ const b={legs:[],legacy:{realized:0,costs:0,journal:[{id:'old',kind:'settlement',amount:250,date:'2026-10-01'}]},journal:[{id:'new',kind:'settlement',amount:-40,date:'2026-10-20'},{id:'charge',kind:'fee',amount:7,date:'2026-10-20'}]};
+ const l=A.ledger(b,{},now);assert.equal(l.settlements,210);assert.equal(l.realized,0);assert.equal(l.charges,7);assert.equal(l.net,-7);
+});

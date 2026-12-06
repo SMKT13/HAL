@@ -99,9 +99,9 @@ function closeLeg(book,index,lots,exit,fees,date){
 function ledger(book,s,now=Date.now()){
  const journal=checkedJournalIds(book.journal||[],'ledger-row'),closed=journal.filter(j=>j.kind==='close');
  const history=History.validate(book.history,{...book,journal});
- const {realized,charges}=History.totals({...book,journal,history});
+ const {realized,charges}=History.totals({...book,journal,history}),cash=History.cashMovements({...book,journal});
  const open=C.mtm(book.legs||[],s,now);
- return {realized,charges,open:open.total,net:open.complete||!book.legs.length?realized+(open.total||0)-charges:null,settlements:sum(journal.filter(j=>j.kind==='settlement').map(j=>j.amount)),netPutPremium:sum(closed.filter(j=>j.leg.type==='PE'&&!history.excludedJournalIds.includes(j.id)).map(j=>(j.leg.entry-j.exit)*j.leg.lots*j.leg.lotSize))+sum(book.legs.filter(l=>l.type==='PE').map(l=>l.entry*l.lots*l.lotSize))};
+ return {realized,charges,open:open.total,net:open.complete||!book.legs.length?realized+(open.total||0)-charges:null,settlements:cash.settlements,netPutPremium:sum(closed.filter(j=>j.leg.type==='PE'&&!history.excludedJournalIds.includes(j.id)).map(j=>(j.leg.entry-j.exit)*j.leg.lots*j.leg.lotSize))+sum(book.legs.filter(l=>l.type==='PE').map(l=>l.entry*l.lots*l.lotSize))};
 }
 function hedgePreferences(input={},required=false){
  const p={budget:null,maxLoss:null,protectThrough:null,buyFees:0,exitFees:0,slippage:0.5,maxSpread:10,ivShift:0,rate:6,dividend:0};
