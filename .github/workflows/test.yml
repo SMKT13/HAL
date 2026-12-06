@@ -151,3 +151,51 @@ jobs:
           path: qa/*.png
           retention-days: 7
           if-no-files-found: warn
+      - name: Build separately installed parallel candidate
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/hal-atlas-parallel-install'
+        working-directory: android
+        run: |
+          set -euo pipefail
+          bash gradlew --no-daemon -PhalParallelInstall=true :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          out="$RUNNER_TEMP/hal-parallel"
+          mkdir -p "$out"
+          "$bt/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/hal-parallel-unsigned.apk"
+          "$bt/aapt" dump badging "$RUNNER_TEMP/hal-parallel-unsigned.apk" > "$out/identity.txt"
+          grep -F "package: name='in.smkt.haldesk.parallel' versionCode='62' versionName='5.5.1'" "$out/identity.txt"
+          grep -Fx "application-label:'HAL Atlas Parallel'" "$out/identity.txt"
+          python3 -E scripts/audit-release-contents.py "$RUNNER_TEMP/hal-parallel-unsigned.apk" > "$out/content-audit.txt"
+      - name: Sign parallel trial APK with fresh disposable key
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/hal-atlas-parallel-install'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keydir=$(mktemp -d "$RUNNER_TEMP/hal-parallel-key.XXXXXX")
+          trap 'rm -rf "$keydir"' EXIT
+          export HAL_TRIAL_PASSWORD=$(openssl rand -hex 32)
+          keytool -genkeypair -keystore "$keydir/parallel.p12" -storetype PKCS12 -storepass:env HAL_TRIAL_PASSWORD -keypass:env HAL_TRIAL_PASSWORD -alias hal-parallel-trial -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=HAL Atlas Parallel Trial" -noprompt
+          expected=$(keytool -exportcert -keystore "$keydir/parallel.p12" -storepass:env HAL_TRIAL_PASSWORD -alias hal-parallel-trial | sha256sum | cut -d ' ' -f 1)
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          out="$RUNNER_TEMP/hal-parallel"
+          apk="$out/HAL-Atlas-Parallel-5.5.1-TRIAL.apk"
+          "$bt/apksigner" sign --ks "$keydir/parallel.p12" --ks-key-alias hal-parallel-trial --ks-pass env:HAL_TRIAL_PASSWORD --key-pass env:HAL_TRIAL_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true --out "$apk" "$RUNNER_TEMP/hal-parallel-unsigned.apk"
+          unset HAL_TRIAL_PASSWORD
+          "$bt/apksigner" verify --verbose --print-certs "$apk" > "$out/signature-verification.txt"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$out/signature-verification.txt"
+          grep -Fx 'Number of signers: 1' "$out/signature-verification.txt"
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$out/signature-verification.txt"
+          grep -Fx 'Verified using v3 scheme (APK Signature Scheme v3): true' "$out/signature-verification.txt"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt" dump badging "$apk" | grep -F "package: name='in.smkt.haldesk.parallel' versionCode='62' versionName='5.5.1'"
+          (cd "$out" && sha256sum HAL-Atlas-Parallel-5.5.1-TRIAL.apk > SHA256SUMS.txt)
+          git rev-parse HEAD > "$out/source-commit.txt"
+          printf '%s\n' 'TRIAL ONLY: disposable signing key destroyed; future APKs cannot update this installation. Keep real records in the existing app. No populated-device or provider certification.' > "$out/TRIAL-WARNING.txt"
+      - name: Upload signed parallel trial only
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'feature/hal-atlas-parallel-install'
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAL-Atlas-Parallel-5.5.1-TRIAL
+          path: ${{ runner.temp }}/hal-parallel/
+          retention-days: 7
+          if-no-files-found: error
