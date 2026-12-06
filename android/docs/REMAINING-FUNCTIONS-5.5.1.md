@@ -1,0 +1,39 @@
+# Remaining function register — 5.5.1
+Verified integrated baseline da09df0d, CI 47616483962. This is a targeted source/docs review and prioritization of the 31-item delegated acceptance scope, not a new full executable/device acceptance run. Existing work is retained. Status: present = implementation located, not blanket feature certification; partial = material known gap; gate = release acceptance evidence required. No reintroduction of retired standalone options lab/backtest routes.
+
+| # | Function | Current disposition / next evidence |
+|---|---|---|
+| 1 | Market overview | Present: HAL spot, futures, benchmark context and source clocks; verify live fields on device. |
+| 2 | Price charts | Partial: cash candle/line/ranges/volume/fullscreen; this increment EMA20/50/SMA200 overlays; exact-expiry futures candle source still missing. |
+| 3 | Daily intelligent analysis | Present: analysis5 and analysis-ui5, local evidence/levels/scenarios; live freshness acceptance required. |
+| 4 | Technical indicators | Partial: engine4 multi-frame RSI/MACD/ATR/Bollinger/MFI/volatility/pivots; new EMA20/50 and Wilder ADX/DI; verify timeframe controls and provider VWAP semantics. |
+| 5 | F&O / option chain | Partial: listed futures, calls/puts, quote fields, native identity/IV guards; full-chain aggregates and dated Greeks need provider acceptance. |
+| 6 | Fundamentals | Partial: provider statements, ratios and business notes; automated authoritative backlog/execution extraction not established. |
+| 7 | News/disclosures | Present: newsroom filters, bookmarks, official filings and daily material headlines; live materiality/source acceptance. |
+| 8 | Portfolio P&L | Partial: history5/portfolio5 and native reviewed sessions; session persistence/automated prior settlement/charges not established. |
+| 9 | Active positions | Partial: main long FUT/PE, native short/CE; unified all-side editor not established. |
+| 10 | Trade recording | Present: actual partial/full close with atomic native inventory; native-only interchange still restricted. |
+| 11 | Journal/history | Present: history-ui5, imported history, CSV; native-only journal reconciliation still requires review. |
+| 12 | Broker sync | Partial: reviewed native and main previews, separated credentials; authenticated account test outstanding. |
+| 13 | Risk/coverage | Present: risk5/expiry5 and native nominal coverage; mixed-expiry and short/call model gaps. |
+| 14 | Hedge finder | Present: engine4/hedge5; confirm three differentiated ranked alternatives with actual liquidity and costs. |
+| 15 | Stress testing | Present: engine4 scenario/payoff; exact all-side mixed-expiry parity not established. |
+| 16 | Rollover | Present: rollover5 and native linked bundles; native listed-contract picker still missing. |
+| 17 | Recovery | Present: recovery5/recovery-ui5/native goals; verify actual historical opening balance on isolated private data. |
+| 18 | Capital/funding | Partial: manual snapshots/goals; verified broker margin/funds and cash reconciliation not established. |
+| 19 | Local intelligence | Present: local evidence and Ask Atlas local answer path. |
+| 20 | AI assistant | Present: optional Gemini, native and primary desk; authenticated consent/request test outstanding. |
+| 21 | Deep research | Present: six-perspective workflow; external source quality and live provider test outstanding. |
+| 22 | Conversation history | Present: encrypted local history, search/title/pin/delete; retention/restore device validation required. |
+| 23 | Consent/usage | Present: AiDailyBudget default 20, 1–60 configurable, scoped portfolio/history consent. |
+| 24 | Data/credentials | Partial: centralized Upstox roles and provider alternatives; authenticated and credential migration tests outstanding. |
+| 25 | Alerts | Partial: foreground inbox, native WorkManager safeguards; persistent reviewed session daily-loss alert not established. |
+| 26 | Backup | Partial: encrypted book/Room/AI archives, recovery copies, desktop encrypted interchange; complete native/desktop bidirectional editing not supported. |
+| 27 | Appearance/privacy | Present: three tabs, display preferences, secure native screens; real device/accessibility/privacy checks needed. |
+| 28 | Diagnostics | Present: redacted diagnostic export and data health; verify installed output. |
+| 29 | Native consolidation | Partial: focused entry routes; safe separate native-only path retained until all-side compatibility established. |
+| 30 | Desktop/web | Partial: shared historical ledger, read-only v4 review, stale write protection; full schema/valuation parity and atomic cross-tab locking not established. |
+| 31 | Signing/upgrades | Gate: original key, exact artifact content verification, populated private upgrade, live testing, device UI and release evidence. |
+
+## Increment: missing technical calculations
+Reuse engine4 EMA and completed-bar pipeline, add EMA20/50 and Wilder ADX14/+DI/-DI with explicit warm-up. No scoring changes to the existing daily report. Chart uses the approved EMA20/50/SMA200 overlays; existing SMA20/50 remain available in indicator table. ADX strength is not direction or a probability. Synthetic monotonic, falling, flat, warm-up and unfinished-bar fixtures added. Fresh CI required. Exact-expiry futures chart is the next targeted implementation after regression. No real financial records, signer, schema or package modified.

@@ -373,13 +373,36 @@ function rsi(values,n=14) {
 function atr(rows,n=14) {
  if(rows.length<=n)return null;const tr=rows.slice(1).map((r,i)=>Math.max(r.h-r.l,Math.abs(r.h-rows[i].c),Math.abs(r.l-rows[i].c)));let a=mean(tr.slice(0,n));for(const v of tr.slice(n))a=(a*(n-1)+v)/n;return a;
 }
+// Wilder directional movement. First DI uses n completed transitions;
+// first ADX uses n consecutive DX observations. Flat ranges yield zero,
+// not a fabricated direction or infinite ratio.
+function directionalMovement(rows,n=14){
+ const unavailable={adx:null,plusDI:null,minusDI:null};
+ if(!Number.isInteger(n)||n<2||rows.length<=n)return unavailable;
+ const samples=rows.slice(1).map((r,i)=>{
+  const p=rows[i],up=r.h-p.h,down=p.l-r.l;
+  return {tr:Math.max(r.h-r.l,Math.abs(r.h-p.c),Math.abs(r.l-p.c)),plus:up>0&&up>down?up:0,minus:down>0&&down>up?down:0};
+ });
+ if(samples.some(x=>!Object.values(x).every(finite)))return unavailable;
+ let tr=sum(samples.slice(0,n).map(x=>x.tr)),plus=sum(samples.slice(0,n).map(x=>x.plus)),minus=sum(samples.slice(0,n).map(x=>x.minus));
+ let plusDI=null,minusDI=null,adx=null,seed=[];
+ const observe=()=>{
+  plusDI=tr>0?100*plus/tr:0;minusDI=tr>0?100*minus/tr:0;
+  const denom=plusDI+minusDI,dx=denom>0?100*Math.abs(plusDI-minusDI)/denom:0;
+  if(adx===null){seed.push(dx);if(seed.length===n)adx=mean(seed);}
+  else adx=(adx*(n-1)+dx)/n;
+ };
+ observe();
+ for(const x of samples.slice(n)){tr=tr-tr/n+x.tr;plus=plus-plus/n+x.plus;minus=minus-minus/n+x.minus;observe();}
+ return {adx,plusDI,minusDI};
+}
 function technicals(raw,frame='D',now=Date.now(),fetchedAt=null) {
  if(frame&&typeof frame==='object'){const opts=frame;frame=opts.frame||'D';now=opts.now??Date.now();fetchedAt=opts.fetchedAt??null;}now=time(now);
  const all=candles(raw),rows=completed(all,frame,now),prices=rows.map(r=>r.c),n=prices.length,last=rows[n-1],daily=['D','daily','day'].includes(frame);
- const result={ready:false,stale:true,reason:null,rows,all,frame,asOf:last?iso(last.t):null,fetchedAt:iso(fetchedAt),completedCount:n,incompleteCount:all.length-rows.length,close:last?.c??null,sma20:null,sma50:null,sma200:null,ema12:null,ema26:null,rsi:null,macd:null,signal:null,hist:null,atr:null,mfi:null,bbLow:null,bbMid:null,bbHigh:null,vol:null,historicalVolatility:null,pivot:null,s1:null,s2:null,r1:null,r2:null,support:null,resistance:null,volumeRatio:null,volumeTrend:'Unavailable',bias:'Insufficient history',evidence:[],series:{}};
+ const result={ready:false,stale:true,reason:null,rows,all,frame,asOf:last?iso(last.t):null,fetchedAt:iso(fetchedAt),completedCount:n,incompleteCount:all.length-rows.length,close:last?.c??null,sma20:null,sma50:null,sma200:null,ema12:null,ema26:null,ema20:null,ema50:null,adx:null,plusDI:null,minusDI:null,rsi:null,macd:null,signal:null,hist:null,atr:null,mfi:null,bbLow:null,bbMid:null,bbHigh:null,vol:null,historicalVolatility:null,pivot:null,s1:null,s2:null,r1:null,r2:null,support:null,resistance:null,volumeRatio:null,volumeTrend:'Unavailable',bias:'Insufficient history',evidence:[],series:{}};
  if(!last){result.reason='No valid completed provider candles.';return result;}
- const s20=sma(prices,20),s50=sma(prices,50),s200=sma(prices,200),e12=ema(prices,12),e26=ema(prices,26),macd=prices.map((_,i)=>finite(e12[i])&&finite(e26[i])?e12[i]-e26[i]:null),signal=ema(macd,9),rs=rsi(prices),hist=finite(signal[n-1])?macd[n-1]-signal[n-1]:null;
- Object.assign(result,{sma20:s20[n-1],sma50:s50[n-1],sma200:s200[n-1],ema12:e12[n-1],ema26:e26[n-1],rsi:rs[n-1],macd:macd[n-1],signal:signal[n-1],hist,atr:atr(rows),series:{sma20:s20,sma50:s50,sma200:s200,ema12:e12,ema26:e26,rsi:rs,macd,signal}});
+ const s20=sma(prices,20),s50=sma(prices,50),s200=sma(prices,200),e12=ema(prices,12),e26=ema(prices,26),e20=ema(prices,20),e50=ema(prices,50),macd=prices.map((_,i)=>finite(e12[i])&&finite(e26[i])?e12[i]-e26[i]:null),signal=ema(macd,9),rs=rsi(prices),hist=finite(signal[n-1])?macd[n-1]-signal[n-1]:null;
+ Object.assign(result,{sma20:s20[n-1],sma50:s50[n-1],sma200:s200[n-1],ema12:e12[n-1],ema26:e26[n-1],ema20:e20[n-1],ema50:e50[n-1],...directionalMovement(rows),rsi:rs[n-1],macd:macd[n-1],signal:signal[n-1],hist,atr:atr(rows),series:{sma20:s20,sma50:s50,sma200:s200,ema12:e12,ema26:e26,ema20:e20,ema50:e50,rsi:rs,macd,signal}});
  if(n>=20){const m=mean(prices.slice(-20)),sd=Math.sqrt(mean(prices.slice(-20).map(v=>(v-m)**2)));Object.assign(result,{bbMid:m,bbLow:m-2*sd,bbHigh:m+2*sd,support:Math.min(...rows.slice(-20).map(r=>r.l)),resistance:Math.max(...rows.slice(-20).map(r=>r.h))});}
  if(n>=15){let positive=0,negative=0;for(let i=n-14;i<n;i++){const r=rows[i],p=rows[i-1],tp=(r.h+r.l+r.c)/3,previous=(p.h+p.l+p.c)/3;if(tp>previous)positive+=tp*r.v;else if(tp<previous)negative+=tp*r.v;}result.mfi=positive===0&&negative===0?50:negative===0?100:100-100/(1+positive/negative);}
  const pivot=(last.h+last.l+last.c)/3;Object.assign(result,{pivot,s1:2*pivot-last.h,r1:2*pivot-last.l,s2:pivot-(last.h-last.l),r2:pivot+(last.h-last.l),pivotMeaning:'Next-bar classic pivots based on the last completed bar.'});

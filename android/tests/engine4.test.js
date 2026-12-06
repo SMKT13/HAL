@@ -230,3 +230,25 @@ test('optional display settings survive book validation while legacy books retai
  A.deepEqual(next.preferences,{...older.preferences,privacy:'on',density:'Compact',sensitivity:'Detailed',quiet:'off'});
  A.equal(E.validateBook({...older,preferences:{...older.preferences,privacy:'invalid'}}).preferences.privacy,undefined);
 });
+
+test('EMA20/50 and Wilder ADX warm up only on completed observations',()=>{
+ const make=(n,direction)=>Array.from({length:n},(_,i)=>{
+  const c=100+direction*i;return [new Date(NOW-(n-i)*E.DAY).toISOString(),c,c+1,c-1,c,1000];
+ });
+ const short=E.technicals(make(19,1),'D',NOW,STAMP);
+ A.equal(short.ema20,null);A.equal(short.ema50,null);A.equal(short.adx,null);
+ const first=E.technicals(make(28,1),'D',NOW,STAMP);
+ near(first.adx,100);near(first.plusDI,50);near(first.minusDI,0);
+ const full=E.technicals(make(60,1),'D',NOW,STAMP);
+ near(full.ema20,159-9.5);near(full.ema50,159-24.5);near(full.adx,100);
+ A.equal(full.series.ema20.filter(Number.isFinite).length,41);
+ A.equal(full.series.ema50.filter(Number.isFinite).length,11);
+ const down=E.technicals(make(60,-1),'D',NOW,STAMP);
+ near(down.adx,100);near(down.plusDI,0);near(down.minusDI,50);
+ const flat=E.technicals(make(60,0),'D',NOW,STAMP);
+ near(flat.adx,0);near(flat.plusDI,0);near(flat.minusDI,0);
+ const incomplete=[...make(60,1),[new Date(NOW).toISOString(),200,201,199,200,1000]];
+ const checked=E.technicals(incomplete,'D',NOW,STAMP);
+ near(checked.ema20,full.ema20);near(checked.adx,full.adx);
+ A.equal(checked.completedCount,60);
+});
