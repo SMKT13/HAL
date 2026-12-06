@@ -1,6 +1,7 @@
 package in.smkt.haldesk;
 
 import android.content.Context;
+import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import org.json.JSONObject;
 import org.junit.Before;
