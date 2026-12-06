@@ -9,7 +9,11 @@ test('HAL Atlas launcher display and identity coexist with preserved Android pac
  const manifest=read('app/src/main/AndroidManifest.xml');
  const gradle=read('app/build.gradle');
  const icon=read('app/src/main/res/drawable/ic_launcher.xml');
- A.match(manifest,/android:label="HAL Atlas"/);
+ A.match(manifest,/android:label="\$\{halAppLabel\}"/);
+ A.match(gradle,/manifestPlaceholders = \[halAppLabel: halParallelInstall \? 'HAL Atlas Parallel' : 'HAL Atlas'\]/);
+ A.match(gradle,/if \(halParallelInstall\) applicationId 'in\.smkt\.haldesk\.parallel'/);
+ A.match(gradle,/providers\.gradleProperty\('halParallelInstall'\)/);
+ A.match(gradle,/getOrElse\(false\)/);
  A.match(manifest,/android:icon="@drawable\/ic_launcher"/);
  A.match(manifest,/android:allowBackup="false"/);
  A.match(gradle,/applicationId 'in\.smkt\.haldesk'/);
