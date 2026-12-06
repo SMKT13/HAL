@@ -103,3 +103,11 @@ test('legacy history and migrated browser metadata are sanitized before review',
  A.deepEqual(result.book.migration.legacyCheckpoint,{spot:123});
  A.ok(storage.getItem('hal_cache_v2').includes('fixture'));
 });
+
+test('schema two preview retains sanitized legacy history and migration metadata',()=>{
+ const original={...E.emptyBook(),version:2,migration:{previous:'kept',token:'fixture'}};
+ const preview=D.previewImport({book:original,history:[{spot:5000,apiKey:'fixture'}]});
+ A.equal(preview.version,4);
+ A.deepEqual(preview.migration,{previous:'kept',legacyPriceHistory:[{spot:5000}],fromVersion:2,reviewRequired:true});
+ A.equal(original.version,2);A.equal(original.migration.token,'fixture');
+});

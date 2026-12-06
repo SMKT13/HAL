@@ -100,7 +100,7 @@ function validateBookCore(input,allowAllSides) {
  if(input.legacyRolloverPreferences!=null)out.legacyRolloverPreferences=clone(input.legacyRolloverPreferences);
  if(input.migration!=null)out.migration=clone(input.migration);
  if(input.history!=null)out.history=H.validate(input.history,out);
- if(input.version===2)out.migration={fromVersion:2,reviewRequired:true};
+ if(input.version===2)out.migration={...(out.migration||{}),fromVersion:2,reviewRequired:true};
  return out;
 }
 function contractKey(c) { return c.instrumentKey || c.instrument_key || c.key || null; }
@@ -491,7 +491,7 @@ function cacheRefresh(previous, result, now=Date.now()) {
  const stamp=iso(now);if(result?.ok===true&&result.data&&typeof result.data==='object')return {data:clone(result.data),lastSuccess:stamp,lastFailure:previous?.lastFailure||null,failure:null,source:'REST'};
  return {data:previous?.data?clone(previous.data):null,lastSuccess:previous?.lastSuccess||null,lastFailure:stamp,failure:safeText(result?.error||'Refresh failed',500),source:previous?.data?'CACHE':'UNAVAILABLE'};
 }
-function csvCell(v){if(v==null)return '""';let s=String(v);if(typeof v==='string'&&/^(?:[\t\r\n]|\s*[=+@-])/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+const csvCell=H.csvCell;
 function journalCSV(book) {
  const b=validateBook(book),columns=['id','kind','date','type','expiry','strike','lots','units_per_lot','entry','exit','gross_realized','charges','cash_movement','note'],rows=[columns];
  for(const j of b.journal)rows.push([j.id,j.kind,j.date,j.leg?.type,j.leg?.expiry,j.leg?.strike,j.leg?.lots,j.leg?.lotSize,j.leg?.entry,j.exit,j.kind==='close'?(j.exit-j.leg.entry)*units(j.leg):null,j.kind==='close'?j.fees:j.kind==='fee'?j.amount:null,['settlement','funding'].includes(j.kind)?j.amount:null,j.note]);

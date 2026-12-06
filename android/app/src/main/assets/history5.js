@@ -175,13 +175,13 @@
     h.revisions.push({date:nowDate(),reason:text(reason,'correction reason',500),record:old});h.records[i]=updated;
     next.history=validate(h,next);return next;
   }
+  function csvCell(v){if(v==null)return '""';let s=String(v);if(typeof v==='string'&&/^(?:[\t\r\n]|\s*[=+@-])/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
   function csv(book){
     const rows=[['Source','Source row','Type','Contract month','Contract expiry','Close date','Units','Strike','Average buy','Average sell','Reported gross P&L']];
     for(const r of book.history?.records||[])rows.push([r.source.name,r.source.row,r.type,r.contractMonth,r.expiry,r.date,r.units,r.strike,r.entry,r.exit,r.gross]);
-    const safe=x=>{let s=String(x??'');if(typeof x==='string'&&/^\s*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
-    return rows.map(row=>row.map(safe).join(',')).join('\r\n');
+    return rows.map(row=>row.map(csvCell).join(',')).join('\r\n');
   }
-  const api={validate,totals,cashMovements,executionPnl,previewImport,applyImport,setCharges,correct,csv};
+  const api={validate,totals,cashMovements,executionPnl,previewImport,applyImport,setCharges,correct,csvCell,csv};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   root.HAL5History=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
