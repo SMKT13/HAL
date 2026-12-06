@@ -221,4 +221,24 @@ class NativeAccountingSafetyTest {
     assertThrows(IllegalArgumentException::class.java){planNativeAmountOnlyClose(20.0,0.0,date,today,listOf(row),true,"actual")}
     assertEquals(2000L,planNativeAmountOnlyClose(20.0,0.0,date,today,listOf(row),true,"different").gross)
  }
+
+ @Test fun nativeBidAskCloseEstimateRequiresFreshUncrossedDepthAndAggregateQuantity(){
+   val now=Instant.parse("2026-12-06T10:00:00Z").toEpochMilli()
+   fun row(id:String,side:String)=FoPositionEntity(id,JSONObject().put("id",id).put("side",side).put("type","CE")
+      .put("expiry","2026-12-29").put("strike",4400).put("entry",30).put("lots",1).put("lotSize",150)
+      .put("instrumentKey","NSE_FO|123").toString())
+   val a=row("a","BUY");val b=row("b","BUY");val c=row("c","SELL")
+   val identity=requireNotNull(nativeMarkIdentity(JSONObject(a.payload)))
+   val quote=ContractMark(40.0,null,now-1000,identity,now-2000,38.0,42.0,300,150)
+   val book=listOf(a,b,c);fun marks(q:ContractMark)=book.associate{it.id to q}
+   assertEquals(1500.0,totalMtm(book,marks(quote),now)!!,0.001)
+   assertEquals(600.0,nativeSidedCloseEstimate(book,marks(quote),now)!!,0.001)
+   assertNull(nativeSidedCloseEstimate(book,marks(quote.copy(bidQty=299)),now))
+   assertNull(nativeSidedCloseEstimate(book,marks(quote.copy(askQty=149)),now))
+   assertNull(nativeSidedCloseEstimate(book,marks(quote.copy(bid=43.0)),now))
+   assertNull(nativeSidedCloseEstimate(book,marks(quote.copy(ask=null)),now))
+   assertNull(nativeSidedCloseEstimate(book,marks(quote.copy(time=now-30001,lastTradeTime=now-31000)),now))
+   assertNotNull(totalMtm(book,marks(quote.copy(bid=null,ask=null)),now))
+   assertNull(nativeSidedCloseEstimate(book,marks(quote).minus("c"),now))
+ }
 }

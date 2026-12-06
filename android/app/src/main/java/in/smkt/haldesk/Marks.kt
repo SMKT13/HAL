@@ -45,7 +45,14 @@ fun usableNativeMark(p:JSONObject,mark:ContractMark?,now:Long):Boolean {
         now-mark.time in 0..180000 && now-mark.lastTradeTime in 0..300000 &&
         mark.lastTradeTime<=mark.time+60000 && mark.price.isFinite() && mark.price>0
 }
-data class ContractMark(val price:Double,val previous:Double?,val time:Long,val identity:NativeMarkIdentity?=null,val lastTradeTime:Long=0)
+data class ContractMark(val price:Double,val previous:Double?,val time:Long,val identity:NativeMarkIdentity?=null,val lastTradeTime:Long=0,
+    val bid:Double?=null,val ask:Double?=null,val bidQty:Long?=null,val askQty:Long?=null)
+
+/** Only numeric positive depth fields from the exact provider quote. */
+private fun depthPrice(q:JSONObject,key:String):Double?=(q.opt(key) as? Number)?.toDouble()?.takeIf{it.isFinite()&&it>0&&it<=1e7}
+private fun depthQuantity(q:JSONObject,key:String):Long?=(q.opt(key) as? Number)?.toDouble()?.takeIf{
+    it.isFinite()&&it in 1.0..1e12&&it==Math.rint(it)
+}?.toLong()
 class Marks(c:Context){
     private val credentials=SecretStore(c.applicationContext)
     private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(45,java.util.concurrent.TimeUnit.SECONDS).build()
@@ -83,7 +90,8 @@ class Marks(c:Context){
                     val identity=identities[key]?:continue
                     for(leg in legs){
                         val p=JSONObject(leg.payload)
-                        val m=ContractMark(quote.getDouble("last_price"),previous,provider,identity,trade)
+                        val m=ContractMark(quote.getDouble("last_price"),previous,provider,identity,trade,
+                            depthPrice(quote,"bid"),depthPrice(quote,"ask"),depthQuantity(quote,"bid_quantity"),depthQuantity(quote,"ask_quantity"))
                         if(usableNativeMark(p,m,now))put(leg.id,m)
                     }
                 }
@@ -93,7 +101,15 @@ class Marks(c:Context){
 }
 /** Indicative LTP-based gross open P&L, not executable net proceeds.
  * A missing or inconsistent position/mark invalidates the whole valuation. */
-fun totalMtm(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>,now:Long=System.currentTimeMillis()):Double?=runCatching{
+fun totalMtm(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>,now:Long=System.currentTimeMillis()):Double?=
+    nativeOpenValuation(legs,marks,now,false)
+
+/** Hypothetical top-of-book close, never an execution guarantee. The entire
+ * quantity on each side of a contract must fit its reported top-level size. */
+fun nativeSidedCloseEstimate(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>,now:Long):Double?=
+    nativeOpenValuation(legs,marks,now,true)
+
+private fun nativeOpenValuation(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>,now:Long,sided:Boolean):Double?=runCatching{
     require(legs.map{it.id}.toSet().size==legs.size)
     val positions=legs.map{row->
         val j=JSONObject(row.payload)
@@ -104,6 +120,7 @@ fun totalMtm(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>,now:Long
     // Multiple rows of one verified contract are legitimate. Conflicting
     // identities or observations for a single key are not.
     val observed=mutableMapOf<String,ContractMark>()
+    val consumed=mutableMapOf<Pair<String,Boolean>,Long>()
     var total=java.math.BigDecimal.ZERO
     for((index,j) in positions.withIndex()){
         val mark=marks[legs[index].id]
@@ -111,8 +128,22 @@ fun totalMtm(legs:List<FoPositionEntity>,marks:Map<String,ContractMark>,now:Long
         val key=requireNotNull(mark.identity).key
         val prior=observed.putIfAbsent(key,mark)
         require(prior==null||prior==mark)
-        val amount=java.math.BigDecimal.valueOf(mark.price).subtract(java.math.BigDecimal.valueOf(j.getDouble("entry")))
-            .multiply(java.math.BigDecimal.valueOf(quantity(j)))
+        val qty=quantity(j)
+        val price=if(!sided)mark.price else{
+            require(now-mark.time in 0..30000){"Depth observation is stale"}
+            val bid=requireNotNull(mark.bid);val ask=requireNotNull(mark.ask)
+            require(bid.isFinite()&&ask.isFinite()&&bid>0&&ask>=bid&&ask<=1e7)
+            val sell=qty>0
+            val reported=requireNotNull(if(sell)mark.bidQty else mark.askQty)
+            require(reported in 1L..1000000000000L)
+            val side=key to sell
+            val required=Math.addExact(consumed[side]?:0L,kotlin.math.abs(qty))
+            require(required<=reported){"Reported top-of-book quantity is insufficient"}
+            consumed[side]=required
+            if(sell)bid else ask
+        }
+        val amount=java.math.BigDecimal.valueOf(price).subtract(java.math.BigDecimal.valueOf(j.getDouble("entry")))
+            .multiply(java.math.BigDecimal.valueOf(qty))
         require(amount.abs()<=java.math.BigDecimal.valueOf(1e13))
         total=total.add(amount)
     }
