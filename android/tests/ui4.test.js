@@ -1018,6 +1018,27 @@ await check('Room archive encrypts native-only records and opens in inspection-o
  }finally{await x.context.close();}
 });
 await browser.close();browser=await launch();
+await check('empty Room restore review requires confirmation and cancels on dismissal',async()=>{
+ const x=await pageFor({book:E.emptyBook()});
+ try{
+  const p=x.page,password='synthetic-room-password';
+  const envelope=await p.evaluate(async password=>{
+   HALNative.roomArchiveReview=()=>JSON.stringify({ok:true,supported:true,emptyRestoreEligible:true,restoreTicket:'reviewed-only',groups:{positions:{covered:true,identical:0,different:0,archiveOnly:1,localOnly:0}}});
+   HALNative.cancelRoomRestoreReview=()=>calls.push(['cancelRoomRestoreReview']);
+   HALNative.restoreEmptyRoom=ticket=>{calls.push(['restoreEmptyRoom',ticket]);return JSON.stringify({ok:false,restored:false});};
+   return HALPortable.sealRoom({schema:3,roomSchema:2,positions:[{}],ledger:[],alerts:[],controls:[],legacySource:{}},password);
+  },password);
+  await emit(p,'import_preview',envelope);await p.locator('#room-password').fill(password);await save(p);
+  await p.getByText('Review empty-database restore',{exact:true}).waitFor({state:'visible',timeout:15000});
+  await p.locator('#modal-save').click();
+  A.match(await p.locator('#modal-error').innerText(),/Confirm the empty-database recovery/);
+  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='restoreEmptyRoom').length),0);
+  await p.locator('#modal-cancel').click();
+  A.equal(await p.evaluate(()=>calls.filter(c=>c[0]==='cancelRoomRestoreReview').length),1);
+  A.equal(await p.evaluate(()=>rev),0);
+  A.deepEqual(x.errors,[]);
+ }finally{await x.context.close();}
+});
 await check('notification inbox includes undated funding warnings and fresh threshold prompts without duplicate entries',async()=>{
  const b=E.emptyBook();b.legs=[FUT,PUT];b.riskProfile.reviewBelow=5000;
  const x=await pageFor({book:b});

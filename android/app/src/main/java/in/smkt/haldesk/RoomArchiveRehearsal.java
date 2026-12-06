@@ -23,6 +23,8 @@ final class RoomArchiveRehearsal {
     db.execSQL("CREATE TABLE room_master_table(id INTEGER PRIMARY KEY,identity_hash TEXT)");
     db.execSQL("INSERT INTO room_master_table VALUES(42,'f53029bc4c6016b14152a2c56810b12d')");
     insertRows(db,source);
+    // Exact reconstruction alone does not establish accounting consistency.
+    if(source.getInt("schema")==3)RoomEmptyRestore.validateLedger(db,source);
     try(Cursor c=db.rawQuery("PRAGMA quick_check",null)){
      if(!c.moveToFirst()||!"ok".equals(c.getString(0))||c.moveToNext())throw new Exception("room_rehearsal_integrity_failed");
     }

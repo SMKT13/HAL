@@ -18,7 +18,7 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
  private String restoreTicket,restoreRaw;
  private JSONObject restoreTarget;
  private long restoreReviewedAt=-1,restoreSerial=-1;
- private void clearRestoreReview(){restoreTicket=null;restoreRaw=null;restoreTarget=null;restoreReviewedAt=-1;restoreSerial=-1;}
+ synchronized void clearRestoreReview(){restoreTicket=null;restoreRaw=null;restoreTarget=null;restoreReviewedAt=-1;restoreSerial=-1;}
  /**
   * Detect the installed database version WITHOUT opening it for mutation.
   * Existing Room v2 data must not be silently downgraded or reinterpreted

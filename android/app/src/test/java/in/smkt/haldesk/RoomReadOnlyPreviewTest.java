@@ -362,4 +362,43 @@ public class RoomReadOnlyPreviewTest {
   }
  }
 
+ @Test public void emptyRestoreApprovalIsSingleUseAndCannotSurviveCancellationOrChangedTarget()throws Exception{
+  String raw;
+  try(SQLiteDatabase db=fixture(false)){
+   db.beginTransaction();
+   try{
+    raw=RoomNativeArchive.read(db).toString();
+    db.execSQL("DELETE FROM FoPositionEntity");db.execSQL("DELETE FROM TradeLedgerEntity");db.execSQL("DELETE FROM book");
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+  }
+  try(BookStore store=new BookStore(context)){
+   JSONObject first=store.reviewNativeArchive(raw);
+   assertTrue(first.getBoolean("emptyRestoreEligible"));
+   String cancelled=first.getString("restoreTicket");
+   store.clearRestoreReview();
+   assertThrows(Exception.class,()->store.restoreEmptyRoom(cancelled));
+   String stale=store.reviewNativeArchive(raw).getString("restoreTicket");
+   store.getWritableDatabase().execSQL("INSERT INTO PriceAlertEntity VALUES('new','above',5000,1)");
+   assertThrows(Exception.class,()->store.restoreEmptyRoom(stale));
+   assertEquals(1,store.nativeArchive().getJSONObject("archive").getJSONArray("alerts").length());
+   store.getWritableDatabase().execSQL("DELETE FROM PriceAlertEntity WHERE id='new'");
+   String approved=store.reviewNativeArchive(raw).getString("restoreTicket");
+   assertTrue(store.restoreEmptyRoom(approved).getBoolean("restored"));
+   assertThrows(Exception.class,()->store.restoreEmptyRoom(approved));
+   assertFalse(store.reviewNativeArchive(raw).getBoolean("emptyRestoreEligible"));
+  }
+ }
+ @Test public void schemaThreeRehearsalRejectsInvalidAccountingBeforeOfferingRestore()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.beginTransaction();
+   try{
+    JSONObject archive=RoomNativeArchive.read(db);
+    archive.getJSONArray("ledger").put(new JSONObject().put("id","overflow").put("payload","{}").put("grossPaise",Long.toString(Long.MAX_VALUE)).put("feesPaise","0"));
+    assertThrows(Exception.class,()->RoomArchiveRehearsal.rehearse(archive.toString()));
+    assertEquals(1,RoomNativeArchive.read(db).getJSONArray("ledger").length());
+   }finally{db.endTransaction();}
+  }
+ }
+
 }

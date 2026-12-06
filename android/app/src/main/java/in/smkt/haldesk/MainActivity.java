@@ -519,6 +519,7 @@ public final class MainActivity extends Activity {
             try{if(!foreground)throw new Exception("storage_unavailable");return books.reviewNativeArchive(raw).toString();}
             catch(Exception e){return storeFailure(e);}
         }
+        @JavascriptInterface public void cancelRoomRestoreReview(){books.clearRestoreReview();}
         @JavascriptInterface public String restoreEmptyRoom(String ticket){
             try{if(!foreground)throw new Exception("storage_unavailable");JSONObject out=books.restoreEmptyRoom(ticket);invalidateAi("The saved book changed. Review updated evidence before retrying.");return out.toString();}
             catch(Exception e){return storeFailure(e);}
@@ -680,7 +681,7 @@ public final class MainActivity extends Activity {
             catch(Exception error){send("error",object("code","browser_unavailable"));}
         });}
     }
-    @Override protected void onPause(){backgroundAt=android.os.SystemClock.elapsedRealtime();foreground=false;generation.incrementAndGet();invalidateAi("AI review cancelled when the app left the foreground.");client.cancel();cancelOffline();stopStream();super.onPause();if(web!=null){web.onPause();web.pauseTimers();}}
+    @Override protected void onPause(){backgroundAt=android.os.SystemClock.elapsedRealtime();foreground=false;if(books!=null)books.clearRestoreReview();generation.incrementAndGet();invalidateAi("AI review cancelled when the app left the foreground.");client.cancel();cancelOffline();stopStream();super.onPause();if(web!=null){web.onPause();web.pauseTimers();}}
     @Override protected void onResume(){super.onResume();if(books!=null && books.requiresReopen(this)){recreate();return;}long awayMs=backgroundAt<0?0:Math.max(0,android.os.SystemClock.elapsedRealtime()-backgroundAt);backgroundAt=-1;foreground=true;lastRequest=0;lastNseRequest=0;researchRequests.clear();if(web!=null){web.onResume();web.resumeTimers();if(pageReady){openRequestedAiDesk();JSONObject resumed=object("state","resumed");try{resumed.put("awayMs",awayMs);}catch(Exception ignored){}send("lifecycle",resumed);offlineStatus();}}}
     @Override protected void onDestroy(){foreground=false;client.cancel();cancelOffline();streamGeneration.incrementAndGet();stream.shutdown();generation.incrementAndGet();invalidateAi("AI settings or the saved book changed. Review updated evidence before retrying.");executor.shutdownNow();researchExecutor.shutdownNow();nseExecutor.shutdownNow();aiExecutor.shutdownNow();offlineExecutor.shutdownNow();if (offlineFinbert!=null)offlineFinbert.close();if(web!=null){web.removeJavascriptInterface("HALNative");web.destroy();}if(books!=null)books.close();super.onDestroy();}
     @Override public void onBackPressed(){if(pageReady&&web!=null)web.evaluateJavascript("window.HALApp && window.HALApp.back()",null);else super.onBackPressed();}
