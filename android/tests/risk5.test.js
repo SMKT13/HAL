@@ -63,3 +63,15 @@ test('signed expiry stress includes all sides and keeps dates separate',()=>{
  A.throws(()=>R.signedExpiryGroups([{...F,id:'f'},{...F,id:'f'}],'2026-12-04'),/duplicate/);
  A.throws(()=>R.signedExpiryStress(groups[1],0),/positive/);
 });
+
+test('signed dated scenario separates futures and underlying on the same expiry and across dates',()=>{
+ const shortF={...F,id:'f',side:'SELL'},call={id:'c',type:'CE',side:'BUY',expiry:F.expiry,lots:1,lotSize:150,strike:5000,entry:60},shortPut={...P,id:'p',side:'SELL'};
+ const groups=R.signedExpiryGroups([shortF,call,shortPut],'2026-11-01');
+ const legs=groups.flatMap(g=>g.legs);
+ const scenario=R.settlementScenario(legs,{futureAtExpiry:{[F.expiry]:5000},spotAtExpiry:{[F.expiry]:5100,[P.expiry]:4300}});
+ A.equal(scenario.complete,true);
+ near(scenario.total,-39960);
+ A.equal(R.settlementScenario(legs,{futureAtExpiry:{[F.expiry]:5000},spotAtExpiry:{[P.expiry]:4300}}).total,null);
+ A.equal(R.settlementScenario(legs,{futureAtExpiry:{[F.expiry]:0},spotAtExpiry:{[F.expiry]:5100,[P.expiry]:4300}}).total,null);
+ A.equal(R.settlementScenario(legs,{futureAtExpiry:{[F.expiry]:5000},spotAtExpiry:{[F.expiry]:0,[P.expiry]:4300}}).complete,true);
+});
