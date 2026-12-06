@@ -16,9 +16,10 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
  private final Context appContext;
  private long seen=-1;
  private String restoreTicket,restoreRaw;
+ private boolean restorePopulated;
  private JSONObject restoreTarget;
  private long restoreReviewedAt=-1,restoreSerial=-1;
- synchronized void clearRestoreReview(){restoreTicket=null;restoreRaw=null;restoreTarget=null;restoreReviewedAt=-1;restoreSerial=-1;}
+ synchronized void clearRestoreReview(){restoreTicket=null;restoreRaw=null;restoreTarget=null;restoreReviewedAt=-1;restoreSerial=-1;restorePopulated=false;}
  /**
   * Detect the installed database version WITHOUT opening it for mutation.
   * Existing Room v2 data must not be silently downgraded or reinterpreted
@@ -120,31 +121,38 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
   JSONObject rehearsal=RoomArchiveRehearsal.rehearse(raw);
   if(schemaAtOpen!=2)return new JSONObject().put("ok",true).put("supported",false).put("rehearsal",rehearsal);
   SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
-  try{
-   JSONObject target=RoomNativeArchive.read(db);
-   JSONObject review=RoomArchiveReview.compare(raw,target);
-   review.put("rehearsal",rehearsal);
-   JSONObject source=RoomArchiveReview.validate(raw);
-   boolean eligible=RoomEmptyRestore.eligible(db,source,target);
-   review.put("emptyRestoreEligible",eligible);
-   if(eligible){
-    restoreTicket=java.util.UUID.randomUUID().toString();restoreRaw=raw;restoreTarget=target;
-    restoreReviewedAt=android.os.SystemClock.elapsedRealtime();restoreSerial=AtlasCompat.serial(db);
-    review.put("restoreTicket",restoreTicket);
-   }
-   db.setTransactionSuccessful();return review;
-  }finally{db.endTransaction();}
+  try{JSONObject out=reviewRoomRestore(db,raw,rehearsal);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
  }
- synchronized JSONObject restoreEmptyRoom(String ticket)throws Exception{
+ private JSONObject reviewRoomRestore(SQLiteDatabase db,String raw,JSONObject rehearsal)throws Exception{
+  JSONObject target=RoomNativeArchive.read(db);
+  JSONObject review=RoomArchiveReview.compare(raw,target);
+  review.put("rehearsal",rehearsal);
+  JSONObject source=RoomArchiveReview.validate(raw);
+  boolean empty=RoomEmptyRestore.eligible(db,source,target);
+  boolean populated=!empty&&RoomAutoCopies.enabled(appContext)&&RoomPopulatedRestore.eligible(db,source,target);
+  if(populated)RoomEmptyRestore.validateLedger(db,target);
+  review.put("emptyRestoreEligible",empty).put("populatedRestoreEligible",populated);
+  if(empty||populated){
+   restoreTicket=java.util.UUID.randomUUID().toString();restoreRaw=raw;restoreTarget=target;restorePopulated=populated;
+   restoreReviewedAt=android.os.SystemClock.elapsedRealtime();restoreSerial=AtlasCompat.serial(db);
+   review.put("restoreTicket",restoreTicket);
+  }
+  return review;
+ }
+ synchronized JSONObject restoreEmptyRoom(String ticket)throws Exception{return applyRoomRestore(ticket,false,"");}
+ synchronized JSONObject restorePopulatedRoom(String ticket,String confirmation)throws Exception{return applyRoomRestore(ticket,true,confirmation);}
+ private JSONObject applyRoomRestore(String ticket,boolean populated,String confirmation)throws Exception{
   String raw=restoreRaw,expected=restoreTicket;JSONObject target=restoreTarget;
+  boolean reviewedPopulated=restorePopulated;
   long at=restoreReviewedAt,serial=restoreSerial;clearRestoreReview();
+  if(populated!=reviewedPopulated)throw new Exception("room_restore_scope_mismatch");
   long age=android.os.SystemClock.elapsedRealtime()-at;
   if(schemaAtOpen!=2||expected==null||!expected.equals(ticket)||raw==null||target==null||age<0||age>120000)
    throw new Exception("room_restore_review_expired");
   SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
   try{
    if(AtlasCompat.serial(db)!=serial)throw new Exception("room_restore_target_changed");
-   JSONObject out=RoomEmptyRestore.apply(db,raw,target);
+   JSONObject out=populated?RoomPopulatedRestore.apply(db,raw,target,RoomAutoCopies.restoreKey(appContext),confirmation):RoomEmptyRestore.apply(db,raw,target);
    seen=-1;db.setTransactionSuccessful();return out;
   }finally{db.endTransaction();}
  }
@@ -159,9 +167,14 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
   try{RoomAutoCopies.configure(appContext,db,enabled);JSONObject out=RoomAutoCopies.list(appContext,db);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
  }
  synchronized JSONObject reviewRoomAutoCopy(String id)throws Exception{
+  clearRestoreReview();
   if(schemaAtOpen!=2)throw new Exception("recovery_scope_unsupported");
   SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
-  try{JSONObject out=RoomAutoCopies.review(db,id);db.setTransactionSuccessful();return out;}finally{db.endTransaction();}
+  try{
+   String raw=RoomAutoCopies.readForReview(db,id);
+   JSONObject out=reviewRoomRestore(db,raw,RoomArchiveRehearsal.rehearse(raw));
+   db.setTransactionSuccessful();return out;
+  }finally{db.endTransaction();}
  }
  synchronized JSONObject roomEncryptedCopies()throws Exception{
   if(schemaAtOpen!=2)return new JSONObject().put("ok",true).put("supported",false);

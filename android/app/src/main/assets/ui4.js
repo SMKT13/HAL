@@ -769,7 +769,7 @@ function limits(){const fields={capital:'Allocated capital',maxLoss:'Strategy lo
 function noteEditor(id){const n=book.notes.find(n=>n.id===id)||{title:'',text:'',date:E.istDate(),category:'Other',url:'',eventDate:''};modal('Business note',input('note-title','Title',n.title,'text')+`<label>Private business note<textarea id="note-text" maxlength="3000">${esc(n.text)}</textarea></label>`+select('note-category','Category',['Order book','Deliveries','Guidance','Results','Operations','Other'].map(x=>[x,x]),n.category)+input('note-url','Verified source HTTPS URL',n.url,'url')+input('note-event','Event date · optional',n.eventDate,'date'),'Save note',()=>{if(!text('note-title').trim())throw Error('Enter a title.');if(text('note-url')&&!E.safeURL(text('note-url')))throw Error('Use a valid HTTPS source link.');const next={...n,id:n.id||'note-'+Date.now(),date:E.istDate(),title:text('note-title'),text:text('note-text'),category:text('note-category'),url:text('note-url'),eventDate:text('note-event')||null},b=clone(book);if(n.id)b.notes=b.notes.map(x=>x.id===n.id?next:x);else b.notes.push(next);commit(b);});}
 function portableRoom(envelope,local=false){
  const label=envelope?'Inspect encrypted Room archive':local?'Save encrypted local Room copy':'Preserve native Room trading records';
- modal(label,'<p class="fine">Preserves native Room v2 positions (including shorts and calls), exact ledger payloads and paise, saved Room price alerts, closed-contract markers and saved recovery-goal snapshots. Also preserves the original legacy accounting book, previous-book row and migration source when present. Does not include market caches, other historical recovery copies, native preference values, AI history or credentials. A complete archive can be restored only into an eligible empty Room v2 database after review; populated databases cannot be replaced. Keep the password and file safely.</p>'+
+ modal(label,'<p class="fine">Preserves native Room v2 positions (including shorts and calls), exact ledger payloads and paise, saved Room price alerts, closed-contract markers and saved recovery-goal snapshots. Also preserves the original legacy accounting book, previous-book row and migration source when present. Does not include market caches, other historical recovery copies, native preference values, AI history or credentials. Complete archives support reviewed recovery. Populated replacement requires complete goal anchors in both states, automatic encrypted recovery enabled, and explicit confirmation. Keep the password and file safely.</p>'+
  '<label>Archive password<input type="password" id="room-password" autocomplete="off"></label>'+
  (envelope?'':'<label>Confirm password<input type="password" id="room-repeat" autocomplete="new-password"></label>')+
  (local&&!envelope?'<p class="fine">Only the latest three explicitly saved local copies are retained. A new copy can rotate out the oldest. These copies are stored on this device, not an off-device backup.</p><label><input type="checkbox" id="room-copy-confirm">Save this encrypted copy and retain the newest three.</label>':''),label,()=>{
@@ -780,7 +780,7 @@ function portableRoom(envelope,local=false){
   if(envelope){
    HALPortable.unlockRoom(envelope,password).then(doc=>{
     if(![1,2,3].includes(doc.schema)||doc.roomSchema!==2||!Array.isArray(doc.positions)||!Array.isArray(doc.ledger)||!Array.isArray(doc.alerts)||(doc.schema>=2&&!Array.isArray(doc.controls))||(doc.schema===3&&(!doc.legacySource||typeof doc.legacySource!=='object')))throw Error('Unsupported Room archive.');
-    let comparison='<p class="fine">Comparison unavailable. Do not treat this archive as a validated restore candidate.</p>',rehearsal='',restoreTicket=null;
+    let comparison='<p class="fine">Comparison unavailable. Do not treat this archive as a validated restore candidate.</p>',rehearsal='',restoreTicket=null,populated=false;
     if(typeof N?.roomArchiveReview==='function'){
      try{
       const review=JSON.parse(N.roomArchiveReview(JSON.stringify(doc)));
@@ -791,19 +791,20 @@ function portableRoom(envelope,local=false){
       }
       if(review.ok&&review.supported){
        if(review.emptyRestoreEligible===true&&typeof review.restoreTicket==='string'&&typeof N?.restoreEmptyRoom==='function')restoreTicket=review.restoreTicket;
+       if(review.populatedRestoreEligible===true&&typeof review.restoreTicket==='string'&&typeof N?.restorePopulatedRoom==='function'){restoreTicket=review.restoreTicket;populated=true;}
        comparison='<h3>Read-only comparison with saved Room records</h3>'+table(['Records','Identical','Changed','Archive only','Local only'],Object.entries(review.groups).map(([name,g])=>g.covered?[name,g.identical,g.different,g.archiveOnly,g.localOnly]:[name,'Not covered','—','—','—']))+
        row('Legacy accounting source',review.legacyCovered?(review.legacyExact?'Exact match':'Different · reconcile'):'Not covered')+
-       '<p class="fine">No records will be replaced. Changed and missing records require individual reconciliation; a local-only position may have been opened after this backup.</p>';
+       '<p class="fine">No records have been replaced yet. A local-only position or ledger entry may have been recorded after this backup.</p>';
       }else if(review.ok)comparison='<p class="fine">No installed Room v2 database to compare.</p>';
      }catch(_){}
     }
     const restore=restoreTicket!==null;
-    modal(restore?'Review empty-database restore':'Room archive verified · no restore',row('Archived native positions',doc.positions.length)+row('Archived ledger rows',doc.ledger.length)+row('Archived price alerts',doc.alerts.length)+row('Archived native controls',doc.schema>=2?doc.controls.length:'Not included in older archive')+rehearsal+comparison+
+    modal(restore?(populated?'Review populated financial restore':'Review empty-database restore'):'Room archive verified · no restore',row('Archived native positions',doc.positions.length)+row('Archived ledger rows',doc.ledger.length)+row('Archived price alerts',doc.alerts.length)+row('Archived native controls',doc.schema>=2?doc.controls.length:'Not included in older archive')+rehearsal+comparison+
     '<p class="fine">The password authenticated this archive. No trading records have been written to the device.</p>'+
-    (restore?'<p>This inserts the reviewed archive into the empty Room database. Native preferences and other historical backups are not restored. Verify the actual broker positions before relying on valuations.</p><label><input type="checkbox" id="room-restore-confirm">I confirm this empty-database recovery.</label>':'<p class="fine">Keep the file for a separately verified recovery procedure.</p>'),
-    restore?'Restore into empty database':null,restore?()=>{
-     if(!$('room-restore-confirm').checked)throw Error('Confirm the empty-database recovery.');
-     const result=JSON.parse(N.restoreEmptyRoom(restoreTicket));
+    (restore?(populated?populatedRestoreWarning():'<p>This inserts the reviewed archive into the empty Room database. Native preferences and other historical backups are not restored. Verify the actual broker positions before relying on valuations.</p><label><input type="checkbox" id="room-restore-confirm">I confirm this empty-database recovery.</label>'):'<p class="fine">Keep the file for a separately verified recovery procedure. Populated restoration requires a complete reviewed recovery goal in both copies and automatic recovery enabled.</p>'),
+    restore?(populated?'Replace reviewed financial records':'Restore into empty database'):null,restore?()=>{
+     if(!populated&&!$('room-restore-confirm').checked)throw Error('Confirm the empty-database recovery.');
+     const result=populated?confirmPopulatedRestore(restoreTicket):JSON.parse(N.restoreEmptyRoom(restoreTicket));
      if(!result.ok||!result.restored)throw Error('Restore blocked or review expired. Inspect the archive again.');
      toast('Archive restored. Reloading saved records.');location.reload();
     }:null);
@@ -910,7 +911,7 @@ function importPreview(raw){
 function roomAutoCopies(){
  if(typeof N?.roomAutoCopies!=='function')throw Error('Automatic native recovery unavailable.');
  const r=JSON.parse(N.roomAutoCopies());if(!r.ok)throw Error('No compatible Room v2 database.');
- modal('Automatic native recovery','<p class="fine">Optional device-key-encrypted snapshots before supported trading-record changes. The latest three automatic snapshots are separate from manual password archives. If enabled, a snapshot failure blocks the change. Device-key loss or uninstall can make these copies unreadable. The legacy accounting source is preserved in new copies; native preferences and live restore are not included.</p>'+row('Automatic snapshots',r.enabled?'Enabled':'Disabled')+
+ modal('Automatic native recovery','<p class="fine">Optional device-key-encrypted snapshots before supported trading-record changes. The latest three automatic snapshots are separate from manual password archives. If enabled, a snapshot failure blocks the change. Device-key loss or uninstall can make these copies unreadable. The legacy accounting source and saved versioned goals are preserved in new copies. Other native preferences are excluded. Eligible copies support reviewed restoration.</p>'+row('Automatic snapshots',r.enabled?'Enabled':'Disabled')+
  btn('room-auto-toggle',r.enabled?'Disable future snapshots':'Enable automatic snapshots','data-enabled="'+(!r.enabled)+'"')+
  (r.items||[]).map(item=>row('Copy '+item.id,when(new Date(item.createdAt).toISOString()))+btn('room-auto-review','Rehearse and compare','data-id="'+esc(item.id)+'"')).join(''),null,null);
 }
@@ -920,11 +921,24 @@ function toggleRoomAutoCopies(b){
   const r=JSON.parse(N.configureRoomAutoCopies(enabled));if(!r.ok)throw Error('Automatic recovery setting failed.');toast(enabled?'Automatic recovery enabled.':'Automatic recovery disabled.');
  });
 }
+function populatedRestoreWarning(){
+ return '<p class="warning">This replaces the displayed financial record scope, including positions, ledger, alerts, recovery goal and legacy source. Later records may be removed from the active book. A device-encrypted pre-restore snapshot will be created in the same transaction (the oldest automatic copy may rotate out). Keep an independent encrypted export. No broker orders or credential changes. Verify actual positions after restore.</p><label>Type RESTORE SNAPSHOT to confirm<input id="room-restore-phrase" autocomplete="off"></label>';
+}
+function confirmPopulatedRestore(ticket){
+ const phrase=text('room-restore-phrase');if(phrase!=='RESTORE SNAPSHOT')throw Error('Type RESTORE SNAPSHOT to confirm replacement.');
+ return JSON.parse(N.restorePopulatedRoom(ticket,phrase));
+}
 function reviewRoomAutoCopy(b){
  const r=JSON.parse(N.reviewRoomAutoCopy(b.dataset.id));
  if(!r.ok||!r.rehearsal?.ok)throw Error('Copy cannot be authenticated or rehearsed. Existing records preserved.');
- modal('Automatic snapshot reviewed',table(['Records','Identical','Changed','Snapshot only','Local only'],Object.entries(r.groups).map(([name,g])=>[name,g.identical,g.different,g.archiveOnly,g.localOnly]))+
- row('Legacy accounting source',r.legacyCovered?(r.legacyExact?'Exact match':'Different · reconcile'):'Not covered')+'<p class="fine">Device-key authentication and isolated reconstruction passed. No installed trading records were restored.</p>',null,null);
+ const restore=r.populatedRestoreEligible===true&&typeof r.restoreTicket==='string'&&typeof N?.restorePopulatedRoom==='function';
+ modal(restore?'Review populated financial restore':'Automatic snapshot reviewed',table(['Records','Identical','Changed','Snapshot only','Local only'],Object.entries(r.groups).map(([name,g])=>[name,g.identical,g.different,g.archiveOnly,g.localOnly]))+
+ row('Legacy accounting source',r.legacyCovered?(r.legacyExact?'Exact match':'Different · reconcile'):'Not covered')+'<p class="fine">Device-key authentication and isolated reconstruction passed. No installed trading records have been restored.</p>'+
+ (restore?populatedRestoreWarning():''),restore?'Replace reviewed financial records':null,restore?()=>{
+  const result=confirmPopulatedRestore(r.restoreTicket);if(!result.ok||!result.restored)throw Error('Restore blocked or review expired.');
+  toast('Archive restored. Reloading saved records.');location.reload();
+ }:null);
+ roomRestoreReviewActive=restore;
 }
 function roomEncryptedCopies(){
  if(typeof N?.roomEncryptedCopies!=='function')throw Error('Local Room copies unavailable.');

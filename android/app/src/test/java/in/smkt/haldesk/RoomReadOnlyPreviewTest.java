@@ -401,4 +401,60 @@ public class RoomReadOnlyPreviewTest {
   }
  }
 
+ @Test public void populatedRestoreRetainsAuthenticatedPriorStateAndUnrelatedCache()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   javax.crypto.KeyGenerator generator=javax.crypto.KeyGenerator.getInstance("AES");generator.init(256);
+   javax.crypto.SecretKey key=generator.generateKey();
+   String goal=new JSONObject().put("goalSchema",1).put("startingLoss",43900).put("months",12).put("capital",100000).put("dailyCap",5000).put("tradeCap",2500).put("openingRows",new org.json.JSONArray()).toString();
+   db.beginTransaction();
+   try{
+    db.execSQL("INSERT INTO CachedSnapshotEntity VALUES('recovery-goals',?,1)",new Object[]{goal});
+    JSONObject source=RoomNativeArchive.read(db);
+    db.execSQL("INSERT INTO TradeLedgerEntity VALUES('later','{}',2000,50)");
+    db.execSQL("INSERT INTO CachedSnapshotEntity VALUES('unrelated','{}',2)");
+    JSONObject target=RoomNativeArchive.read(db);
+    assertTrue(RoomPopulatedRestore.eligible(db,source,target));
+    assertThrows(Exception.class,()->RoomPopulatedRestore.apply(db,source.toString(),target,key,"wrong"));
+    assertEquals(2,RoomNativeArchive.read(db).getJSONArray("ledger").length());
+    assertTrue(RoomPopulatedRestore.apply(db,source.toString(),target,key,"RESTORE SNAPSHOT").getBoolean("restored"));
+    assertEquals(0L,RoomArchiveReview.compare(source.toString(),RoomNativeArchive.read(db)).getLong("conflicts"));
+    String preserved=RoomAutoCopies.read(RoomAutoCopies.store(db),"1",key);
+    assertEquals(0L,RoomArchiveReview.compare(preserved,target).getLong("conflicts"));
+    assertEquals(2,new JSONObject(preserved).getJSONArray("ledger").length());
+    try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM CachedSnapshotEntity WHERE id='unrelated'",null)){assertTrue(c.moveToFirst());assertEquals(1,c.getInt(0));}
+    assertThrows(Exception.class,()->RoomPopulatedRestore.apply(db,source.toString(),target,key,"RESTORE SNAPSHOT"));
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+  }
+ }
+ @Test public void populatedRestoreCannotUseOldGoalOrLoseCurrentBookOnFailure()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   javax.crypto.KeyGenerator generator=javax.crypto.KeyGenerator.getInstance("AES");generator.init(256);
+   javax.crypto.SecretKey key=generator.generateKey();
+   String goal=new JSONObject().put("goalSchema",1).put("startingLoss",43900).put("months",12).put("capital",100000).put("dailyCap",5000).put("tradeCap",2500).put("openingRows",new org.json.JSONArray()).toString();
+   JSONObject source,target;
+   db.beginTransaction();
+   try{
+    JSONObject old=RoomNativeArchive.read(db);
+    db.execSQL("INSERT INTO CachedSnapshotEntity VALUES('recovery-goals',?,1)",new Object[]{goal});
+    source=RoomNativeArchive.read(db);
+    db.execSQL("INSERT INTO TradeLedgerEntity VALUES('later','{}',2000,50)");
+    target=RoomNativeArchive.read(db);
+    assertFalse(RoomPopulatedRestore.eligible(db,old,target));
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+   db.beginTransaction();
+   try{
+    JSONObject bad=new JSONObject(source.toString());
+    bad.getJSONArray("ledger").put(new JSONObject().put("id","overflow").put("payload","{}").put("grossPaise",Long.toString(Long.MAX_VALUE)).put("feesPaise","0"));
+    assertThrows(Exception.class,()->RoomPopulatedRestore.apply(db,bad.toString(),target,key,"RESTORE SNAPSHOT"));
+   }finally{db.endTransaction();}
+   db.beginTransaction();
+   try{
+    assertEquals(2,RoomNativeArchive.read(db).getJSONArray("ledger").length());
+    assertEquals(0,RoomAutoCopies.items(RoomAutoCopies.store(db)).length());
+   }finally{db.endTransaction();}
+  }
+ }
+
 }

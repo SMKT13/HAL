@@ -96,6 +96,14 @@ final class RoomAutoCopies {
   }
   return items;
  }
+ static SecretKey restoreKey(Context c)throws Exception{
+  if(!enabled(c))throw new Exception("room_restore_requires_automatic_recovery");
+  return key(false);
+ }
+ static String readForReview(SQLiteDatabase db,String id)throws Exception{
+  if(!db.inTransaction()||db.getVersion()!=2)throw new Exception("room_auto_requires_transaction");
+  return read(store(db),id,key(false));
+ }
  static JSONObject review(SQLiteDatabase db,String id)throws Exception{
   if(!db.inTransaction()||db.getVersion()!=2)throw new Exception("room_auto_requires_transaction");
   String raw=read(store(db),id,key(false));

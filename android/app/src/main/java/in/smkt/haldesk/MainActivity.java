@@ -524,6 +524,10 @@ public final class MainActivity extends Activity {
             try{if(!foreground)throw new Exception("storage_unavailable");JSONObject out=books.restoreEmptyRoom(ticket);invalidateAi("The saved book changed. Review updated evidence before retrying.");return out.toString();}
             catch(Exception e){return storeFailure(e);}
         }
+        @JavascriptInterface public String restorePopulatedRoom(String ticket,String confirmation){
+            try{if(!foreground)throw new Exception("storage_unavailable");JSONObject out=books.restorePopulatedRoom(ticket,confirmation);invalidateAi("The saved book changed. Review updated evidence before retrying.");return out.toString();}
+            catch(Exception e){return storeFailure(e);}
+        }
         @JavascriptInterface public String roomAutoCopies(){
             try{if(!foreground)throw new Exception("storage_unavailable");return books.roomAutoCopies().toString();}catch(Exception e){return storeFailure(e);}
         }
