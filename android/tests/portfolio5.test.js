@@ -149,3 +149,8 @@ test('recorded opening dates prefill carried lots and prevent contradictory sess
  A.throws(()=>E.closeLeg(b,'p',1,25,10,'2026-11-13',{now:sessionNow}),/precedes/);
  A.throws(()=>E.validateBook({...b,legs:b.legs.map(l=>({...l,openedDate:'2027-01-01'}))}),/opening date/);
 });
+
+test('portfolio audit retains imported settlement cash without changing realized totals',()=>{
+ const b={...E.emptyBook(),legacy:{realized:0,costs:0,journal:[{id:'old',kind:'settlement',amount:250,date:'2026-10-01'}]},journal:[{id:'new',kind:'settlement',amount:-40,date:'2026-11-10'},{id:'charge',kind:'fee',amount:7,date:'2026-11-10'}]};
+ const r=P.audit(b,valuation(b));A.equal(r.consistent,true);A.equal(r.settlementCash,210);A.equal(r.realizedGross,0);A.equal(r.net,-7);
+});

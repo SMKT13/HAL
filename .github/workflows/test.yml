@@ -2,10 +2,10 @@ name: HAL desktop, finance and Android regression tests
 
 # Avoid duplicate full builds for every draft-branch commit. These suites are
 # heavyweight and private-repo hosted-runner time consumes monthly allowance.
-# Run on main, on ready-for-review PR changes, or deliberately via Actions UI.
+# Main is authoritative; use ready-for-review PRs for new development or Actions UI for deliberate checks.
 on:
   push:
-    branches: [main, 'feature/hal-atlas-5.5.0-simplification']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -60,9 +60,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-          # Persist SDK/dependency downloads on trusted development pushes as well.
+          # Persist SDK/dependency downloads on main pushes.
           # PR builds remain read-only, including PRs from this repository.
-          cache-read-only: ${{ github.event_name == 'pull_request' || (github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feature/hal-atlas-5.5.0-simplification') }}
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}
       - name: Verify root Gradle compatibility entry point
         run: |
           sh -n gradlew

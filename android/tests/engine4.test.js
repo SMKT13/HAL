@@ -299,6 +299,12 @@ test('CSV escaping preserves numeric negative values and protects formula-like t
  A.ok(E.journalCSV(b).includes('"  =1+1"')===false);A.ok(E.journalCSV(b).includes('"'+ "'"+'  =1+1"'));
 });
 
+test('legacy and current settlement cash remain separate from trading P&L',()=>{
+ let b={...E.emptyBook(),legacy:{realized:0,costs:0,journal:[{id:'old',kind:'settlement',amount:250,date:'2026-10-01'}]}};
+ for(const [kind,amount] of [['settlement',-40],['fee',7],['funding',100],['funding',-30]])b=E.recordCash(b,kind,amount,'2026-10-20','',opts);
+ const l=E.ledger(b);A.equal(l.settlements,210);A.equal(l.fundingMovements,70);A.equal(l.charges,7);A.equal(l.net,-7);
+});
+
 test('historical audit: current quote requires verified fresh retrieval and trade clocks',()=>{
  for(const patch of [{source:'CACHE'},{source:''},{failure:'network'},{tradeAt:null},{retrievedAt:null},{retrievedAt:new Date(NOW-300000).toISOString()}]){
   const result=E.quoteQuality(Q(5000,patch),opts);
