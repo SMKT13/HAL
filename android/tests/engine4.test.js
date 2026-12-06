@@ -264,3 +264,30 @@ test('futures candle cache is bound to exact contract, expiry and interval witho
  const bad=D.ingest(D.empty(),'research',{...packet,data:{...packet.data,expiry:'2027-01-26'}},STAMP);
  A.equal(D.futureCandles(bad,c,'D').raw.length,0);
 });
+
+test('read-only signed valuation preserves all six position sides without enabling long-only risk',()=>{
+ const legs=[
+  F({id:'f-long',lots:1}),F({id:'f-short',lots:1,side:'SELL'}),
+  P({id:'p-long'}),P({id:'p-short',side:'SELL'}),
+  P({id:'c-long',type:'CE',instrumentKey:'C',strike:4500}),
+  P({id:'c-short',type:'CE',instrumentKey:'C',strike:4500,side:'SELL'})];
+ const m=M();m.contracts.push({instrumentKey:'C',type:'CE',expiry:'2026-11-24',strike:4500,lotSize:150});
+ m.quotes.C=Q(60);
+ const b=B(legs);b.journal=[{id:'short-close',kind:'close',date:'2026-10-27',leg:legs[1],exit:4800,fees:25}];
+ const result=E.inspectSignedLedger(b,m,opts);
+ A.equal(result.readOnly,true);A.equal(result.unsupportedRisk,true);A.equal(result.complete,true);
+ near(result.open,0);near(result.realized,(4927.35-4800)*150);near(result.bookedNet,result.realized-25);
+ near(result.rows[0].pnl,-result.rows[1].pnl);
+ near(result.rows[2].pnl,-result.rows[3].pnl);
+ near(result.rows[4].pnl,-result.rows[5].pnl);
+ A.equal(result.rows[1].signedUnits,-150);
+ A.throws(()=>E.validateBook(b),/long HAL/);A.throws(()=>E.risk(b,m,NOW),/long HAL/);
+ A.throws(()=>E.ledger(b,m,opts),/long HAL/);
+ const bid=E.inspectSignedLedger(b,m,{...opts,markMode:'bid'});
+ near(bid.rows[5].pnl,(legs[5].entry-m.quotes.C.ask)*150);
+ const bad=copy(m);bad.contracts.find(x=>x.instrumentKey==='C').strike=4550;
+ const missing=E.inspectSignedLedger(b,bad,opts);
+ A.equal(missing.open,null);A.equal(missing.net,null);A.equal(missing.realized,result.realized);
+ const conflict=copy(m);conflict.contracts.push({...m.contracts.at(-1),strike:4550});
+ A.equal(E.inspectSignedLedger(b,conflict,opts).open,null);
+});

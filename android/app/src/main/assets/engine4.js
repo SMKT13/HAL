@@ -32,21 +32,23 @@ function cleanJSON(x,depth=0){
  if(x&&typeof x==='object'){const out={};for(const [k,v]of Object.entries(x)){if(/^(?:__proto__|prototype|constructor|api[_-]?key|gemini[_-]?(?:api[_-]?)?key|upstox[_-]?(?:access[_-]?)?token|access[_-]?token|refresh[_-]?token|token|viewer[_-]?key|authorization|password|secret|secrets|credentials|private[_-]?key|keystore|signing[_-]?password)$/i.test(k))continue;out[k]=cleanJSON(v,depth+1);}return out;}
  return x;
 }
-function validateLeg(input, index=0) {
+function validateLeg(input, index=0) {return validateLegCore(input,index,false);}
+function validateLegCore(input,index=0,allowAllSides=false) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) fail('Invalid leg record.');
   const l = clone(input);
-  if (!['FUT','PE'].includes(l.type) || (l.side !== undefined && l.side !== 'BUY') || !validDate(l.expiry)) fail('Use a long HAL future or put with an exact expiry date.');
+  if (!(allowAllSides?['FUT','PE','CE']:['FUT','PE']).includes(l.type) || (l.side !== undefined && !(allowAllSides?['BUY','SELL']:['BUY']).includes(l.side)) || !validDate(l.expiry)) fail(allowAllSides?'Use a HAL future, put or call with exact side and expiry.':'Use a long HAL future or put with an exact expiry date.');
+  if(allowAllSides&&(!safeText(l.id,100)||l.id.length>100))fail('Exact position identifier required for signed review.');
   if (!Number.isInteger(l.lots) || l.lots < 1 || l.lots > 10000) fail('Lots must be a positive whole number, at most 10,000.');
   if (!Number.isInteger(l.lotSize) || l.lotSize < 1 || l.lotSize > 100000) fail('Units per lot must be a positive verified whole number.');
   if (!finite(l.entry) || l.entry < 0 || l.entry > 1e7 || (l.type === 'FUT' && l.entry === 0)) fail('Entry price must be a valid non-negative premium or positive futures price.');
-  if (l.type === 'PE' && (!finite(l.strike) || l.strike <= 0 || l.strike > 1e7)) fail('Put strike must be positive.');
+  if (l.type !== 'FUT' && (!finite(l.strike) || l.strike <= 0 || l.strike > 1e7)) fail('Option strike must be positive.');
   // Keep legacy zero manual futures values loadable for recovery; resolveMark
   // must withhold their valuation. New zero futures marks are blocked in the editor.
   if (l.manual != null && (!finite(l.manual) || l.manual < 0 || l.manual > 1e7)) fail('Manual mark must be non-negative; zero is allowed for puts only.');
   if (l.manualAt != null && !Number.isFinite(time(l.manualAt))) fail('Invalid manual mark timestamp.');
   if(l.openedDate!=null&&(!validDate(l.openedDate)||l.openedDate>l.expiry))fail('Invalid recorded opening date.');
   l.id = safeText(l.id,100) || 'leg-'+index;
-  l.strike = l.type === 'PE' ? l.strike : null;
+  l.strike = l.type !== 'FUT' ? l.strike : null;
   l.manual = l.manual == null ? null : l.manual;
   l.manualAt = l.manualAt == null ? null : iso(l.manualAt);
   l.instrumentKey = safeText(l.instrumentKey || l.instrument_key,180) || null;
@@ -55,21 +57,23 @@ function validateLeg(input, index=0) {
 function emptyBook() {
  return {version:4,revision:0,legs:[],journal:[],notes:[],bookmarks:[],checkpoints:[],riskProfile:{capital:null,maxLoss:null,hedgeBudget:null,reserve:null,reviewBelow:null,reviewAbove:null,confirmedAt:null,confirmedBook:null},funding:{margin:null,free:null,at:null},preferences:{theme:'dark',auto:true,markMode:'ltp'},hedge:{budget:null,maxLoss:null,protectThrough:null,buyFees:0,exitFees:0,slippage:0.5,maxSpread:10,ivShift:0,rate:6,dividend:0}};
 }
-function validateBook(input) {
+function validateBook(input) {return validateBookCore(input,false);}
+function validateBookCore(input,allowAllSides) {
  input=cleanJSON(input);
  if (!input || typeof input !== 'object' || Array.isArray(input) || ![2,4].includes(input.version)) fail('A HAL Desk schema 2 or 4 backup is required.');
  for (const [k,n] of [['legs',100],['journal',50000],['notes',10000],['bookmarks',5000],['checkpoints',5000]]) if (input[k] != null && (!Array.isArray(input[k]) || input[k].length > n)) fail('Invalid or excessive '+k+' records.');
  if (!Array.isArray(input.legs) || !Array.isArray(input.journal)) fail('Backup book and journal are required.');
  const out = emptyBook(); out.revision = Number.isInteger(input.revision) && input.revision >= 0 ? input.revision : 0;
- out.legs = input.legs.map(validateLeg);
+ out.legs = input.legs.map((l,i)=>validateLegCore(l,i,allowAllSides));
  if (new Set(out.legs.map(l=>l.id)).size !== out.legs.length) fail('Duplicate leg identifiers in backup.');
  out.journal = input.journal.map((j,i) => {
   if (!j || !['close','fee','settlement','funding'].includes(j.kind) || !validDate(j.date)) fail('Invalid journal entry '+(i+1)+'.');
+  if(allowAllSides&&(!safeText(j.id,100)||j.id.length>100))fail('Exact journal identifier required for signed review.');
   const r = {id:safeText(j.id,100)||'journal-'+i,kind:j.kind,date:j.date,note:safeText(j.note,10000)};
   if (j.kind === 'close') {
-   r.leg = validateLeg(j.leg,i); if (!finite(j.exit) || j.exit < 0 || (r.leg.type === 'FUT' && j.exit === 0) || !finite(j.fees) || j.fees < 0) fail('Invalid close price or charges.');
+   r.leg = validateLegCore(j.leg,i,allowAllSides); if (!finite(j.exit) || j.exit < 0 || (r.leg.type === 'FUT' && j.exit === 0) || !finite(j.fees) || j.fees < 0) fail('Invalid close price or charges.');
    if(r.leg.openedDate&&j.date<r.leg.openedDate)fail('Close date precedes recorded opening date.');
-   Object.assign(r,{exit:j.exit,fees:j.fees,gross:(j.exit-r.leg.entry)*units(r.leg)});
+   Object.assign(r,{exit:j.exit,fees:j.fees,gross:H.executionPnl(r.leg,j.exit)});
   } else { if (!finite(j.amount) || (j.kind === 'fee' && j.amount < 0)) fail('Invalid journal cash amount.'); r.amount=j.amount; }
   return r;
  });
@@ -160,7 +164,7 @@ function matchContract(leg, market) {
   conflictBySpec=conflictSpecs.some(c=>c.type===leg.type&&c.expiry===leg.expiry&&(leg.type==='FUT'||c.strike===leg.strike));
  if(conflictByKey||conflictBySpec)
   return {contract:null,error:'Conflicting provider contract identity; reverify exact instrument, expiry, strike and lot size before manual or automatic valuation',mismatch:true};
- const exact=m.contracts.filter(c=>c.type===leg.type&&c.expiry===leg.expiry&&(leg.type!=='PE'||c.strike===leg.strike));
+ const exact=m.contracts.filter(c=>c.type===leg.type&&c.expiry===leg.expiry&&(leg.type==='FUT'||c.strike===leg.strike));
  const chosen=leg.instrumentKey?exact.find(c=>c.instrumentKey===leg.instrumentKey):exact.length===1?exact[0]:null;
  if(!chosen)return {contract:null,error:leg.instrumentKey?'Saved instrument key does not match an exact listed contract':exact.length>1?'Ambiguous contract; save its exact instrument key':'Exact listed contract unavailable',mismatch:false};
  if(chosen.lotSize!==leg.lotSize)return {contract:chosen,error:'Saved lot size differs from the provider contract',mismatch:true};
@@ -184,9 +188,47 @@ function resolveMark(leg, input={}, opts={}) {
  if(match.error)return {...base,warnings:[match.error]};
  const q=market.quotes[match.contract.instrumentKey],quality=quoteQuality(q,{now});
  if(!quality.valid)return {...base,...quality,warnings:[...quality.reasons,...quality.warnings],source:q?.source||'Unavailable'};
- const price=opts.markMode==='bid'&&leg.type==='PE'?q.bid:q.price;
+ const price=opts.markMode==='bid'&&leg.type!=='FUT'?(leg.side==='SELL'?q.ask:q.bid):q.price;
  if(!finite(price)||price<0)return {...base,warnings:['Required mark price unavailable']};
- return {...base,...quality,price,source:q.source==='CACHE'?'Cached REST':opts.markMode==='bid'&&leg.type==='PE'?'REST bid':'REST LTP',warnings:[...warnings,...quality.warnings],quote:q};
+ return {...base,...quality,price,source:q.source==='CACHE'?'Cached REST':opts.markMode==='bid'&&leg.type!=='FUT'?(leg.side==='SELL'?'REST ask':'REST bid'):'REST LTP',warnings:[...warnings,...quality.warnings],quote:q};
+}
+// Explicit read-only path: accepting signed records here MUST NOT unlock
+// the editable book, hedge finder, daily review, or long-only risk models.
+function inspectSignedLedger(book,input={},opts={}){
+ const b=validateBookCore(book,true),market=normalizeMarket(input);
+ // The ordinary chain normalizer remains long-put focused. Add exact CE
+ // identities only for this read-only view, with conflicting keys withheld.
+ const chains={};if(input.option_expiry)chains[input.option_expiry]=input;Object.assign(chains,input.chains||{});
+ const extra=[];
+ for(const [expiry,chain] of Object.entries(chains))for(const row of chain.option_rows||[])if(row.call){
+  const c=normContract({...row.call,type:'CE',expiry,strike:row.strike});
+  if(c.instrumentKey)extra.push({c,q:normQuote({...row.call,...(row.call.quote||{})},{retrievedAt:input.fetched_at_iso})});
+ }
+ const original=(input.contracts||[]).map(normContract);
+ const identities=[...market.contracts,...original,...extra.map(x=>x.c)];
+ for(const c of identities){
+  if(identities.some(x=>x.instrumentKey===c.instrumentKey&&(x.type!==c.type||x.expiry!==c.expiry||x.strike!==c.strike||x.lotSize!==c.lotSize))){
+   if(!market.contractConflicts.includes(c.instrumentKey))market.contractConflicts.push(c.instrumentKey);
+   market.contractConflictSpecs.push(c);
+  }
+ }
+ for(const {c,q} of extra){
+  if(!market.contracts.some(x=>x.instrumentKey===c.instrumentKey))market.contracts.push(c);
+  if(!market.quotes[c.instrumentKey])market.quotes[c.instrumentKey]=q;
+ }
+ const rows=b.legs.map(leg=>{
+  // A review never assigns an unkeyed position to a guessed contract.
+  const mark=leg.instrumentKey?resolveMark(leg,market,{...opts,markMode:opts.markMode||b.preferences.markMode}):
+    {price:null,source:'Unavailable',status:'unavailable',warnings:['Exact saved instrument key required']};
+  const pnl=finite(mark.price)&&mark.price<=1e7&&(leg.type!=='FUT'||mark.price>0)?H.executionPnl(leg,mark.price):null;
+  return {leg,units:units(leg),signedUnits:units(leg)*(leg.side==='SELL'?-1:1),mark,pnl};
+ });
+ const complete=rows.every(r=>finite(r.pnl)),open=complete?sum(rows.map(r=>r.pnl)):null;
+ const totals=H.totals(b);
+ return {readOnly:true,legs:b.legs.length,journal:b.journal.length,history:b.history?.records.length??0,
+   rows,complete,open,realized:totals.realized,charges:totals.charges,bookedNet:totals.net,
+   net:complete?totals.net+open:null,byType:totals.byType,
+   unsupportedRisk:b.legs.some(l=>l.side==='SELL'||l.type==='CE')};
 }
 function ledger(book,input={},opts={}) {
  const b=validateBook(book);const rows=b.legs.map(leg=>{const mark=resolveMark(leg,input,{...opts,markMode:opts.markMode||b.preferences.markMode});return {leg,mark,units:units(leg),pnl:finite(mark.price)?(mark.price-leg.entry)*units(leg):null};});
@@ -451,6 +493,6 @@ function journalCSV(book) {
  for(const j of b.legacy?.journal||[])rows.push([j.id,'legacy_'+j.kind,j.date,null,null,null,null,null,null,null,j.kind==='close'?j.amount:null,j.kind==='fee'?j.amount:null,j.kind==='settlement'?j.amount:null,j.note]);
  const cell=v=>{if(v==null)return '""';let s=String(v);if(typeof v==='string'&&/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};return '\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n');
 }
-const api={DAY,YEAR,finite,value,time,iso,validDate,istDate,expiryTime,units,safeURL,validateLeg,emptyBook,validateBook,normalizeMarket,normQuote,quoteQuality,matchContract,resolveMark,ledger,closeLeg,recordCash,validGreeks,risk,cdf,putPrice,scenario,payoff,hedgePreferences,findHedges,candles,completed,chartWindow,sma,ema,rsi,atr,technicals,patterns,carryComparison,streamFrame,cacheRefresh,journalCSV};
+const api={DAY,YEAR,finite,value,time,iso,validDate,istDate,expiryTime,units,safeURL,validateLeg,emptyBook,validateBook,normalizeMarket,normQuote,quoteQuality,matchContract,resolveMark,inspectSignedLedger,ledger,closeLeg,recordCash,validGreeks,risk,cdf,putPrice,scenario,payoff,hedgePreferences,findHedges,candles,completed,chartWindow,sma,ema,rsi,atr,technicals,patterns,carryComparison,streamFrame,cacheRefresh,journalCSV};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;root.HAL4Engine=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

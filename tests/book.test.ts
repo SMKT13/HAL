@@ -231,3 +231,12 @@ test("Android schema 4 review does not downgrade history or funding cash",async(
   assert.throws(()=>importBook(b),/read-only/);
   await assert.rejects(inspectBackup({format:"HAL Atlas encrypted Room archive",version:1}),/Android Atlas/);
 });
+
+test("Android all-side schema 4 archive retains signed closed P&L in read-only review",async()=>{
+ const leg={id:"short",type:"CE",side:"SELL",expiry:"2026-12-29",strike:4500,lots:1,lotSize:150,entry:60};
+ const doc={version:4,legs:[leg],journal:[{id:"close-short",kind:"close",date:"2026-12-04",leg,exit:20,fees:25}]};
+ const result=await inspectBackup({schema:4,book:doc});
+ assert.equal(result.kind,"android");
+ if(result.kind==="android"){assert.equal(result.realized,6000);assert.equal(result.net,5975);assert.equal(result.signedPositions,true);}
+ assert.throws(()=>importBook(doc),/read-only/);
+});

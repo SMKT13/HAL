@@ -1,4 +1,4 @@
-import { A, C, AndroidBook, Portable, History } from "./engine";
+import { A, C, AndroidBook, Portable } from "./engine";
 export const BOOK_KEY = "hal_desk_v2";
 export const RECOVERY_KEY = "hal_before_import_v2";
 // Exact raw storage values, including legacy migration inputs. No persistent
@@ -32,10 +32,9 @@ export async function inspectBackup(raw:any,password:string=""){
   if(doc?.version===4){
     // The legacy desktop schema cannot round-trip checkpoints, leg IDs,
     // linked rollovers and all journal kinds. Never downgrade the document.
-    const book=AndroidBook.validateBook(doc);
-    const totals=History.totals(book);
-    return {kind:"android" as const,legs:book.legs.length,journal:book.journal.length,history:book.history?.records.length??0,
-      realized:totals.realized,charges:totals.charges,net:totals.net};
+    const review=AndroidBook.inspectSignedLedger(doc);
+    return {kind:"android" as const,legs:review.legs,journal:review.journal,history:review.history,
+      realized:review.realized,charges:review.charges,net:review.bookedNet,signedPositions:review.unsupportedRisk};
   }
   return {kind:"desktop" as const,book:importBook(raw)};
 }
