@@ -241,4 +241,31 @@ class NativeAccountingSafetyTest {
    assertNotNull(totalMtm(book,marks(quote.copy(bid=null,ask=null)),now))
    assertNull(nativeSidedCloseEstimate(book,marks(quote).minus("c"),now))
  }
+
+ @Test fun linkedPositionCorrectionCannotRewritePartiallyClosedOrRolledEconomics(){
+    val today=LocalDate.parse("2026-12-06")
+    val fields=listOf("BUY","FUT","2026-12-29","","2","150","4900","","","2026-12-01")
+    val initial=planNativePosition(null,"held",fields,today)
+    val close=planNativeClose(initial,1,5000.0,15.0,today,today,"partial")
+    val before=requireNotNull(close.remaining)
+    val ledger=listOf(close.record)
+    val remaining=fields.toMutableList().apply{this[4]="1"}
+    val stop=remaining.toMutableList().apply{this[7]="4800"}
+    requireNativePositionCorrectionSafe(before,planNativePosition(before,"held",stop,today),ledger)
+    for((index,value) in listOf(0 to "SELL",2 to "2027-01-26",4 to "2",5 to "300",6 to "4800",9 to "2026-12-02")){
+       val changed=remaining.toMutableList().apply{this[index]=value}
+       val after=planNativePosition(before,"held",changed,today)
+       assertThrows(IllegalArgumentException::class.java){requireNativePositionCorrectionSafe(before,after,ledger)}
+    }
+    val listed=before.copy(payload=JSONObject(before.payload).put("instrumentKey","NSE_FO|123").toString())
+    assertThrows(IllegalArgumentException::class.java){requireNativePositionCorrectionSafe(before,listed,ledger)}
+    assertThrows(IllegalArgumentException::class.java){requireNativePositionCorrectionSafe(null,before,ledger)}
+    val rolled=before.copy(payload=JSONObject(before.payload).put("rolloverGroup","roll").toString())
+    val revised=rolled.copy(payload=JSONObject(rolled.payload).put("entry",4800).toString())
+    assertThrows(IllegalArgumentException::class.java){requireNativePositionCorrectionSafe(rolled,revised,emptyList())}
+    requireNativePositionCorrectionSafe(before,before.copy(payload=JSONObject(before.payload).put("entry",4800).toString()),emptyList())
+    val conflict=before.copy(payload=JSONObject(before.payload).put("opened","2026-11-30").toString())
+    val blank=remaining.toMutableList().apply{this[9]=""}
+    assertThrows(IllegalArgumentException::class.java){planNativePosition(conflict,"held",blank,today)}
+ }
 }
