@@ -113,3 +113,23 @@ test('historical audit: malformed news records cannot break grouping of valid ev
  assert.equal(rows.length,1);
  assert.equal(rows[0].title,'HAL receives aircraft order');
 });
+
+test('historical order coverage groups only uniquely matching dated official reports',()=>{
+ const news=(title,official=false,publishedAt='2026-11-19T10:00:00Z',eventDate='2026-11-19')=>({title,official,publishedAt,eventDate});
+ const official=news('HAL contract award for Tejas aircraft worth INR 2400 crore',true);
+ const article=news('HAL bags Tejas deal worth Rs 2,400 crore');
+ const different=news('HAL bags Tejas deal worth Rs 900 crore');
+ const otherDate=news('HAL bags Tejas deal worth Rs 2,400 crore',false,'2026-12-01T10:00:00Z','2026-12-01');
+ const conflictingDate=news('Tejas aircraft order worth Rs 2400 crore',false,'2026-11-19T11:00:00Z','2026-11-18');
+ const grouped=I.newsGroups([article,official,different,otherDate,conflictingDate]);
+ assert.equal(grouped.length,4);
+ assert.equal(grouped.find(g=>g.official).duplicates.length,1);
+ assert.equal(grouped.find(g=>g.official).duplicates[0].title,article.title);
+ const ambiguous=I.newsGroups([official,news('Second Tejas order worth Rs 2400 crore',true),article]);
+ assert.equal(ambiguous.length,3);
+});
+test('repeated generic headlines remain separate when published weeks apart',()=>{
+ const title='HAL announces results';
+ const g=I.newsGroups([{title,publishedAt:'2026-10-01T10:00:00Z'},{title,publishedAt:'2026-11-01T10:00:00Z'}]);
+ assert.equal(g.length,2);
+});
