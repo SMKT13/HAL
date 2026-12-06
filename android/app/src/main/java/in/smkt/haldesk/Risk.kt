@@ -54,3 +54,27 @@ fun nativePayoffGroups(legs:List<JSONObject>,now:Long):List<NativePayoffGroup>?=
         NativePayoffGroup(expiry,group,now<=requireNotNull(nativeExpiryTime(expiry)))
     }
 }.getOrNull()
+
+/** Exact piecewise-linear extrema on a single non-negative settlement axis.
+ * Null lower/upper bound denotes an unbounded loss/gain respectively.
+ * Uses the same native payoff function as the chart; charges are excluded. */
+data class NativeExpiryBounds(val minimum:Double?,val maximum:Double?,val tailSlope:Long)
+data class NativeExpiryShock(val change:Int,val settlement:Double,val gross:Double)
+fun nativeExpiryBounds(group:NativePayoffGroup):NativeExpiryBounds?=runCatching{
+    require(group.active && group.legs.isNotEmpty() && group.legs.all{it.getString("expiry")==group.expiry})
+    val knots=(listOf(0.0)+group.legs.filter{it.getString("type")!="FUT"}.map{it.getDouble("strike")}).distinct()
+    val values=knots.map{payoff(group.legs,it)}
+    require(values.all{it.isFinite()})
+    val tail=group.legs.filter{it.getString("type") in listOf("FUT","CE")}.sumOf{quantity(it)}
+    NativeExpiryBounds(if(tail<0)null else values.min(),if(tail>0)null else values.max(),tail)
+}.getOrNull()
+fun nativeExpiryStress(group:NativePayoffGroup,base:Double):List<NativeExpiryShock>?=runCatching{
+    require(group.active && group.legs.isNotEmpty() && group.legs.all{it.getString("expiry")==group.expiry})
+    require(base.isFinite() && base>0 && base<=1e7)
+    listOf(-20,-10,-5,0,5,10,20).map{change->
+        val settlement=base*(1+change/100.0)
+        val gross=payoff(group.legs,settlement)
+        require(gross.isFinite())
+        NativeExpiryShock(change,settlement,gross)
+    }
+}.getOrNull()

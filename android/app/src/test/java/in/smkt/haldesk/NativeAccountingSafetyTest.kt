@@ -75,4 +75,26 @@ class NativeAccountingSafetyTest {
    assertNull(nativePayoffGroups(listOf(leg("FUT","BUY","invalid")),before))
    assertNull(nativePayoffGroups(listOf(leg("FUT","BUY","2026-12-29").put("lots",1.5)),before))
  }
+
+ @Test fun nativeSignedBoundsAndStressMatchConditionalExpiryArithmetic(){
+   val date="2026-12-29";val now=Instant.parse("2026-12-06T10:00:00Z").toEpochMilli()
+   fun leg(type:String,side:String,entry:Double,strike:Double=4400.0)=JSONObject().put("type",type).put("side",side)
+      .put("expiry",date).put("lots",2).put("lotSize",150).put("entry",entry).put("strike",strike)
+   fun group(vararg legs:JSONObject)=requireNotNull(nativePayoffGroups(legs.toList(),now)).single()
+   val protected=group(leg("FUT","BUY",4927.35),leg("PE","BUY",29.45))
+   val b=requireNotNull(nativeExpiryBounds(protected))
+   assertEquals(-167040.0,b.minimum!!,0.001);assertNull(b.maximum);assertEquals(300L,b.tailSlope)
+   val naked=group(leg("CE","SELL",29.45))
+   val n=requireNotNull(nativeExpiryBounds(naked))
+   assertNull(n.minimum);assertEquals(8835.0,n.maximum!!,0.001);assertEquals(-300L,n.tailSlope)
+   val covered=group(leg("FUT","BUY",4927.35),leg("CE","SELL",29.45,5000.0))
+   val c=requireNotNull(nativeExpiryBounds(covered))
+   assertEquals(0L,c.tailSlope);assertEquals(30630.0,c.maximum!!,0.001)
+   val stress=requireNotNull(nativeExpiryStress(protected,5000.0))
+   assertEquals(listOf(-20,-10,-5,0,5,10,20),stress.map{it.change})
+   assertEquals(12960.0,stress[3].gross,0.001)
+   assertNull(nativeExpiryStress(protected,0.0));assertNull(nativeExpiryStress(protected,Double.NaN))
+   assertNull(nativeExpiryBounds(protected.copy(active=false)))
+   assertNull(nativeExpiryStress(protected.copy(active=false),5000.0))
+ }
 }
