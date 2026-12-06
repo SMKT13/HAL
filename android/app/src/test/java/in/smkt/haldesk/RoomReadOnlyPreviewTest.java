@@ -316,4 +316,50 @@ public class RoomReadOnlyPreviewTest {
   }
  }
 
+ @Test public void emptyRestoreInsertsExactArchiveAndRejectsPopulatedDestination()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.beginTransaction();
+   try{
+    JSONObject source=RoomNativeArchive.read(db);
+    assertFalse(RoomEmptyRestore.eligible(db,source,source));
+    db.execSQL("DELETE FROM FoPositionEntity");db.execSQL("DELETE FROM TradeLedgerEntity");db.execSQL("DELETE FROM book");
+    JSONObject target=RoomNativeArchive.read(db);
+    assertTrue(RoomEmptyRestore.eligible(db,source,target));
+    JSONObject result=RoomEmptyRestore.apply(db,source.toString(),target);
+    assertTrue(result.getBoolean("restored"));
+    assertEquals(0L,RoomArchiveReview.compare(source.toString(),RoomNativeArchive.read(db)).getLong("conflicts"));
+    assertThrows(Exception.class,()->RoomEmptyRestore.apply(db,source.toString(),target));
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+  }
+ }
+ @Test public void emptyRestoreFailureRollsBackInsertedRowsAndBlocksHistoricalDestination()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.beginTransaction();
+   JSONObject source;
+   try{
+    source=RoomNativeArchive.read(db);
+    db.execSQL("DELETE FROM FoPositionEntity");db.execSQL("DELETE FROM TradeLedgerEntity");db.execSQL("DELETE FROM book");
+    db.setTransactionSuccessful();
+   }finally{db.endTransaction();}
+   db.beginTransaction();
+   try{
+    JSONObject target=RoomNativeArchive.read(db);
+    JSONObject broken=new JSONObject(source.toString());
+    broken.getJSONArray("ledger").put(new JSONObject().put("id","overflow").put("payload","{}").put("grossPaise",Long.toString(Long.MAX_VALUE)).put("feesPaise","0"));
+    assertThrows(Exception.class,()->RoomEmptyRestore.apply(db,broken.toString(),target));
+    // caller intentionally leaves transaction unsuccessful.
+   }finally{db.endTransaction();}
+   db.beginTransaction();
+   try{
+    JSONObject target=RoomNativeArchive.read(db);
+    assertEquals(0,target.getJSONArray("positions").length());
+    assertEquals(0,target.getJSONArray("ledger").length());
+    assertTrue(target.getJSONObject("legacySource").getJSONObject("book").isNull("row"));
+    db.execSQL("CREATE TABLE quarantine(id INTEGER)");db.execSQL("INSERT INTO quarantine VALUES(1)");
+    assertFalse(RoomEmptyRestore.eligible(db,source,RoomNativeArchive.read(db)));
+   }finally{db.endTransaction();}
+  }
+ }
+
 }

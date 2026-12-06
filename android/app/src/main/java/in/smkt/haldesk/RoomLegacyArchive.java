@@ -82,13 +82,13 @@ final class RoomLegacyArchive {
   }
   return true;
  }
- /** Only used by the isolated in-memory rehearsal. */
+ /** Insert-only reconstruction; caller must have verified empty destination. */
  static void reconstruct(SQLiteDatabase db,JSONObject legacy)throws Exception{
   validate(legacy);
   for(String table:TABLES){
    JSONObject info=legacy.getJSONObject(table);
    if(!info.getBoolean("tablePresent"))continue;
-   db.execSQL("CREATE TABLE "+table+"(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,payload TEXT NOT NULL,digest TEXT NOT NULL,updated_at INTEGER NOT NULL)");
+   db.execSQL("CREATE TABLE IF NOT EXISTS "+table+"(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,payload TEXT NOT NULL,digest TEXT NOT NULL,updated_at INTEGER NOT NULL)");
    if(!info.isNull("row")){
     JSONObject r=info.getJSONObject("row");
     db.execSQL("INSERT INTO "+table+" VALUES(1,?,?,?,?)",new Object[]{integer(r,"revision"),text(r,"payload"),text(r,"digest"),integer(r,"updatedAt")});

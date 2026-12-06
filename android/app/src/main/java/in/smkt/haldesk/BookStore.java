@@ -15,6 +15,10 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
  private final int schemaAtOpen;
  private final Context appContext;
  private long seen=-1;
+ private String restoreTicket,restoreRaw;
+ private JSONObject restoreTarget;
+ private long restoreReviewedAt=-1,restoreSerial=-1;
+ private void clearRestoreReview(){restoreTicket=null;restoreRaw=null;restoreTarget=null;restoreReviewedAt=-1;restoreSerial=-1;}
  /**
   * Detect the installed database version WITHOUT opening it for mutation.
   * Existing Room v2 data must not be silently downgraded or reinterpreted
@@ -112,13 +116,36 @@ final class BookStore extends SQLiteOpenHelper implements java.io.Closeable {
   }finally{db.endTransaction();}
  }
  synchronized JSONObject reviewNativeArchive(String raw)throws Exception{
+  clearRestoreReview();
   JSONObject rehearsal=RoomArchiveRehearsal.rehearse(raw);
   if(schemaAtOpen!=2)return new JSONObject().put("ok",true).put("supported",false).put("rehearsal",rehearsal);
   SQLiteDatabase db=getReadableDatabase();db.beginTransaction();
   try{
-   JSONObject review=RoomArchiveReview.compare(raw,RoomNativeArchive.read(db));
+   JSONObject target=RoomNativeArchive.read(db);
+   JSONObject review=RoomArchiveReview.compare(raw,target);
    review.put("rehearsal",rehearsal);
+   JSONObject source=RoomArchiveReview.validate(raw);
+   boolean eligible=RoomEmptyRestore.eligible(db,source,target);
+   review.put("emptyRestoreEligible",eligible);
+   if(eligible){
+    restoreTicket=java.util.UUID.randomUUID().toString();restoreRaw=raw;restoreTarget=target;
+    restoreReviewedAt=android.os.SystemClock.elapsedRealtime();restoreSerial=AtlasCompat.serial(db);
+    review.put("restoreTicket",restoreTicket);
+   }
    db.setTransactionSuccessful();return review;
+  }finally{db.endTransaction();}
+ }
+ synchronized JSONObject restoreEmptyRoom(String ticket)throws Exception{
+  String raw=restoreRaw,expected=restoreTicket;JSONObject target=restoreTarget;
+  long at=restoreReviewedAt,serial=restoreSerial;clearRestoreReview();
+  long age=android.os.SystemClock.elapsedRealtime()-at;
+  if(schemaAtOpen!=2||expected==null||!expected.equals(ticket)||raw==null||target==null||age<0||age>120000)
+   throw new Exception("room_restore_review_expired");
+  SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+  try{
+   if(AtlasCompat.serial(db)!=serial)throw new Exception("room_restore_target_changed");
+   JSONObject out=RoomEmptyRestore.apply(db,raw,target);
+   seen=-1;db.setTransactionSuccessful();return out;
   }finally{db.endTransaction();}
  }
  synchronized JSONObject roomAutoCopies()throws Exception{
