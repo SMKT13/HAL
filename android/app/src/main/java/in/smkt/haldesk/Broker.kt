@@ -94,7 +94,7 @@ class Broker(context:Context,private val db:TradebookDb){
             val existing=dao.positions().first()
             val closed=updates.map{it.id}.filter{dao.cached("closed/"+it)!=null}.toSet()
             require(android.os.SystemClock.elapsedRealtime()-started in 0..120000){"Broker preview expired; retrieve again"}
-            BrokerPreview(planBrokerSync(existing,updates,closed),started,tokenDigest(token))
+            BrokerPreview(planBrokerSync(existing,updates,closed,dao.ledger().first()),started,tokenDigest(token))
         }
     }
     internal suspend fun apply(preview:BrokerPreview):Int=withContext(Dispatchers.IO){
@@ -102,7 +102,7 @@ class Broker(context:Context,private val db:TradebookDb){
         val dao=db.book()
         db.withTransaction{
             val closed=preview.plan.incomingKeys.filter{dao.cached("closed/"+it)!=null}.toSet()
-            validateBrokerApproval(preview.plan,dao.positions().first(),closed,android.os.SystemClock.elapsedRealtime()-preview.createdAt)
+            validateBrokerApproval(preview.plan,dao.positions().first(),closed,android.os.SystemClock.elapsedRealtime()-preview.createdAt,dao.ledger().first())
             require(preview.tokenDigest==tokenDigest(credentials.get("broker"))){"Connection changed; retrieve a fresh broker review"}
             RoomAutoCopies.capture(appContext,db.openHelper.writableDatabase)
             for(row in preview.plan.writes)dao.save(row)

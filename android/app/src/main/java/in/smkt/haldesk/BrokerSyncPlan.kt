@@ -7,7 +7,8 @@ import java.time.LocalDate
 internal data class BrokerSyncPlan(
     val before:List<FoPositionEntity>, val incomingKeys:Set<String>,
     val closedKeys:Set<String>, val writes:List<FoPositionEntity>,
-    val review:List<String>, val conflicts:List<String>, val localOnly:Int
+    val review:List<String>, val conflicts:List<String>, val localOnly:Int,
+    val reviewedLedger:List<TradeLedgerEntity> = emptyList()
 )
 
 private fun contract(j:JSONObject):List<Any>{
@@ -32,7 +33,8 @@ private fun describe(j:JSONObject):String =
     (if(j.getString("type")=="FUT") "" else " strike "+j.getDouble("strike"))+
     " · "+j.getInt("lots")+" × "+j.getInt("lotSize")+" @ ₹"+j.getDouble("entry")
 
-internal fun planBrokerSync(existing:List<FoPositionEntity>,incoming:List<FoPositionEntity>,closedKeys:Set<String>):BrokerSyncPlan{
+internal fun planBrokerSync(existing:List<FoPositionEntity>,incoming:List<FoPositionEntity>,closedKeys:Set<String>,
+    ledger:List<TradeLedgerEntity> = emptyList()):BrokerSyncPlan{
     require(existing.map{it.id}.distinct().size==existing.size)
     require(incoming.map{it.id}.distinct().size==incoming.size){"Duplicate broker contracts"}
     require(incoming.map{contract(JSONObject(it.payload))}.distinct().size==incoming.size){"Duplicate economic broker contracts; reconcile before importing"}
@@ -54,7 +56,11 @@ internal fun planBrokerSync(existing:List<FoPositionEntity>,incoming:List<FoPosi
         val prev=candidates.singleOrNull()
         if(prev==null){
             j.put("id",row.id)
-            writes+=FoPositionEntity(row.id,j.toString())
+            val next=FoPositionEntity(row.id,j.toString())
+            if(runCatching{requireNativePositionCorrectionSafe(null,next,ledger)}.isFailure){
+                conflicts+="Recorded execution identity requires reconciliation: "+label;continue
+            }
+            writes+=next
             review+="Add new recorded position: "+label
             continue
         }
@@ -68,18 +74,25 @@ internal fun planBrokerSync(existing:List<FoPositionEntity>,incoming:List<FoPosi
         if(key.isBlank()){
             // Link the exact contract only. Preserve every saved economic field and note.
             p.put("instrumentKey",row.id)
-            writes+=FoPositionEntity(prev.id,p.toString())
+            val next=FoPositionEntity(prev.id,p.toString())
+            if(runCatching{requireNativePositionCorrectionSafe(prev,next,ledger)}.isFailure){
+                conflicts+="Linked execution or rollover requires reconciliation before attaching contract: "+label;continue
+            }
+            writes+=next
             review+="Link exact matching saved position: "+label
         }else review+="Already matched; no change: "+label
     }
     val localOnly=existing.count{it.id !in matched}
     if(localOnly>0)review+="$localOnly saved position(s) without a unique match will be preserved. Reconcile separately."
     if(incoming.isEmpty())review+="No HAL positions returned. Existing records remain unchanged."
-    return BrokerSyncPlan(existing.toList(),incoming.map{it.id}.toSet(),closedKeys.toSet(),writes.toList(),review.toList(),conflicts.toList(),localOnly)
+    return BrokerSyncPlan(existing.toList(),incoming.map{it.id}.toSet(),closedKeys.toSet(),writes.toList(),review.toList(),conflicts.toList(),localOnly,ledger.toList())
 }
 
-internal fun validateBrokerApproval(plan:BrokerSyncPlan,current:List<FoPositionEntity>,closed:Set<String>,ageMs:Long){
+internal fun validateBrokerApproval(plan:BrokerSyncPlan,current:List<FoPositionEntity>,closed:Set<String>,ageMs:Long,
+    ledger:List<TradeLedgerEntity> = emptyList()){
     require(ageMs in 0..120000){"Preview expired; retrieve a fresh broker review"}
     require(plan.conflicts.isEmpty()&&plan.writes.isNotEmpty()){"No safe changes to apply; reconcile differences first"}
-    require(current==plan.before&&closed==plan.closedKeys){"Saved positions changed; retrieve a fresh broker review"}
+    require(current==plan.before&&closed==plan.closedKeys&&ledger==plan.reviewedLedger){"Saved positions or ledger changed; retrieve a fresh broker review"}
+    val byId=current.associateBy{it.id}
+    for(row in plan.writes)requireNativePositionCorrectionSafe(byId[row.id],row,ledger)
 }
