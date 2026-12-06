@@ -92,3 +92,7 @@ Keep newer WebView and native navigation, secure window even in debug, consumed 
 - Review any remaining unique historical changes before declaring all compatible functionality integrated. Do not use an ancestry-only merge to hide unreviewed content.
 - Complete integrated CI, then promote to main. Keep the original development branch available until promotion is verified. Branch removal is a separate operation, not part of this source reconciliation.
 - Continue the [31-item functional register](../android/docs/REMAINING-FUNCTIONS-5.5.1.md) and [private release acceptance](../android/docs/RELEASE-EVIDENCE-5.5.1.md). Signing, authenticated provider/device tests and populated original-key upgrade remain separate gates.
+
+## Historical audit integration increment
+
+Ported useful audit-lineage safeguards from the 5.1.18/5.1.19 and audit/hal-atlas-source work: period-tagged financial metric classification (including P/E and margins), precise same-day and future timestamp handling, withholding direction on integrity failure, valid volume history, protection-gap review across all put expiries, calendar-date expiry display, early legacy migration sanitization, and one shared CSV formula-escaping helper for desktop and Android. Regression fixtures added. Do not reintroduce older UI, package/version, or signing workflow. Remaining historical cash movement reconciliation and other unique alternative-branch features still require review. No CI result for this increment is asserted.

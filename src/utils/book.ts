@@ -166,7 +166,5 @@ export function download(name: string, value: any, type = "application/json") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function csvCell(value: any) {
-  let s = String(value ?? "");
-  if (/^[\s]*[=+@-]/.test(s)) s = "'" + s;
-  return '"' + s.replaceAll('"', '""') + '"';
+  return AndroidBook.csvCell(value);
 }

@@ -88,3 +88,18 @@ test('diagnostic export never copies raw errors, source keys, portfolio or quote
  A.ok(!JSON.stringify(out).includes('SECRET'));
  A.equal(D.diagnostics({...state,failure:'network_unavailable'}).failure,'network_unavailable');
 });
+
+test('legacy history and migrated browser metadata are sanitized before review',()=>{
+ const history=[{spot:5000,token:'fixture',nested:{apiKey:'fixture',volume:42}}];
+ const expected=[{spot:5000,nested:{volume:42}}];
+ const preview=D.previewImport({book:E.emptyBook(),history});
+ A.deepEqual(preview.migration.legacyPriceHistory,expected);
+ A.equal(history[0].token,'fixture');
+ const storage=mem();storage.setItem('hal_desk_v2',JSON.stringify(E.emptyBook()));
+ storage.setItem('hal_cache_v2',JSON.stringify({history}));
+ storage.setItem('hal_checkpoint_v1',JSON.stringify({spot:123,credentials:{token:'fixture'}}));
+ const result=D.loadBook(null,storage);
+ A.deepEqual(result.book.migration.legacyPriceHistory,expected);
+ A.deepEqual(result.book.migration.legacyCheckpoint,{spot:123});
+ A.ok(storage.getItem('hal_cache_v2').includes('fixture'));
+});

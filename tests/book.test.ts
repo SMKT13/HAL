@@ -240,3 +240,9 @@ test("Android all-side schema 4 archive retains signed closed P&L in read-only r
  if(result.kind==="android"){assert.equal(result.realized,6000);assert.equal(result.net,5975);assert.equal(result.signedPositions,true);}
  assert.throws(()=>importBook(doc),/read-only/);
 });
+
+test("desktop CSV shares Android formula protection and preserves numeric negative values",()=>{
+  assert.equal(csvCell(-3), '"-3"');
+  assert.equal(csvCell("  =1+1"), "\"'  =1+1\"");
+  assert.equal(csvCell("\tvalue"), "\"'\tvalue\"");
+});

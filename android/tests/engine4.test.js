@@ -291,3 +291,10 @@ test('read-only signed valuation preserves all six position sides without enabli
  const conflict=copy(m);conflict.contracts.push({...m.contracts.at(-1),strike:4550});
  A.equal(E.inspectSignedLedger(b,conflict,opts).open,null);
 });
+
+test('CSV escaping preserves numeric negative values and protects formula-like text',()=>{
+ for(const s of ['  =1+1','\nvalue','\tvalue','  @label','  -3'])A.equal(E.csvCell(s),'"'+"'"+s+'"');
+ A.equal(E.csvCell(-3),'"-3"');A.equal(E.csvCell('a,"b"\nc'),'"a,""b""\nc"');
+ const b={...E.emptyBook(),journal:[{id:'safe',kind:'settlement',date:'2026-10-01',amount:-3,note:'  =1+1'}]};
+ A.ok(E.journalCSV(b).includes('"  =1+1"')===false);A.ok(E.journalCSV(b).includes('"'+ "'"+'  =1+1"'));
+});
