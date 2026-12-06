@@ -101,20 +101,14 @@ class MainViewModel(app:Application):AndroidViewModel(app){
         .stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),DeskState())
     fun act(block:suspend ()->Unit){viewModelScope.launch{try{block()}catch(e:Exception){ui.update{it.copy(message=e.message?:"Operation failed")}}}}
     fun refresh(){if(ui.value.busy)return;ui.update{it.copy(busy=true,message="")};act{val r=research.load();ui.update{it.copy(research=r)}};act{try{val q=repo.refresh();val marks=runCatching{markFeed.load(dao.positions().first())}.getOrDefault(emptyMap());ui.update{it.copy(quote=q,marks=marks)}}finally{ui.update{it.copy(busy=false)}}}}
-    fun close(p:FoPositionEntity,exit:Double,fees:Double,date:LocalDate)=act{
-        val j=JSONObject(p.payload)
-        require(exit.isFinite() && exit>=0 && (j.getString("type")!="FUT" || exit>0))
-        require(fees.isFinite() && fees>=0 && date<=LocalDate.now(ist))
-        val opened=recordedOpeningDate(j)
-        require(opened==null || !date.isBefore(opened)){"Close date precedes opening date"}
-        val gross=(exit-j.getDouble("entry"))*j.getInt("lots")*j.getInt("lotSize")*(if(j.optString("side")=="SELL")-1 else 1)
-        val record=JSONObject().put("leg",j.put("id",p.id)).put("exit",exit).put("kind","close").put("date",date.toString()).put("fees",fees)
+    fun close(p:FoPositionEntity,lots:Int,exit:Double,fees:Double,date:LocalDate)=act{
+        val plan=planNativeClose(p,lots,exit,fees,date)
         db.withTransaction{
+            requireNativeCloseAfterChargeCoverage(db.openHelper.writableDatabase,date)
             snapshot()
-            check(dao.removeVersion(p.id,p.payload)==1){"Position changed; review before closing"}
-            if(j.optString("instrumentKey").matches(Regex("NSE_FO\\|[A-Za-z0-9]+")))dao.cache(CachedSnapshotEntity("closed/"+j.getString("instrumentKey"),"{}",System.currentTimeMillis()))
-            dao.log(TradeLedgerEntity(UUID.randomUUID().toString(),record.toString(),paise(gross),paise(fees)))
+            applyNativeClose(dao,plan)
         }
+        ui.update{it.copy(message="Recorded "+lots+" completed lot(s) and actual charges",marks=emptyMap())}
     }
 }
 class TradebookActivity:ComponentActivity(){
@@ -253,7 +247,7 @@ class TradebookActivity:ComponentActivity(){
                     }
                     freshMarks[p.id]?.let{Metric("LTP  "+currency(it.price))};for(k in listOf("stop","target"))if(!j.isNull(k))Metric(k+"  "+currency(j.getDouble(k)))
                     if(!j.isNull("strike"))Metric("Strike "+currency(j.getDouble("strike")))
-                    Row{TextButton(onClick={chosen=p;dialog="leg"}){Text("Edit")};TextButton(onClick={chosen=p;dialog="close"}){Text("Close & log")}}
+                    Row{TextButton(onClick={chosen=p;dialog="leg"}){Text("Edit")};TextButton(onClick={chosen=p;dialog="close"}){Text("Close lots & log")}}
                 }}
             }
             3->{riskSignals(vm.prefs,s.positions,s.ledger,freshMarks,goals?.tradeCap?:0.0,goals?.dailyCap?:0.0).values.forEach{Text(it,color=red)};Panel("Recovery goal"){
@@ -326,7 +320,11 @@ class TradebookActivity:ComponentActivity(){
             if(reset)require(a[5]=="RESET"){"Type RESET to confirm a new recovery baseline"}
             val next=NativeRecoveryGoals(v,m,a[2].toDouble(),a[3].toDouble(),a[4].toDouble(),if(reset)s.ledger.map{it.id}.toSet() else anchor)
             vm.saveGoals(next,s.goalRow,s.ledger)}
-        "close"->Form("Record completed close",listOf("Actual exit price","Actual charges (enter 0 only if confirmed)","Completed trade date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->val v=a[0].toDouble();val f=a[1].toDouble();val date=LocalDate.parse(a[2]);require(v.isFinite()&&v>=0&&f.isFinite()&&f>=0&&date<=LocalDate.now(ist));vm.close(chosen!!,v,f,date)}
+        "close"->Form("Record completed close",listOf("Lots actually closed","Actual exit price","Actual charges (enter 0 only if confirmed)","Completed trade date"),listOf(JSONObject(chosen!!.payload).getInt("lots").toString(),"","",LocalDate.now(ist).toString()),dismiss){a->
+            val p=chosen!!;val lots=a[0].toInt();val v=a[1].toDouble();val f=a[2].toDouble();val date=LocalDate.parse(a[3])
+            planNativeClose(p,lots,v,f,date)
+            vm.close(p,lots,v,f,date)
+        }
         "log"->Form("Completed trade",listOf("Gross profit or loss","Charges","Date"),listOf("","",LocalDate.now(ist).toString()),dismiss){a->
             val g=paise(a[0].toDouble());val f=paise(a[1].toDouble());require(f>=0 && LocalDate.parse(a[2])<=LocalDate.now(ist))
             vm.recordLedger(TradeLedgerEntity(UUID.randomUUID().toString(),JSONObject().put("date",a[2]).put("kind","close").toString(),g,f))}

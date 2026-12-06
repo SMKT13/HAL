@@ -2,6 +2,7 @@ package `in`.smkt.haldesk
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -94,4 +95,35 @@ class RoomMigrationTest {
             }
         }
     }
+    @Test fun nativePartialClosePreservesRemainingEntryAndExactChargesAcrossLegacyView(){
+        val c:Context=RuntimeEnvironment.getApplication()
+        c.deleteDatabase("haldesk_book.db")
+        BookStore(c).use { it.save(second,0) }
+        val db=Room.databaseBuilder(c,TradebookDb::class.java,"haldesk_book.db")
+            .openHelperFactory(PreservingRoomHelper).addMigrations(atlasMigration).allowMainThreadQueries().build()
+        try { runBlocking {
+            val dao=db.book()
+            val p=dao.positions().first().single()
+            val date=java.time.LocalDate.parse("2026-12-04")
+            val plan=planNativeClose(p,1,5000.0,25.25,date,date,"native-partial")
+            db.withTransaction { applyNativeClose(dao,plan) }
+            val remaining=dao.positions().first().single()
+            assertEquals("f",remaining.id)
+            assertEquals(1,org.json.JSONObject(remaining.payload).getInt("lots"))
+            assertEquals(4900.0,org.json.JSONObject(remaining.payload).getDouble("entry"),0.0)
+            assertEquals(1500000L,plan.record.gross)
+            assertEquals(2525L,plan.record.fees)
+            assertEquals(null,plan.fullyClosedKey)
+            try{db.withTransaction{applyNativeClose(dao,plan)};fail("stale reviewed close accepted")}catch(_:IllegalStateException){}
+            assertEquals(1,dao.ledger().first().count{it.id=="native-partial"})
+        }} finally { db.close() }
+        BookStore(c).use { store->
+            val visible=store.load(false).getJSONObject("book")
+            assertEquals(1,visible.getJSONArray("legs").getJSONObject(0).getInt("lots"))
+            val journal=visible.getJSONArray("journal")
+            assertEquals(2,journal.length())
+            assertEquals(1,journal.getJSONObject(1).getJSONObject("leg").getInt("lots"))
+        }
+    }
+
 }

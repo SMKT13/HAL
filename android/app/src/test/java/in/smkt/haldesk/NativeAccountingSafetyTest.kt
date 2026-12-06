@@ -40,4 +40,24 @@ class NativeAccountingSafetyTest {
    assertTrue(usableNativeMark(p,mark,now))
  }
 
+ @Test fun nativePartialAndFullClosesKeepSignedPnlAndDoNotPrematurelyMarkContractClosed(){
+   val date=LocalDate.parse("2026-12-04")
+   val j=JSONObject().put("type","PE").put("side","SELL").put("expiry","2026-12-29").put("strike",4400).put("lots",2).put("lotSize",150).put("entry",29.45).put("instrumentKey","NSE_FO|123")
+   val p=FoPositionEntity("native",j.toString())
+   val partial=planNativeClose(p,1,10.0,15.0,date,date,"partial")
+   assertEquals(291750L,partial.record.gross)
+   assertEquals(1500L,partial.record.fees)
+   assertNull(partial.fullyClosedKey)
+   assertEquals(1,JSONObject(partial.remaining!!.payload).getInt("lots"))
+   assertEquals(29.45,JSONObject(partial.remaining.payload).getDouble("entry"),0.0)
+   assertEquals(2,j.getInt("lots"))
+   val full=planNativeClose(partial.remaining,1,40.0,0.0,date,date,"full")
+   assertEquals(-158250L,full.record.gross)
+   assertNull(full.remaining)
+   assertEquals("NSE_FO|123",full.fullyClosedKey)
+   assertThrows(IllegalArgumentException::class.java){planNativeClose(p,3,10.0,0.0,date,date)}
+   assertThrows(IllegalArgumentException::class.java){planNativeClose(p,1,10.0,-1.0,date,date)}
+   assertThrows(IllegalArgumentException::class.java){planNativeClose(p,1,10.0,0.0,date.plusDays(1),date)}
+ }
+
 }
