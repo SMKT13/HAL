@@ -65,8 +65,10 @@ final class RoomArchiveReview {
  private static JSONObject document(String raw)throws Exception{
   require(raw!=null&&raw.length()<=1300000&&raw.getBytes(StandardCharsets.UTF_8).length<=1300000);
   JSONObject doc=new JSONObject(raw);double schema=number(doc,"schema");
-  require((schema==1||schema==2)&&number(doc,"roomSchema")==2&&IDENTITY.equals(string(doc,"identity")));
-  require(schema==2||!doc.has("controls"));
+  require((schema==1||schema==2||schema==3)&&number(doc,"roomSchema")==2&&IDENTITY.equals(string(doc,"identity")));
+  require(schema>=2||!doc.has("controls"));
+  require(schema==3||!doc.has("legacySource"));
+  if(schema==3)RoomLegacyArchive.validate(doc.getJSONObject("legacySource"));
   BookValidator.rejectCredentials(doc,0);
   return doc;
  }
@@ -88,7 +90,7 @@ final class RoomArchiveReview {
   for(int g=0;g<GROUPS.length;g++){
    Map<String,JSONObject> from=rows(incoming,g),to=rows(local,g);
    int equal=0,different=0,missing=0,extra=0;
-   boolean covered=g!=3||number(incoming,"schema")==2;
+   boolean covered=g!=3||number(incoming,"schema")>=2;
    if(covered){
     for(Map.Entry<String,JSONObject> e:from.entrySet()){
      JSONObject existing=to.get(e.getKey());
@@ -102,8 +104,12 @@ final class RoomArchiveReview {
    groups.put(GROUPS[g],new JSONObject().put("covered",covered).put("identical",equal)
     .put("different",different).put("archiveOnly",missing).put("localOnly",extra));
   }
+  boolean legacyCovered=number(incoming,"schema")==3;
+  boolean legacyExact=legacyCovered&&number(local,"schema")==3&&RoomLegacyArchive.same(incoming.getJSONObject("legacySource"),local.getJSONObject("legacySource"));
+  if(legacyCovered&&!legacyExact)conflicts++;
   return new JSONObject().put("ok",true).put("supported",true).put("groups",groups)
+   .put("legacyCovered",legacyCovered).put("legacyExact",legacyExact)
    .put("conflicts",conflicts).put("archiveOnly",archiveOnly).put("localOnly",localOnly)
-   .put("controlsCovered",number(incoming,"schema")==2).put("writes",0);
+   .put("controlsCovered",number(incoming,"schema")>=2).put("writes",0);
  }
 }

@@ -37,13 +37,14 @@ final class RoomArchiveRehearsal {
      JSONObject r=rows.getJSONObject(i);
      db.execSQL("INSERT INTO PriceAlertEntity VALUES(?,?,?,?)",new Object[]{r.getString("id"),r.getString("kind"),r.getDouble("threshold"),r.getBoolean("enabled")?1:0});
     }
-    if(source.getInt("schema")==2){
+    if(source.getInt("schema")>=2){
      rows=source.getJSONArray("controls");
      for(int i=0;i<rows.length();i++){
       JSONObject r=rows.getJSONObject(i);
       db.execSQL("INSERT INTO CachedSnapshotEntity VALUES(?,?,?)",new Object[]{r.getString("id"),r.getString("payload"),Long.parseLong(r.getString("at"))});
      }
     }
+    if(source.getInt("schema")==3)RoomLegacyArchive.reconstruct(db,source.getJSONObject("legacySource"));
     try(Cursor c=db.rawQuery("PRAGMA quick_check",null)){
      if(!c.moveToFirst()||!"ok".equals(c.getString(0))||c.moveToNext())throw new Exception("room_rehearsal_integrity_failed");
     }
@@ -53,6 +54,7 @@ final class RoomArchiveRehearsal {
      throw new Exception("room_rehearsal_roundtrip_mismatch");
     JSONObject result=new JSONObject().put("ok",true).put("scope","isolated_sqlite_archive_roundtrip")
       .put("groups",diff.getJSONObject("groups")).put("controlsCovered",diff.getBoolean("controlsCovered"))
+      .put("legacyCovered",diff.getBoolean("legacyCovered")).put("legacyExact",diff.getBoolean("legacyExact"))
       .put("positions",rebuilt.getJSONArray("positions").length()).put("ledger",rebuilt.getJSONArray("ledger").length())
       .put("alerts",rebuilt.getJSONArray("alerts").length()).put("controls",rebuilt.getJSONArray("controls").length())
       .put("deviceWrites",0).put("liveRestoreAuthorized",false);

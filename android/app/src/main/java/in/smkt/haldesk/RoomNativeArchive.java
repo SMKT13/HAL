@@ -64,8 +64,9 @@ final class RoomNativeArchive {
     controls.put(new JSONObject().put("id",id).put("payload",raw).put("at",Long.toString(c.getLong(2))));
    }
   }
-  JSONObject out=new JSONObject().put("schema",2).put("roomSchema",2).put("identity","f53029bc4c6016b14152a2c56810b12d")
-    .put("createdAt",Instant.now().toString()).put("positions",positions).put("ledger",ledger).put("alerts",alerts).put("controls",controls);
+  JSONObject legacy=RoomLegacyArchive.read(db::query);
+  JSONObject out=new JSONObject().put("schema",3).put("roomSchema",2).put("identity","f53029bc4c6016b14152a2c56810b12d")
+    .put("createdAt",Instant.now().toString()).put("positions",positions).put("ledger",ledger).put("alerts",alerts).put("controls",controls).put("legacySource",legacy);
   if(out.toString().getBytes(StandardCharsets.UTF_8).length>1300000)throw new Exception("room_archive_too_large");
   return out;
  }

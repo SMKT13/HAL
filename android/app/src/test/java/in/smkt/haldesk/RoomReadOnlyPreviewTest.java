@@ -118,7 +118,7 @@ public class RoomReadOnlyPreviewTest {
    try{
     JSONObject a=RoomNativeArchive.read(db);
     assertEquals(2,a.getInt("roomSchema"));
-    assertEquals(2,a.getInt("schema"));
+    assertEquals(3,a.getInt("schema"));
     assertEquals(2,a.getJSONArray("controls").length());
     JSONObject closed=a.getJSONArray("controls").getJSONObject(0);
     assertEquals("closed/NSE_FO|123",closed.getString("id"));
@@ -185,7 +185,7 @@ public class RoomReadOnlyPreviewTest {
    db.beginTransaction();
    try{
     JSONObject current=RoomNativeArchive.read(db),older=new JSONObject(current.toString());
-    older.put("schema",1);older.remove("controls");
+    older.put("schema",1);older.remove("controls");older.remove("legacySource");
     JSONObject review=RoomArchiveReview.compare(older.toString(),current);
     assertFalse(review.getBoolean("controlsCovered"));
     assertEquals(0,review.getLong("localOnly"));
@@ -216,7 +216,7 @@ public class RoomReadOnlyPreviewTest {
     assertEquals(0,result.getInt("deviceWrites"));
     assertFalse(result.getBoolean("liveRestoreAuthorized"));
     assertEquals(1,result.getJSONObject("groups").getJSONObject("ledger").getInt("identical"));
-    JSONObject older=new JSONObject(archive.toString());older.put("schema",1);older.remove("controls");
+    JSONObject older=new JSONObject(archive.toString());older.put("schema",1);older.remove("controls");older.remove("legacySource");
     assertFalse(RoomArchiveRehearsal.rehearse(older.toString()).getBoolean("controlsCovered"));
     JSONObject invalid=new JSONObject(archive.toString());invalid.getJSONArray("ledger").getJSONObject(0).put("feesPaise","-1");
     assertThrows(Exception.class,()->RoomArchiveRehearsal.rehearse(invalid.toString()));
@@ -287,6 +287,31 @@ public class RoomReadOnlyPreviewTest {
     assertEquals(1,RoomNativeArchive.read(db).getJSONArray("positions").length());
     db.execSQL("UPDATE atlas_room_auto_copies SET ciphertext=zeroblob(32) WHERE id=4");
     assertThrows(Exception.class,()->RoomAutoCopies.read(storage,"4",key));
+   }finally{db.endTransaction();}
+  }
+ }
+
+ @Test public void combinedArchiveReconstructsOriginalLegacySourceAndDistinguishesOlderCopies()throws Exception{
+  try(SQLiteDatabase db=fixture(false)){
+   db.execSQL("CREATE TABLE recovery(id INTEGER PRIMARY KEY,revision INTEGER,payload TEXT,digest TEXT,updated_at INTEGER)");
+   db.execSQL("INSERT INTO recovery SELECT id,revision,payload,digest,updated_at FROM book");
+   db.execSQL("INSERT INTO CachedSnapshotEntity SELECT 'atlas-original',payload,updated_at FROM book");
+   db.beginTransaction();
+   try{
+    JSONObject a=RoomNativeArchive.read(db);
+    JSONObject source=a.getJSONObject("legacySource");
+    assertTrue(source.getJSONObject("book").getBoolean("tablePresent"));
+    assertEquals("1",source.getJSONObject("book").getJSONObject("row").getString("revision"));
+    assertEquals(source.getJSONObject("book").getJSONObject("row").getString("payload"),source.getJSONObject("migrationSource").getString("payload"));
+    JSONObject result=RoomArchiveRehearsal.rehearse(a.toString());
+    assertTrue(result.getBoolean("legacyCovered"));assertTrue(result.getBoolean("legacyExact"));
+    JSONObject older=new JSONObject(a.toString());older.put("schema",2);older.remove("legacySource");
+    assertFalse(RoomArchiveRehearsal.rehearse(older.toString()).getBoolean("legacyCovered"));
+    db.execSQL("UPDATE book SET revision=2 WHERE id=1");
+    JSONObject diff=RoomArchiveReview.compare(a.toString(),RoomNativeArchive.read(db));
+    assertFalse(diff.getBoolean("legacyExact"));assertEquals(1L,diff.getLong("conflicts"));
+    db.execSQL("UPDATE recovery SET digest='invalid'");
+    assertThrows(Exception.class,()->RoomNativeArchive.read(db));
    }finally{db.endTransaction();}
   }
  }
