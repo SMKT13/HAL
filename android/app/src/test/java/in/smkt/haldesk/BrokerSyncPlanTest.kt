@@ -72,4 +72,21 @@ class BrokerSyncPlanTest {
         assertThrows(Exception::class.java){nonzeroNfoPositions(positions(150,"unknown"))}
     }
 
+
+    @Test fun brokerCannotAttachIdentityOrReuseIdLinkedToCompletedHistory(){
+        val day=java.time.LocalDate.parse("2026-12-06")
+        val original=row("local")
+        val incoming=row(key,key,lots=1)
+        val partial=planNativeClose(original,1,5000.0,0.0,day,day,"partial")
+        val remaining=requireNotNull(partial.remaining)
+        val ledger=listOf(partial.record)
+        val blocked=planBrokerSync(listOf(remaining),listOf(incoming),emptySet(),ledger)
+        assertTrue(blocked.conflicts.isNotEmpty());assertTrue(blocked.writes.isEmpty())
+        val initiallySafe=planBrokerSync(listOf(remaining),listOf(incoming),emptySet())
+        assertThrows(IllegalArgumentException::class.java){validateBrokerApproval(initiallySafe,listOf(remaining),emptySet(),100,ledger)}
+        val old=planNativeClose(row(key,key),2,5000.0,0.0,day,day,"closed")
+        assertTrue(planBrokerSync(emptyList(),listOf(incoming),emptySet(),listOf(old.record)).conflicts.isNotEmpty())
+        val rolled=remaining.copy(payload=JSONObject(remaining.payload).put("rolloverGroup","roll").toString())
+        assertTrue(planBrokerSync(listOf(rolled),listOf(incoming),emptySet()).conflicts.isNotEmpty())
+    }
 }
