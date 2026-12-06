@@ -153,6 +153,7 @@ class MainViewModel(app:Application):AndroidViewModel(app){
         db.withTransaction{
             require(before==null||before.id==verified.id){"Position identity changed"}
             if(selected!=null)require(nativeExpiryTime(selected.expiry)?.let{System.currentTimeMillis()<=it}==true){"Selected listing expired; reopen editor"}
+            requireNativePositionCorrectionSafe(before,verified,dao.ledger().first())
             snapshot()
             if(before!=null)check(dao.removeVersion(before.id,before.payload)==1){"Position changed; reopen the editor"}
             dao.insertNewPosition(verified)

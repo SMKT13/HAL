@@ -20,6 +20,8 @@ internal fun planNativePosition(before:FoPositionEntity?,id:String,fields:List<S
     val strike=if(type=="FUT")null else fields[3].trim().toDouble().also{require(it.isFinite()&&it in 0.000001..1e7){"Invalid option strike"}}
     val opened=fields[9].trim().takeIf{it.isNotEmpty()}?.let{LocalDate.parse(it)}
     require(opened==null||opened<=today&&opened<=expiry){"Opening date is after today or expiry"}
+    val hadOpening=listOf("opened","openedDate").any{!old.isNull(it)&&old.optString(it).isNotBlank()}
+    require(!hadOpening||recordedOpeningDate(old)!=null||opened!=null){"Saved opening date conflicts; explicitly reconcile it before saving"}
     val identityChanged=before==null||old.optString("side","BUY")!=side||old.optString("type")!=type||
         old.optString("expiry")!=expiry.toString()||old.optInt("lotSize")!=size||(strike!=null&&old.optDouble("strike")!=strike)
     if(identityChanged){
@@ -53,4 +55,39 @@ internal fun bindNativePositionListing(row:FoPositionEntity,target:NativeMarkIde
     j.put("instrumentKey",target.key)
     require(nativeMarkIdentity(j)==target){"Selected listing no longer matches entered contract"}
     return row.copy(payload=j.toString())
+}
+
+/** A partial close and a linked rollover are immutable accounting evidence.
+ * Editing risk controls is harmless; changing linked economics is not.
+ * Caller checks this against the current ledger inside the write transaction. */
+internal fun requireNativePositionCorrectionSafe(before:FoPositionEntity?,after:FoPositionEntity,ledger:List<TradeLedgerEntity>){
+    require(before==null||before.id==after.id)
+    val old=before?.let{JSONObject(it.payload)}
+    val next=JSONObject(after.payload)
+    fun linked(j:JSONObject):Boolean =
+        j.optJSONObject("leg")?.optString("id")==after.id
+    val referenced=ledger.any{linked(JSONObject(it.payload))}
+    val rollover=old?.optString("rolloverGroup","")?.takeUnless{it.isBlank()||it=="null"}
+    if(before==null){
+        require(!referenced){"Position ID already belongs to a recorded execution"}
+        return
+    }
+    if(!referenced&&rollover==null)return
+    val saved=requireNotNull(old)
+    fun optional(j:JSONObject,key:String):String?=j.optString(key,"").takeUnless{it.isBlank()||it=="null"}
+    fun date(j:JSONObject):LocalDate?{
+        val d=recordedOpeningDate(j)
+        require(d!=null||listOf("opened","openedDate").none{optional(j,it)!=null}){"Linked opening date requires reconciliation"}
+        return d
+    }
+    fun number(j:JSONObject,key:String):Double=(j.opt(key) as? Number)?.toDouble()?.also{require(it.isFinite())}
+        ?:error("Linked position has invalid saved economics")
+    val type=saved.getString("type")
+    val same=saved.optString("side","BUY")==next.optString("side","BUY")&&type==next.getString("type")&&
+        saved.getString("expiry")==next.getString("expiry")&&
+        listOf("lots","lotSize","entry").all{number(saved,it)==number(next,it)}&&
+        (type=="FUT"||number(saved,"strike")==number(next,"strike"))&&
+        optional(saved,"instrumentKey")==optional(next,"instrumentKey")&&
+        date(saved)==date(next)&&optional(saved,"rolloverGroup")==optional(next,"rolloverGroup")
+    require(same){"Position is linked to completed history or rollover. Only risk-control corrections are allowed; reconcile economics separately."}
 }
