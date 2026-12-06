@@ -81,6 +81,18 @@ function market(s){
  return result;
 }
 function rawCandles(s,frame='D',section='candles'){const p=packet(s,section,frame),d=p?.data||{};const malformed=[d.history?.candles,d.intraday?.candles].some(x=>x!=null&&!Array.isArray(x));return {raw:[...(Array.isArray(d.history?.candles)?d.history.candles:[]),...(Array.isArray(d.intraday?.candles)?d.intraday.candles:[])],retrievedAt:p?.fetched_at_iso||null,error:malformed?'bad_response':s.health[key(section,frame)]?.error||null};}
+// A futures packet must match its own interval, exact key and expiry.
+function futureCandles(s,contract,interval){
+ const empty={raw:[],retrievedAt:null,error:'Exact futures history unavailable'};
+ const id=contract?.instrumentKey,expiry=contract?.expiry;
+ if(contract?.type!=='FUT'||!/^NSE_FO\|[A-Za-z0-9]{1,16}$/.test(id||'')||!E.validDate(expiry)||!['D','15m'].includes(interval))return empty;
+ const frame=interval+'-'+id.split('|')[1]+'-'+expiry,p=packet(s,'futurecandles',frame),d=p?.data;
+ if(d?.instrument_key!==id||d?.expiry!==expiry||d?.interval!==interval)return empty;
+ const result=rawCandles(s,frame,'futurecandles');
+ result.raw=result.raw.filter(r=>{const t=E.time(Array.isArray(r)?r[0]:r?.t??r?.time??r?.timestamp);return E.finite(t)&&t<=E.expiryTime(expiry);});
+ if(p._cache)result.error=result.error||'Cached futures history';
+ return result;
+}
 function news(s){const result=[];const flatten=x=>{
  if(Array.isArray(x))return x.flatMap(flatten);
  if(!x||typeof x!=='object')return [];
@@ -114,5 +126,5 @@ function diagnostics(s){
   failure:s?.failure?(Object.prototype.hasOwnProperty.call(errors,s.failure)?s.failure:'other'):'none'};
  return a;
 }
-const api={diagnostics,empty,key,ingest,packet,market,rawCandles,news,message,safeBackup,previewImport,loadBook,saveBook,cache,restoreCache};if(typeof module==='object'&&module.exports)module.exports=api;root.HAL4Data=api;
+const api={diagnostics,empty,key,ingest,packet,market,rawCandles,futureCandles,news,message,safeBackup,previewImport,loadBook,saveBook,cache,restoreCache};if(typeof module==='object'&&module.exports)module.exports=api;root.HAL4Data=api;
 })(typeof globalThis==='undefined'?this:globalThis);

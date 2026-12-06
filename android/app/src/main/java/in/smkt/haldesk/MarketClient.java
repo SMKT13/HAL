@@ -66,6 +66,7 @@ final class MarketClient {
         if(!"https".equals(url.getProtocol()) || url.getUserInfo()!=null || url.getPort()!=-1) throw new Failure("invalid_destination");
         String path=url.getPath();
         boolean research=path.equals("/v2/news") || path.equals("/v2/market/status/NSE") || path.matches("/v2/fundamentals/[A-Z0-9]{12}/(profile|income-statement|balance-sheet|cash-flow|share-holdings|key-ratios|corporate-actions|competitors)") || path.matches("/v3/historical-candle/(intraday/)?NSE_(EQ|INDEX)[^/]+/(days|minutes|hours)/(1|15)(/\\d{4}-\\d{2}-\\d{2}/\\d{4}-\\d{2}-\\d{2})?");
+        research=research||path.matches("/v3/historical-candle/(intraday/)?NSE_FO(?:%7[Cc]|\\|)[A-Za-z0-9]{1,16}/(days/1|minutes/15)(/\\d{4}-\\d{2}-\\d{2}/\\d{4}-\\d{2}-\\d{2})?");
         if(!"api.upstox.com".equals(url.getHost()) || !(research || path.equals("/v2/instruments/search") || path.equals("/v2/market-quote/quotes") || path.equals("/v3/market-quote/quotes") || path.equals("/v3/market-quote/option-greek") || path.equals("/v3/feed/market-data-feed/authorize") || path.equals("/v2/option/chain") || path.equals("/v2/option/contract"))) throw new Failure("invalid_destination");
         if(secret==null||secret.isEmpty()) throw new Failure("credential_missing");
         if(secret.indexOf('\r')>=0||secret.indexOf('\n')>=0)throw new Failure("invalid_credential");
@@ -157,6 +158,20 @@ final class MarketClient {
         catch(Failure e){if(fatal(e))throw e;}
 
         underlying=found;contracts=next;options=optionContracts;metadataTime=System.currentTimeMillis();
+    }
+    synchronized String verifiedFutureKey(String token,String key,String expiry)throws Exception{
+        if(!key.matches("NSE_FO\\|[A-Za-z0-9]{1,16}")||!expiry.matches("\\d{4}-\\d{2}-\\d{2}")||LocalDate.parse(expiry).isBefore(LocalDate.now(ZoneId.of("Asia/Kolkata"))))throw new Failure("invalid_expiry");
+        discover(token);
+        JSONObject match=null;
+        for(int i=0;i<contracts.length();i++){
+            JSONObject c=contracts.getJSONObject(i);
+            if(key.equals(c.optString("instrument_key"))){
+                if(match!=null||!expiry.equals(c.optString("expiry")))throw new Failure("invalid_contract_identity");
+                match=c;
+            }
+        }
+        if(match==null)throw new Failure("expiry_not_listed");
+        return key;
     }
     static JSONObject quote(JSONObject quotes,String key) throws Exception {return quote(quotes,key,System.currentTimeMillis());}
     static JSONObject quote(JSONObject quotes,String key,long retrieved) throws Exception {

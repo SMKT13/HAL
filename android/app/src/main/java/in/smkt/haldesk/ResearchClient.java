@@ -30,9 +30,10 @@ final class ResearchClient {
         return load(mode,token,section,frame,type,null);
     }
     JSONObject load(String mode,String token,String section,String frame,String type,JSONArray strikes)throws Exception{
-        if(!section.matches("candles|patterns|news|fundamentals|filings|status|context|participation|chain|hedges|greeks|contracts"))throw new MarketClient.Failure("invalid_research_request");
+        if(!section.matches("candles|futurecandles|patterns|news|fundamentals|filings|status|context|participation|chain|hedges|greeks|contracts"))throw new MarketClient.Failure("invalid_research_request");
         if(!type.matches("consolidated|standalone"))throw new MarketClient.Failure("invalid_research_request");
         if(section.equals("chain")||section.equals("hedges")||section.equals("greeks")){if(!frame.matches("\\d{4}-\\d{2}-\\d{2}"))throw new MarketClient.Failure("invalid_expiry");LocalDate.parse(frame);}
+        else if(section.equals("futurecandles")){if(!frame.matches("(D|15m)-[A-Za-z0-9]{1,16}-\\d{4}-\\d{2}-\\d{2}"))throw new MarketClient.Failure("invalid_research_request");}
         else if(!frame.matches("D|15m|1h"))throw new MarketClient.Failure("invalid_research_request");
         if(section.equals("patterns")&&!frame.equals("D"))throw new MarketClient.Failure("invalid_research_request");
         if((section.equals("participation")||section.equals("greeks")) && mode.equals("server"))throw new MarketClient.Failure("analytics_direct_only");
@@ -46,6 +47,15 @@ final class ResearchClient {
         else if(section.equals("hedges")){data=market.hedgeSnapshot(token,frame);}
         else if(section.equals("greeks")){data=market.heldPutGreeks(token,frame,strikes);}
         else if(section.equals("contracts")){data=market.heldQuotes(token,strikes);}
+        else if(section.equals("futurecandles")){
+            String[] parts=frame.split("-",3);
+            String key=market.verifiedFutureKey(token,"NSE_FO|"+parts[1],parts[2]);
+            String interval=parts[0].equals("D")?"days/1":"minutes/15";
+            LocalDate today=LocalDate.now(ZoneId.of("Asia/Kolkata"));
+            data.put("instrument_key",key);data.put("expiry",parts[2]);data.put("interval",parts[0]);
+            field(data,errors,"history","/v3/historical-candle/"+enc(key)+"/"+interval+"/"+today.minusDays(1)+"/"+today.minusDays(parts[0].equals("D")?450:25),"",token);
+            if(!parts[0].equals("D"))field(data,errors,"intraday","/v3/historical-candle/intraday/"+enc(key)+"/"+interval,"",token);
+        }
         else if(section.equals("status")){field(data,errors,"market","/v2/market/status/NSE","",token);}
         else if(section.equals("participation")){data=market.derivativeParticipation(token);}
         else if(section.equals("context")){data=market.contextQuotes(token);JSONObject partial=data.optJSONObject("errors");if(partial!=null)for(java.util.Iterator<String> it=partial.keys();it.hasNext();){String k=it.next();errors.put(k,partial.get(k));}}
@@ -69,10 +79,11 @@ final class ResearchClient {
                 if(!section.equals("patterns")&&!frame.equals("D"))field(data,errors,"intraday","/v3/historical-candle/intraday/"+enc(key)+"/"+unit+"/"+interval,"",token);
             }
         }
-        if(section.equals("candles")||section.equals("patterns")){
+        if(section.equals("candles")||section.equals("patterns")||section.equals("futurecandles")){
+            String candleFrame=section.equals("futurecandles")?frame.split("-",3)[0]:frame;
             for(String field:new String[]{"history","intraday"}){
                 JSONObject raw=data.optJSONObject(field);if(raw==null)continue;
-                JSONObject checked=completedCandles(raw,frame,System.currentTimeMillis());data.put(field,checked);
+                JSONObject checked=completedCandles(raw,candleFrame,System.currentTimeMillis());data.put(field,checked);
                 if(checked.optInt("invalid_rows")>0)errors.put(field+"_validation","Invalid or conflicting candle rows excluded");
             }data.put("completed_bars_only",true);data.put("completion_policy","Today's daily candle conservatively excluded until next IST date. Intraday bars require complete interval.");
         }

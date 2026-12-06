@@ -252,3 +252,15 @@ test('EMA20/50 and Wilder ADX warm up only on completed observations',()=>{
  near(checked.ema20,full.ema20);near(checked.adx,full.adx);
  A.equal(checked.completedCount,60);
 });
+
+test('futures candle cache is bound to exact contract, expiry and interval without spot fallback',()=>{
+ const D=require('../app/src/main/assets/data4.js'),c={type:'FUT',instrumentKey:'NSE_FO|123',expiry:'2026-12-29'};
+ const frame='D-123-2026-12-29',row=bars(1)[0],packet={section:'futurecandles',frame,data:{instrument_key:c.instrumentKey,expiry:c.expiry,interval:'D',history:{candles:[row]}},fetched_at_iso:STAMP};
+ const s=D.ingest(D.empty(),'research',packet,STAMP);
+ A.deepEqual(D.futureCandles(s,c,'D').raw,[row]);
+ A.equal(D.futureCandles(s,c,'15m').raw.length,0);
+ A.equal(D.futureCandles(s,{...c,instrumentKey:'NSE_FO|124'},'D').raw.length,0);
+ A.equal(D.futureCandles(s,{...c,expiry:'2027-01-26'},'D').raw.length,0);
+ const bad=D.ingest(D.empty(),'research',{...packet,data:{...packet.data,expiry:'2027-01-26'}},STAMP);
+ A.equal(D.futureCandles(bad,c,'D').raw.length,0);
+});
