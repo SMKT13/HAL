@@ -95,7 +95,7 @@ function closeLeg(book,index,lots,exit,fees,date){
  const next=JSON.parse(JSON.stringify(book)),record={id:'j-'+Date.now()+'-'+Math.random().toString(36).slice(2,7),kind:'close',date,leg:{...leg,lots},exit,fees,gross:(exit-leg.entry)*lots*leg.lotSize};
  next.journal.push(record);if(lots===leg.lots)next.legs.splice(index,1);else next.legs[index].lots-=lots;return next;
 }
-function ledger(book,s,now=Date.now()){const journal=book.journal||[],closed=journal.filter(j=>j.kind==='close');const realized=(book.legacy?.realized||0)+sum(closed.map(j=>(j.exit-j.leg.entry)*j.leg.lots*j.leg.lotSize)),charges=(book.legacy?.costs||0)+sum(journal.filter(j=>j.kind==='fee').map(j=>j.amount))+sum(closed.map(j=>j.fees));const open=C.mtm(book.legs||[],s,now);return {realized,charges,open:open.total,net:open.complete||!book.legs.length?realized+(open.total||0)-charges:null,settlements:sum(journal.filter(j=>j.kind==='settlement').map(j=>j.amount)),netPutPremium:sum(closed.filter(j=>j.leg.type==='PE').map(j=>(j.leg.entry-j.exit)*j.leg.lots*j.leg.lotSize))+sum(book.legs.filter(l=>l.type==='PE').map(l=>l.entry*l.lots*l.lotSize))};}
+function ledger(book,s,now=Date.now()){const journal=checkedJournalIds(book.journal||[],'ledger-row'),closed=journal.filter(j=>j.kind==='close');const realized=(book.legacy?.realized||0)+sum(closed.map(j=>(j.exit-j.leg.entry)*j.leg.lots*j.leg.lotSize)),charges=(book.legacy?.costs||0)+sum(journal.filter(j=>j.kind==='fee').map(j=>j.amount))+sum(closed.map(j=>j.fees));const open=C.mtm(book.legs||[],s,now);return {realized,charges,open:open.total,net:open.complete||!book.legs.length?realized+(open.total||0)-charges:null,settlements:sum(journal.filter(j=>j.kind==='settlement').map(j=>j.amount)),netPutPremium:sum(closed.filter(j=>j.leg.type==='PE').map(j=>(j.leg.entry-j.exit)*j.leg.lots*j.leg.lotSize))+sum(book.legs.filter(l=>l.type==='PE').map(l=>l.entry*l.lots*l.lotSize))};}
 function hedgePreferences(input={},required=false){
  const p={budget:null,maxLoss:null,protectThrough:null,buyFees:0,exitFees:0,slippage:0.5,maxSpread:10,ivShift:0,rate:6,dividend:0};
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Invalid hedge preferences.');
@@ -125,16 +125,30 @@ function riskProfile(input={}){
  return p;
 }
 function emptyBook(){return {version:2,riskProfile:riskProfile(),legs:[],journal:[],notes:[],bookmarks:[],hedge:hedgePreferences(),rollover:rollPreferences(),funding:{margin:null,free:null,at:null},preferences:{theme:'dark',auto:true,markMode:'ltp'}};}
-function validateBook(b){
+// Financial records with duplicate identities are ambiguous, not additive.
+ // Missing legacy IDs get deterministic, distinct local IDs; no transaction is
+ // dropped or deduplicated by its economics. Reject collisions after normalization.
+ function checkedJournalIds(rows,prefix){
+  const ids=new Set(),result=[];
+  for(let i=0;i<rows.length;i++){
+   const row=rows[i];
+   if(!row||typeof row!=='object'||Array.isArray(row))throw Error('Invalid journal record.');
+   const id=row.id==null||row.id===''?prefix+'-'+i:row.id;
+   if(typeof id!=='string'||!id.trim()||id.length>100||ids.has(id))throw Error('Duplicate or invalid journal identifier. Review the original backup.');
+   ids.add(id);result.push({...row,id});
+  }
+  return result;
+ }
+ function validateBook(b){
  if(!b||b.version!==2||!Array.isArray(b.legs)||b.legs.length>12)throw Error('Not a HAL Desk version 2 backup.');
  if(b.legs.length)C.validate(b.legs);const clean=emptyBook();clean.legs=b.legs.map(l=>({type:l.type,expiry:l.expiry,lots:l.lots,lotSize:l.lotSize,entry:l.entry,strike:l.type==='PE'?l.strike:null,manual:l.manual??null,manualAt:typeof l.manualAt==='string'?l.manualAt:null}));
  if(!Array.isArray(b.journal)||b.journal.length>2000||!Array.isArray(b.notes)||b.notes.length>500||!Array.isArray(b.bookmarks)||b.bookmarks.length>200)throw Error('Backup exceeds supported record limits.');
- clean.journal=b.journal.map(j=>{if(!j||!['close','fee','settlement'].includes(j.kind)||!validDate(j.date))throw Error('Invalid journal record.');const x={id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,note:String(j.note||'').slice(0,1000)};if(j.kind==='close'){C.validate([j.leg]);if(!finite(j.exit)||j.exit<0||j.leg.type==='FUT'&&j.exit===0||!finite(j.fees)||j.fees<0)throw Error('Invalid close record.');Object.assign(x,{leg:{type:j.leg.type,expiry:j.leg.expiry,lots:j.leg.lots,lotSize:j.leg.lotSize,entry:j.leg.entry,strike:j.leg.type==='PE'?j.leg.strike:null,manual:j.leg.manual??null},exit:j.exit,fees:j.fees});}else{if(!finite(j.amount)||(j.kind==='fee'&&j.amount<0))throw Error('Invalid cash record.');x.amount=j.amount;}return x;});
+ clean.journal=checkedJournalIds(b.journal,'legacy-import-row').map(j=>{if(!j||!['close','fee','settlement'].includes(j.kind)||!validDate(j.date))throw Error('Invalid journal record.');const x={id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,note:String(j.note||'').slice(0,1000)};if(j.kind==='close'){C.validate([j.leg]);if(!finite(j.exit)||j.exit<0||j.leg.type==='FUT'&&j.exit===0||!finite(j.fees)||j.fees<0)throw Error('Invalid close record.');Object.assign(x,{leg:{type:j.leg.type,expiry:j.leg.expiry,lots:j.leg.lots,lotSize:j.leg.lotSize,entry:j.leg.entry,strike:j.leg.type==='PE'?j.leg.strike:null,manual:j.leg.manual??null},exit:j.exit,fees:j.fees});}else{if(!finite(j.amount)||(j.kind==='fee'&&j.amount<0))throw Error('Invalid cash record.');x.amount=j.amount;}return x;});
  clean.notes=b.notes.map(n=>({id:String(n.id||'').slice(0,100),date:validDate(n.date)?n.date:istDate(),title:String(n.title||'').slice(0,200),text:String(n.text||'').slice(0,3000),url:safeURL(n.url)||'',category:['Order book','Deliveries','Guidance','Results','Operations','Other'].includes(n.category)?n.category:'Other',eventDate:validDate(n.eventDate)?n.eventDate:null}));
  clean.bookmarks=b.bookmarks.filter(n=>safeURL(n.url)).map(n=>({title:String(n.title||'').slice(0,300),url:safeURL(n.url),published:String(n.published||'').slice(0,60),source:String(n.source||'').slice(0,100)}));
  const f=b.funding||{};clean.funding={margin:finite(f.margin)&&f.margin>=0?f.margin:null,free:finite(f.free)&&f.free>=0?f.free:null,at:typeof f.at==='string'?f.at:null};
  const p=b.preferences||{};clean.preferences={theme:['dark','light','system'].includes(p.theme)?p.theme:'dark',auto:p.auto!==false,markMode:p.markMode==='bid'?'bid':'ltp'};clean.hedge=hedgePreferences(b.hedge);clean.rollover=rollPreferences(b.rollover);clean.riskProfile=riskProfile(b.riskProfile);
- if(b.legacy!==undefined){const x=b.legacy;if(!x||!finite(x.realized)||!finite(x.costs)||x.costs<0||!Array.isArray(x.journal)||x.journal.length>2000)throw Error('Invalid legacy reconciliation.');clean.legacy={realized:x.realized,costs:x.costs,journal:x.journal.map(j=>{if(!j||!validDate(j.date)||!['close','fee','settlement'].includes(j.kind)||!finite(j.amount))throw Error('Invalid legacy journal.');return {id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,amount:j.amount,note:String(j.note||'').slice(0,1000)};})};}
+ if(b.legacy!==undefined){const x=b.legacy;if(!x||!finite(x.realized)||!finite(x.costs)||x.costs<0||!Array.isArray(x.journal)||x.journal.length>2000)throw Error('Invalid legacy reconciliation.');clean.legacy={realized:x.realized,costs:x.costs,journal:checkedJournalIds(x.journal,'legacy-notebook-row').map(j=>{if(!j||!validDate(j.date)||!['close','fee','settlement'].includes(j.kind)||!finite(j.amount))throw Error('Invalid legacy journal.');return {id:String(j.id||'').slice(0,100),kind:j.kind,date:j.date,amount:j.amount,note:String(j.note||'').slice(0,1000)};})};}
  return clean;
 }
 function topic(text){const s=text.toLowerCase();if(/\bmou\b|memorandum/.test(s))return 'MoU';if(/result|profit|revenue|earning|dividend/.test(s))return 'Results';if(/order|contract|procurement/.test(s))return 'Orders';if(/deliver|production|engine|supply|tejas/.test(s))return 'Operations';if(/government|defence|defense|policy|budget/.test(s))return 'Sector';return 'Market';}

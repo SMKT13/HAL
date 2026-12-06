@@ -20,6 +20,7 @@ data class Article(val title:String,val url:String,val date:String)
 data class ResearchData(val chain:Chain?,val facts:Map<String,Double>,val articles:List<Article>,val note:String="")
 class Research(c:Context){
     private val prefs=settings(c)
+    private val credentials=SecretStore(c.applicationContext)
     private val sources=PublicSources(prefs)
     private val dao=TradebookDb.get(c).book()
     private val http=OkHttpClient.Builder().followRedirects(false).build()
@@ -80,7 +81,7 @@ class Research(c:Context){
         };return Chain(expiry.second.toString(),rows.sortedBy{it.strike})
     }
     suspend fun load()=withContext(Dispatchers.IO){
-        val t=prefs.getString("token","").orEmpty()
+        val t=credentials.get("direct")
         var label="Upstox"
         var chain=if(t.isBlank())null else runCatching{chain(t)}.getOrNull()
         if(chain==null && !prefs.getString("mcp","").isNullOrBlank()){
@@ -92,6 +93,7 @@ class Research(c:Context){
         if(chain==null && prefs.getBoolean("nse",true)){
             label="NSE Public";chain=runCatching{publicChain(sources.nse("/api/option-chain-equities?symbol=HAL"))}.getOrNull()
         }
+        require(t==credentials.get("direct")){"Market connection changed; refresh again"}
         val gson=com.google.gson.Gson()
         val live=ResearchData(chain,if(prefs.getBoolean("yahoo",true))runCatching{facts()}.getOrDefault(emptyMap()) else emptyMap(),
             if(prefs.getBoolean("news",true))runCatching{news()}.getOrDefault(emptyList()) else emptyList(),

@@ -47,11 +47,11 @@ fun usableNativeMark(p:JSONObject,mark:ContractMark?,now:Long):Boolean {
 }
 data class ContractMark(val price:Double,val previous:Double?,val time:Long,val identity:NativeMarkIdentity?=null,val lastTradeTime:Long=0)
 class Marks(c:Context){
-    private val prefs=settings(c)
+    private val credentials=SecretStore(c.applicationContext)
     private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(45,java.util.concurrent.TimeUnit.SECONDS).build()
     private val listed=NativeListedContracts(http)
     suspend fun load(rows:List<FoPositionEntity>):Map<String,ContractMark> = withContext(Dispatchers.IO){
-        val token=prefs.getString("token","").orEmpty()
+        val token=credentials.get("direct")
         if(token.isBlank())return@withContext emptyMap()
         val byKey=rows.mapNotNull{row->nativeMarkIdentity(JSONObject(row.payload))?.let{it.key to row}}.groupBy({it.first},{it.second})
         if(byKey.isEmpty())return@withContext emptyMap()
@@ -67,7 +67,7 @@ class Marks(c:Context){
             require(r.isSuccessful);val response=JSONObject(r.body!!.string())
             require(response.optString("status")=="success")
             val data=response.getJSONObject("data")
-            if(token!=prefs.getString("token","").orEmpty())return@withContext emptyMap()
+            if(token!=credentials.get("direct"))return@withContext emptyMap()
             buildMap{
                 val now=System.currentTimeMillis()
                 for((key,legs) in verified){

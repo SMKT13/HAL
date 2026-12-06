@@ -62,6 +62,20 @@ class MainViewModel(app:Application):AndroidViewModel(app){
         act{try{val n=broker.apply(preview);ui.update{it.copy(message="Applied "+n+" explicitly approved broker records",marks=emptyMap())}}
             finally{ui.update{it.copy(syncBusy=false)}}}
     }
+    private val credentials=SecretStore(appContext)
+    fun hasBrokerCredential()=credentials.has("broker")
+    fun hasMarketCredential()=credentials.has("direct")
+    fun saveBrokerCredential(value:String)=act{
+        require(value.isNotBlank()&&value.length<=16384&&value.none{it.isWhitespace()||it.isISOControl()}){"Enter a valid account access token"}
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){credentials.set("broker",value)}
+        pendingSync.value=null
+        ui.update{it.copy(message="Account access token saved securely")}
+    }
+    fun clearBrokerCredential()=act{
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){credentials.remove("broker")}
+        pendingSync.value=null
+        ui.update{it.copy(message="Account access token removed")}
+    }
     fun test()=act{broker.test();ui.update{it.copy(message="Upstox profile connected")}}
     private val research=Research(app)
     fun saveLeg(row:FoPositionEntity,before:FoPositionEntity?)=act{db.withTransaction{
@@ -137,7 +151,7 @@ class TradebookActivity:ComponentActivity(){
     val goals=NativeRecoveryGoals.read(s.goalRow,vm.prefs,s.ledger)
     val target=goals?.startingLoss?:0.0
     var reveal by remember{mutableStateOf(false)}
-    var token by remember{mutableStateOf(vm.prefs.getString("token","").orEmpty())}
+    var token by remember{mutableStateOf("")}
     var now by remember{mutableLongStateOf(System.currentTimeMillis())}
     LaunchedEffect(Unit){while(true){kotlinx.coroutines.delay(30000);now=System.currentTimeMillis()}}
     var range by remember{mutableIntStateOf(63)}
@@ -257,9 +271,16 @@ class TradebookActivity:ComponentActivity(){
                     if(last>0)Row{TextButton(onClick={page=current-1},enabled=current>0){Text("Previous")};TextButton(onClick={page=current+1},enabled=current<last){Text("Next")}}
                     TextButton(onClick={dialog="log"}){Text("Log closed trade")}}
             }
-            4->{Details("Upstox daily access token"){OutlinedTextField(token,{token=it},singleLine=true,visualTransformation=if(reveal)androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation());TextButton(onClick={reveal=!reveal}){Text(if(reveal)"Hide" else "Show")}
-                Text(s.message.takeIf{it.contains("connected",ignoreCase=true)}.orEmpty());Text("Updated "+vm.prefs.getString("tokenUpdated","—"));TextButton(onClick={vm.test()}){Text("Test saved token")};Row{TextButton(onClick={vm.prefs.edit().putString("token",token.trim()).putString("tokenUpdated",LocalDate.now(ist).toString()).apply();vm.refresh()}){Text("Save")}
-                    TextButton(onClick={token="";vm.prefs.edit().remove("token").remove("tokenUpdated").apply();SecretStore(ctx).remove("direct")}){Text("Clear")}}}
+            4->{Details("Upstox account access token"){
+                Text("Market data: "+if(vm.hasMarketCredential())"configured in main Settings" else "configure in main Settings")
+                Text("Account position sync: "+if(vm.hasBrokerCredential())"configured" else "not configured")
+                Text("Separate read-only roles; clearing the account token does not clear the market token.")
+                if(vm.prefs.contains("token")&&!vm.hasBrokerCredential())Text("An older native credential is preserved but inactive. Enter the current account access token explicitly.")
+                OutlinedTextField(token,{token=it},singleLine=true,visualTransformation=PasswordVisualTransformation(),label={Text("New account access token")})
+                Text(s.message)
+                TextButton(onClick={vm.test()},enabled=vm.hasBrokerCredential()){Text("Test saved account token")}
+                Row{TextButton(onClick={vm.saveBrokerCredential(token.trim());token=""},enabled=token.isNotBlank()){Text("Save account token")}
+                    TextButton(onClick={token="";vm.clearBrokerCredential()},enabled=vm.hasBrokerCredential()){Text("Clear account token")}}}
                 Details("NSE MCP server"){
                     Text(vm.prefs.getString("mcp","").orEmpty().ifBlank{"Unconfigured"})
                     TextButton(onClick={dialog="mcp"}){Text("Connection settings")}

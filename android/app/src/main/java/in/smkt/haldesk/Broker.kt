@@ -33,20 +33,20 @@ internal fun nonzeroNfoPositions(rows:org.json.JSONArray):List<JSONObject> =
     }
 
 class Broker(context:Context,private val db:TradebookDb){
-    private val prefs=settings(context)
     private val appContext=context.applicationContext
+    private val credentials=SecretStore(appContext)
     private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).callTimeout(45,java.util.concurrent.TimeUnit.SECONDS).build()
     private fun tokenDigest(token:String)=java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
-    private fun read(path:String, token:String?=prefs.getString("token",null)):JSONObject{
+    private fun read(path:String, token:String?=credentials.get("broker")):JSONObject{
         require(path in listOf("user/profile","portfolio/short-term-positions"))
-        require(!token.isNullOrBlank()){"Save an Upstox token first"}
+        require(!token.isNullOrBlank()){"Save an Upstox account access token in the native tradebook first"}
         val req=Request.Builder().url("https://api.upstox.com/v2/"+path).header("Authorization","Bearer "+token).build()
         return http.newCall(req).execute().use{require(it.isSuccessful){"Upstox HTTP "+it.code};JSONObject(it.body!!.string())}
     }
     suspend fun test()=withContext(Dispatchers.IO){require(read("user/profile").getString("status")=="success")}
     internal suspend fun preview():BrokerPreview=withContext(Dispatchers.IO){
         val started=android.os.SystemClock.elapsedRealtime()
-        val token=prefs.getString("token",null).orEmpty()
+        val token=credentials.get("broker")
         val response=read("portfolio/short-term-positions",token)
         require(response.optString("status")=="success"){"Broker response was not successful"}
         val rows=response.getJSONArray("data")
@@ -88,7 +88,7 @@ class Broker(context:Context,private val db:TradebookDb){
             }
         }
         require(resolved==wanted.keys){"Some broker contract metadata is unavailable; no changes applied"}
-        require(token==prefs.getString("token",null).orEmpty()){"Connection changed; retrieve a fresh broker review"}
+        require(token==credentials.get("broker")){"Connection changed; retrieve a fresh broker review"}
         val dao=db.book()
         db.withTransaction{
             val existing=dao.positions().first()
@@ -98,12 +98,12 @@ class Broker(context:Context,private val db:TradebookDb){
         }
     }
     internal suspend fun apply(preview:BrokerPreview):Int=withContext(Dispatchers.IO){
-        require(preview.tokenDigest==tokenDigest(prefs.getString("token",null).orEmpty())){"Connection changed; retrieve a fresh broker review"}
+        require(preview.tokenDigest==tokenDigest(credentials.get("broker"))){"Connection changed; retrieve a fresh broker review"}
         val dao=db.book()
         db.withTransaction{
             val closed=preview.plan.incomingKeys.filter{dao.cached("closed/"+it)!=null}.toSet()
             validateBrokerApproval(preview.plan,dao.positions().first(),closed,android.os.SystemClock.elapsedRealtime()-preview.createdAt)
-            require(preview.tokenDigest==tokenDigest(prefs.getString("token",null).orEmpty())){"Connection changed; retrieve a fresh broker review"}
+            require(preview.tokenDigest==tokenDigest(credentials.get("broker"))){"Connection changed; retrieve a fresh broker review"}
             RoomAutoCopies.capture(appContext,db.openHelper.writableDatabase)
             for(row in preview.plan.writes)dao.save(row)
             preview.plan.writes.size

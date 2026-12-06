@@ -17,14 +17,16 @@ final class SecretStore {
     private final SharedPreferences prefs;
     SecretStore(Context context) { prefs=context.getSharedPreferences("private_credentials",Context.MODE_PRIVATE); }
     private SecretKey key(boolean create) throws Exception {
+      synchronized(SecretStore.class){
         KeyStore store=KeyStore.getInstance("AndroidKeyStore"); store.load(null);
         if(store.containsAlias(ALIAS)) return (SecretKey)store.getKey(ALIAS,null);
-        if(!create)throw new Exception("keystore_key_unavailable");
+        if(!create||!prefs.getAll().isEmpty())throw new Exception("keystore_key_unavailable");
         KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setRandomizedEncryptionRequired(true).build());
         return generator.generateKey();
+      }
     }
     synchronized void set(String name,String value) throws Exception {
         Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE,key(true));

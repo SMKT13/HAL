@@ -15,24 +15,19 @@ import kotlin.math.*
 
 val ist:ZoneId=ZoneId.of("Asia/Kolkata")
 val halKey="NSE_EQ|INE066F01020"
+// Non-credential preferences retain the existing encrypted store. Legacy token
+// values stay intact but are never consulted: a removed market token must not
+// silently become active again. Both active Upstox roles use SecretStore.
 fun settings(c:Context)=EncryptedSharedPreferences.create(c,"tradebook_private",
     MasterKey.Builder(c).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM).also{prefs->
-        synchronized(SecretStore::class.java){
-            if(!prefs.contains("legacyCredentialsChecked")){
-                val old=SecretStore(c)
-                if(old.has("direct") && !prefs.contains("token")){
-                    val token=old.get("direct")
-                    check(prefs.edit().putString("token",token).putBoolean("legacyCredentialsChecked",true).commit())
-                }else check(prefs.edit().putBoolean("legacyCredentialsChecked",true).commit())
-            }
-        }
-    }
+    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+
 data class Candle(val day:LocalDate,val open:Double,val high:Double,val low:Double,val close:Double)
 data class Quote(val price:Double,val previous:Double,val source:String,val time:Long,val candles:List<Candle>,val cached:Boolean=false,val open:Double?=null,val high:Double?=null,val low:Double?=null,val vwap:Double?=null,val volume:Long?=null)
 class HalRepository(c:Context,private val dao:BookDao){
     private val prefs=settings(c)
+    private val credentials=SecretStore(c.applicationContext)
     private val sources=PublicSources(prefs)
     private val http=OkHttpClient.Builder().followRedirects(false).build()
     private fun get(url:String,token:String?=null):JSONObject{
@@ -59,13 +54,14 @@ class HalRepository(c:Context,private val dao:BookDao){
         return Quote(meta.getDouble("regularMarketPrice"),bars.last{it.day<day}.close,"Yahoo",time,bars,open=field("open"),high=field("high"),low=field("low"),volume=field("volume")?.toLong())
     }
     suspend fun refresh():Quote=withContext(Dispatchers.IO){
-        val token=prefs.getString("token","").orEmpty()
+        val token=credentials.get("direct")
         val broker=if(token.isBlank())null else runCatching{
             val q=get("https://api.upstox.com/v2/market-quote/quotes?instrument_key=NSE_EQ%7CINE066F01020",token).getJSONObject("data").getJSONObject("NSE_EQ:HAL")
             require(q.getString("instrument_token")==halKey)
             val provider=MarketClient.epoch(q.opt("timestamp"))
             val trade=MarketClient.epoch(q.opt("last_trade_time"))
-            require(provider>0 && trade>0 && trade<=provider+60000)
+            val now=System.currentTimeMillis()
+            require(provider in 1..now && trade in 1..now && trade<=provider+60000 && token==credentials.get("direct"))
             val t=minOf(provider,trade)
             val o=q.getJSONObject("ohlc")
             Quote(q.getDouble("last_price"),o.getDouble("close"),"Upstox",t,emptyList(),open=o.getDouble("open"),high=o.getDouble("high"),low=o.getDouble("low"),
@@ -84,6 +80,7 @@ class HalRepository(c:Context,private val dao:BookDao){
                 List(data.length()){i->val a=data.getJSONArray(i);Candle(LocalDate.parse(a.getString(0).take(10)),a.getDouble(1),a.getDouble(2),a.getDouble(3),a.getDouble(4))}
                     .filter{it.day<day}.distinctBy{it.day}.sortedBy{it.day}.also{require(it.isNotEmpty())}
             }.getOrElse{public?.candles.orEmpty()} else public?.candles.orEmpty()
+            require(token==credentials.get("direct")){"Market connection changed; refresh again"}
             val rows=org.json.JSONArray()
             bars.forEach{rows.put(org.json.JSONArray(listOf(it.day.toString(),it.open,it.high,it.low,it.close)))}
             val json=JSONObject().put("price",quote.price).put("previous",quote.previous).put("source",quote.source).put("time",quote.time).put("bars",rows).put("open",quote.open).put("high",quote.high).put("low",quote.low).put("vwap",quote.vwap).put("volume",quote.volume)

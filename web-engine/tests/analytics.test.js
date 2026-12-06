@@ -58,3 +58,22 @@ test('same expiry scenario uses hypothetical settlement and intrinsic without li
  assert.throws(()=>A.scenario(legs,null,{spot:4300},at+1),/expired legs/);
  assert.throws(()=>A.scenario([fut],null,{spot:4300},now),/spot quote/);
 });
+
+test('Duplicate financial journal identities fail closed instead of doubling realized P&L',()=>{
+ const b=book(),record={id:'same-close',kind:'close',date:'2026-10-15',leg:fut,exit:5200,fees:30};
+ b.journal=[record,{...record}];
+ assert.throws(()=>A.validateBook(b),/Duplicate or invalid journal identifier/);
+ assert.throws(()=>A.ledger(b,snapshot(),now),/Duplicate or invalid journal identifier/);
+ b.journal=[record,{...record,id:'other-close'}];
+ assert.equal(A.validateBook(b).journal.length,2);
+});
+test('Older missing journal IDs are stable and do not silently collide with supplied IDs',()=>{
+ const b=book(),row={kind:'fee',date:'2026-10-15',amount:30};
+ b.journal=[row,{...row}];
+ const valid=A.validateBook(b);
+ assert.equal(valid.journal.length,2);
+ assert.notEqual(valid.journal[0].id,valid.journal[1].id);
+ assert.deepEqual(A.validateBook(valid).journal,valid.journal);
+ b.journal=[row,{...row,id:'legacy-import-row-0'}];
+ assert.throws(()=>A.validateBook(b),/Duplicate or invalid journal identifier/);
+});
