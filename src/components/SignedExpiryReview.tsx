@@ -15,10 +15,37 @@ function Group({group}:any){
  </>:<p>{group.reason}</p>}
  </details>;
 }
+
+function DatedSettlement({groups}:any){
+ const [values,setValues]=useState<Record<string,string>>({});
+ const fields=groups.flatMap((g:any)=>[
+  ...(g.legs.some((l:any)=>l.type==='FUT')?[{expiry:g.expiry,kind:'future',label:'Futures settlement'}]:[]),
+  ...(g.legs.some((l:any)=>l.type!=='FUT')?[{expiry:g.expiry,kind:'spot',label:'Underlying settlement'}]:[])
+ ]);
+ const spotAtExpiry:Record<string,number>={},futureAtExpiry:Record<string,number>={};
+ let complete=groups.every((g:any)=>g.available);
+ for(const f of fields){
+  const raw=values[f.kind+':'+f.expiry]??'';
+  const n=raw.trim()===''?NaN:Number(raw);
+  if(!Number.isFinite(n)||n<0||n>1e7||(f.kind==='future'&&n===0)){complete=false;continue;}
+  (f.kind==='future'?futureAtExpiry:spotAtExpiry)[f.expiry]=n;
+ }
+ const result=complete?SignedRisk.settlementScenario(groups.flatMap((g:any)=>g.legs),{spotAtExpiry,futureAtExpiry}):null;
+ if(groups.some((g:any)=>!g.available))return <p className="muted small">Combined dated scenario unavailable until expired positions have been reconciled using actual settlement records.</p>;
+ return <details><summary>Explicit dated settlement scenario</summary>
+ <p className="muted small">Enter a separate hypothetical settlement for every required date and price type. These are not current quotes or predicted prices. Total is gross entry-based P&amp;L, excluding charges, margin and physical settlement.</p>
+ {fields.map((f:any)=>{
+  const key=f.kind+':'+f.expiry;
+  return <Field key={key} label={f.label+' · '+f.expiry}><input type="number" min={f.kind==='future'?'0.01':'0'} max="10000000" step="any" value={values[key]??''} onChange={e=>setValues(prev=>({...prev,[key]:e.target.value}))}/></Field>;
+ })}
+ {result?.complete&&Number.isFinite(result.total)?<p><strong>Hypothetical gross P&amp;L: {money(result.total)}</strong></p>:<p className="muted small">Combined P&amp;L withheld until all required settlement inputs are valid.</p>}
+ </details>;
+}
 export function SignedExpiryReview({groups}:any){
  if(!groups?.length)return null;
  return <div><h3>Conditional expiry risk · read-only</h3>
  <p className="muted small">No live price or settlement prediction. Each expiry is reviewed separately; do not sum bounds across expiries. Enter your own hypothetical base to compare settlement stress.</p>
  {groups.map((g:any)=><Group key={g.expiry} group={g}/>)}
+ <DatedSettlement key={JSON.stringify(groups)} groups={groups}/>
  </div>;
 }
