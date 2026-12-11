@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 (2026-12-11): audit fixes
+- Remove position now voids only the current open position's trades; earlier completed positions on the same contract and their realised P&L are kept. Trades in the open position that already booked P&L must be confirmed.
+- A corrected trade keeps its place among that day's trades (database v4 adds `orderKey`, automatic migration, no data change).
+- Expiry settlements can no longer be edited (void and settle again).
+- Editing the lifetime loss keeps its original date; replacement is atomic; warning when earlier realised entries might be counted twice.
+- CI on GitHub Actions: unit tests, lint, detekt (baseline), debug and release builds. Audit report in docs/AUDIT.md.
+
 ## 0.12.0 (2026-12-11)
 - Tap a position to Add more, Close/reduce (prefilled opposite trade), Edit any of its trades, or Remove it.
 - Edit = original trade voided with the reason and a corrected copy recorded (audited). Remove = all its trades voided with a reason. Nothing is overwritten.
