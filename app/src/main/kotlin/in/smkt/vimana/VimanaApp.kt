@@ -30,6 +30,15 @@ class AppContainer(private val app: Application) {
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
     val market by lazy { MarketDataRepository(database, upstox) }
     private val refreshLock = Mutex()
+    val live by lazy {
+        `in`.smkt.vimana.data.upstox.LiveFeed(database, upstox, market,
+            inMarketHours = { RefreshWorker.isMarketWindow(java.time.ZonedDateTime.now(`in`.smkt.vimana.data.IST)) })
+    }
+
+    /** Called when the app comes to the foreground / goes to the background. */
+    fun onForeground(visible: Boolean) {
+        if (visible && hasUpstoxToken()) live.start() else live.stop()
+    }
     private val gemini = `in`.smkt.vimana.data.ask.GeminiClient(key = { secrets.get(SecretStore.GEMINI_KEY) })
     val ask by lazy { `in`.smkt.vimana.data.ask.AskRepository(database, gemini) { secrets.get(SecretStore.GEMINI_KEY) != null } }
 
@@ -87,11 +96,13 @@ class AppContainer(private val app: Application) {
             secrets.put(SecretStore.UPSTOX_TOKEN, clean)
             settings.setUpstoxConnected(true)
             RefreshWorker.schedule(app)
+            live.start()
             null
         } catch (e: UpstoxException) { e.message ?: "Upstox rejected the token" }
     }
 
     suspend fun disconnectUpstox() {
+        live.stop()
         secrets.delete(SecretStore.UPSTOX_TOKEN)
         settings.setUpstoxConnected(false)
     }

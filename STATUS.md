@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.7.0 (versionCode 10) |
+| Version | 0.8.0 (versionCode 11) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v2 (auto-migration 1→2 tested), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -19,13 +19,13 @@ Single authoritative status. Updated after each increment.
 | 2 Analysis | UI done (chart 1D–1Y candle/line + overlays, assessment, technicals, F&O + chain, fundamentals, news) reading stored data; fed by Upstox since 0.4.0 |
 | 3 Portfolio | Done: transaction entry, CSV import (duplicate-safe), void with audit, historical P&L, positions, expiry settlement, hedge + payoff chart, hedge finder, stress table. Trade plans (immutable SL/T1/T2, linked entry/exit), compliance per plan, journal, performance report (overall/by setup/by strategy), rollover planner. Stage complete |
 | 4 Ask Vimana | Done: on-device engine answering from stored data via the shared engines (prices, technicals, assessment, F&O, fundamentals, news, portfolio, hedge, stress, recovery, plans); Standard and Deep Research modes; optional Gemini (key encrypted on device, model configurable, default gemini-3.8-flash) with per-question consent before any portfolio data is sent, Deep Research uses Google Search grounding with cited sources; falls back to the local answer if Gemini fails; history in the encrypted DB (or cleared when history is off) |
-| 5 Upstox | REST done with a read-only Analytics token entered in Settings (Keystore-encrypted): instrument lookup, quotes (spot, futures, Nifty, VIX), 5m/30m/daily candles, option chain (nearest + held expiries), fundamentals, news. Manual refresh plus WorkManager every 15 min, weekdays 09:00–15:45 IST. Backup source (0.7.0, owner's choice): NSE's official MCP servers (mcp.nseindia.in, no login) supply delayed HAL/Nifty/VIX quotes and daily history only when Upstox has no token or its quotes/daily part fails; labelled "NSE (delayed)", never overwrite newer data. WebSocket streaming not started |
+| 5 Upstox | REST done with a read-only Analytics token entered in Settings (Keystore-encrypted): instrument lookup, quotes (spot, futures, Nifty, VIX), 5m/30m/daily candles, option chain (nearest + held expiries), fundamentals, news. Manual refresh plus WorkManager every 15 min, weekdays 09:00–15:45 IST. Backup source (0.7.0, owner's choice): NSE's official MCP servers (mcp.nseindia.in, no login) supply delayed HAL/Nifty/VIX quotes and daily history only when Upstox has no token or its quotes/daily part fails; labelled "NSE (delayed)", never overwrite newer data. Live streaming (0.8.0): Upstox Market Data Feed V3 over WebSocket in ltpc mode for HAL spot, two nearest futures, Nifty and VIX while the app is on screen during 09:00–15:45 IST; hand-written protobuf decoder for MarketDataFeed.proto; ticks batched into quotes once a second as "Upstox live"; reconnects with backoff, stops on 401/403 |
 | 6 QA | Backup/restore done (0.6.0): password-protected file (PBKDF2-SHA256 310k → AES-256-GCM, header authenticated) of transactions, historical P&L, plans, journal, audit log, news, Ask history and theme/cost method; never tokens or keys; restore previews counts, needs confirmation, is all-or-nothing and audited. TalkBack and wider device QA not started |
 | 7 Release | Not started |
 
 ## Verified (commands actually run)
-- `./gradlew :core:test`: 109 tests, 0 failures (includes spec accounting fixture).
-- `./gradlew :app:testDebugUnitTest`: 23 Robolectric tests (NSE backup: labelled quotes never replace newer data, history fills only missing days; backup round trip restores records and P&L with audit entry, wrong password changes nothing; Ask Vimana: local answer, retry on 503 overload, key/model check without generating, consent gate sends nothing, without-portfolio omits private data, share-once, deep research sources, Gemini failure fallback; DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.
+- `./gradlew :core:test`: 115 tests, 0 failures (includes spec accounting fixture).
+- `./gradlew :app:testDebugUnitTest`: 25 Robolectric tests (live feed against a mock WebSocket: ticks stored, only subscribed keys, rejected token stops retrying; NSE backup: labelled quotes never replace newer data, history fills only missing days; backup round trip restores records and P&L with audit entry, wrong password changes nothing; Ask Vimana: local answer, retry on 503 overload, key/model check without generating, consent gate sends nothing, without-portfolio omits private data, share-once, deep research sources, Gemini failure fallback; DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.
 - `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2 + v3), certificate matches the keystore.
 - `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
 
@@ -36,6 +36,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
+- Live streaming against the real Upstox feed with the Analytics token (protocol from Upstox docs and proto file; tested against a mock server).
 - NSE backup on the phone (parser tested on payloads captured live from mcp.nseindia.in on 2026-12-11).
 - Backup and restore on the phone (file picker on HyperOS).
 
@@ -47,9 +48,8 @@ Single authoritative status. Updated after each increment.
 ## Known limitations
 - Gemini answers each question on its own (no memory of earlier turns in the conversation).
 - The Analytics token cannot read Upstox holdings, positions or trades from a phone (Upstox requires a static IP for those), so broker sync is not available; trades are recorded by manual entry or CSV import.
-- No live tick streaming yet; data is as fresh as the last refresh and is shown with its timestamp and a stale marker after 20 minutes.
+- Live streaming runs only while the app is open; in the background data is as fresh as the last 15-minute refresh. Live mode has no volume, so volume comes from the REST refresh.
 - Plans store dates only (no time): entry treated as 09:15 IST, exit as 15:30 IST; same-day plans with only daily candles evaluate as Incomplete.
 
 ## Outstanding requirements
-- Upstox WebSocket v3 (protobuf) streaming.
 - TalkBack and wider device testing.

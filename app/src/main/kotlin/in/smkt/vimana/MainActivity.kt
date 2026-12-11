@@ -23,4 +23,8 @@ class MainActivity : ComponentActivity() {
             VimanaTheme(settings.theme) { VimanaUi(factory) }
         }
     }
+
+    // Live prices stream only while Vimana is on screen, to save battery and data.
+    override fun onStart() { super.onStart(); (application as VimanaApp).container.onForeground(true) }
+    override fun onStop() { (application as VimanaApp).container.onForeground(false); super.onStop() }
 }

@@ -66,8 +66,9 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val a = s.value
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val connected by vm.connected.collectAsStateWithLifecycle()
+    val live by vm.live.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { MarketOverview(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
+        item { MarketOverview(a.quotes, onOpenSettings, connected, refreshing, vm::refresh, live) }
         item { ChartCard(a, style, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
         item { AssessmentCard(a) }
         item { TechnicalsCard(a) }
@@ -81,6 +82,7 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
 private fun MarketOverview(
     quotes: Map<String, QuoteEntity>, onOpenSettings: () -> Unit,
     connected: Boolean, refreshing: Boolean, onRefresh: () -> Unit,
+    live: `in`.smkt.vimana.data.upstox.LiveFeed.Status,
 ) {
     val spot = quotes[MarketKeys.SPOT]
     val fut = quotes.values.filter { MarketKeys.isHalFuture(it.instrumentKey) }.minByOrNull { it.instrumentKey }
@@ -92,6 +94,16 @@ private fun MarketOverview(
         QuoteRow("Nifty 50", quotes[MarketKeys.NIFTY_50])
         QuoteRow("India VIX", quotes[MarketKeys.INDIA_VIX])
         ValueRow("Volume (spot)", spot?.volume?.let { IndianFormat.compact(it) })
+        if (connected) {
+            val (text, color) = when (live.state) {
+                `in`.smkt.vimana.data.upstox.LiveFeed.State.LIVE -> "● Live prices streaming" to MaterialTheme.colorScheme.primary
+                `in`.smkt.vimana.data.upstox.LiveFeed.State.CONNECTING -> "Connecting live feed…" to MaterialTheme.colorScheme.onSurfaceVariant
+                `in`.smkt.vimana.data.upstox.LiveFeed.State.WAITING -> "Live feed: ${live.message ?: "waiting"}" to MaterialTheme.colorScheme.onSurfaceVariant
+                `in`.smkt.vimana.data.upstox.LiveFeed.State.ERROR -> "Live feed stopped: ${live.message ?: "error"}" to MaterialTheme.colorScheme.error
+                `in`.smkt.vimana.data.upstox.LiveFeed.State.OFF -> null to MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            text?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = color) }
+        }
         run {
             if (refreshing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
             TextButton(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }

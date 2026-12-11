@@ -61,6 +61,14 @@ object UpstoxParser {
     private fun JsonObject.s(k: String): String? = this[k]?.str()
     private fun rupees(x: Double?): Paise? = x?.takeIf { it.isFinite() }?.let { Paise.ofRupees(it) }
 
+    /** One-time wss:// URL from /v3/feed/market-data-feed/authorize. */
+    fun feedAuthorizeUri(body: String, requireSecure: Boolean = true): String {
+        val d = root(body)["data"] as? JsonObject ?: throw UpstoxException("Feed authorisation returned no data")
+        val u = d.s("authorized_redirect_uri") ?: d.s("authorizedRedirectUri") ?: throw UpstoxException("Feed authorisation returned no URL")
+        if (requireSecure && !u.startsWith("wss://")) throw UpstoxException("Feed URL is not secure")
+        return u
+    }
+
     fun search(body: String): List<SearchResult> = root(body)["data"]!!.jsonArray.map { it.jsonObject }.mapNotNull { o ->
         val key = o.s("instrument_key") ?: return@mapNotNull null
         SearchResult(

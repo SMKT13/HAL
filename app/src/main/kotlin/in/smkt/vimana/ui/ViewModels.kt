@@ -187,6 +187,7 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
     val style = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.ui.analysis.ChartStyle.CANDLE)
 
     val refreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val live = c.live.status
     val connected = c.settings.settings.map { it.upstoxConnected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun refresh() = viewModelScope.launch {
         if (refreshing.value) return@launch
