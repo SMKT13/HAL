@@ -120,13 +120,15 @@ object UpstoxParser {
             val oi = md?.l("oi")
             val prevOi = md?.l("prev_oi")
             val traded = ltp != null && (ltp > 0 || (vol ?: 0) > 0)
-            return listOf(if (traded) rupees(ltp) else null, oi, if (oi != null && prevOi != null) oi - prevOi else null, vol, g?.d("iv")?.takeIf { it > 0 }?.div(100.0))
+            return listOf(if (traded) rupees(ltp) else null, oi, if (oi != null && prevOi != null) oi - prevOi else null, vol, g?.d("iv")?.takeIf { it > 0 }?.div(100.0),
+                rupees(md?.d("close_price")?.takeIf { it > 0 }))
         }
         val out = rows.mapNotNull { r ->
             val strike = rupees(r.d("strike_price")) ?: return@mapNotNull null
             val c = side(r["call_options"] as? JsonObject)
             val p = side(r["put_options"] as? JsonObject)
-            OptionChainRow(strike, c[0] as Paise?, c[1] as Long?, c[2] as Long?, c[3] as Long?, c[4] as Double?, p[0] as Paise?, p[1] as Long?, p[2] as Long?, p[3] as Long?, p[4] as Double?)
+            OptionChainRow(strike, c[0] as Paise?, c[1] as Long?, c[2] as Long?, c[3] as Long?, c[4] as Double?, p[0] as Paise?, p[1] as Long?, p[2] as Long?, p[3] as Long?, p[4] as Double?,
+                callPrevClose = c[5] as Paise?, putPrevClose = p[5] as Paise?)
         }.sortedBy { it.strike.value }
         return OptionChain(underlying, expiry, spot, lotSize, out, DataStamp(SOURCE, asOf))
     }

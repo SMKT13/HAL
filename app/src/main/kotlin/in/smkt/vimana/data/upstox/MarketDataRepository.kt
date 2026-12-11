@@ -93,8 +93,8 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
                 // Option positions are valued from the chain; strikes with no trade stay unpriced.
                 db.market().upsertQuotes(chain.rows.flatMap { row ->
                     listOfNotNull(
-                        row.callLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.CALL, chain.expiry, row.strike).key, it.value, null, row.callVolume, row.callOi, row.callOi?.let { oi -> row.callOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) },
-                        row.putLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.PUT, chain.expiry, row.strike).key, it.value, null, row.putVolume, row.putOi, row.putOi?.let { oi -> row.putOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) },
+                        row.callLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.CALL, chain.expiry, row.strike).key, it.value, row.callPrevClose?.value, row.callVolume, row.callOi, row.callOi?.let { oi -> row.callOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) },
+                        row.putLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.PUT, chain.expiry, row.strike).key, it.value, row.putPrevClose?.value, row.putVolume, row.putOi, row.putOi?.let { oi -> row.putOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) },
                     )
                 })
             }

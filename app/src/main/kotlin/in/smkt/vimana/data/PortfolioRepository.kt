@@ -86,7 +86,7 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
         val open = summary.valuations.map { it.position }
         val expired = open.filter { p -> p.instrument.expiry?.isBefore(today) == true }
         val halLegs = open.filter { it.instrument.underlying == MarketKeys.UNDERLYING && it !in expired }.map { Leg.from(it) }
-        val fut = quotes.filter { MarketKeys.isHalFuture(it.instrumentKey) }.minByOrNull { it.instrumentKey }
+        val fut = MarketKeys.nearestFuture(quotes, today) { it.instrumentKey }
         val spot = quotes.firstOrNull { it.instrumentKey == MarketKeys.SPOT }
         val under = (fut ?: spot)?.let { Paise(it.lastPaise) }
         val chain = chainRows.toChain()

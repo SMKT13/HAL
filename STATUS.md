@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.9.0 (versionCode 12) |
+| Version | 0.9.1 (versionCode 13) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v2 (auto-migration 1→2 tested), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -24,7 +24,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
-- `./gradlew :core:test`: 115 tests, 0 failures (includes spec accounting fixture).
+- `./gradlew :core:test`: 116 tests, 0 failures (includes spec accounting fixture).
 - `./gradlew :app:testDebugUnitTest`: 29 Robolectric tests (Compose screen tests: Analysis default with Unavailable values, Portfolio fixture P&L, Ask local answer, Settings sections, every clickable has a TalkBack label; live feed against a mock WebSocket: ticks stored, only subscribed keys, rejected token stops retrying; NSE backup: labelled quotes never replace newer data, history fills only missing days; backup round trip restores records and P&L with audit entry, wrong password changes nothing; Ask Vimana: local answer, retry on 503 overload, key/model check without generating, consent gate sends nothing, without-portfolio omits private data, share-once, deep research sources, Gemini failure fallback; DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.
 - `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2 + v3), certificate matches the keystore.
 - `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
@@ -44,10 +44,18 @@ Single authoritative status. Updated after each increment.
 
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
 
+## Code review (2026-12-11, 0.9.1)
+Fixed:
+- After a futures expiry the old contract's cached quote was still picked as "near futures" (alphabetical choice), so hedge, stress, Analysis and Ask would have used a dead contract's price. Now only unexpired contracts are used.
+- Option quotes had no previous close, so "Today's P&L" was always unavailable while holding options. Previous close is now read from the option chain.
+
 ## Open defects
 - None known.
 
 ## Known limitations
+- Trade-plan evaluation uses daily candles and treats entry as 09:15 IST, so the entry-day candle (dated 00:00) is excluded: a stop-loss hit on the entry day itself is not seen. Plans with a same-day stop show as Open or Incomplete rather than wrongly Compliant.
+- A plan's realised P&L comes from FIFO matching across all trades in that instrument; if non-plan trades in the same contract are open at the time, the matched lots may include them.
+- The option-chain query fixes "today" when the app process starts; after midnight with the app left open the chain shown is the one from the previous day until restart.
 - Gemini answers each question on its own (no memory of earlier turns in the conversation).
 - The Analytics token cannot read Upstox holdings, positions or trades from a phone (Upstox requires a static IP for those), so broker sync is not available; trades are recorded by manual entry or CSV import.
 - Live streaming runs only while the app is open; in the background data is as fresh as the last 15-minute refresh. Live mode has no volume, so volume comes from the REST refresh.

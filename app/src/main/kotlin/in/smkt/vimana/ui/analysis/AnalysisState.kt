@@ -57,7 +57,7 @@ fun analysisStateFlow(
             val quotes = market.first.associateBy { it.instrumentKey }
             val chain = market.second.toChain()
             val spot = quotes[`in`.smkt.vimana.core.market.MarketKeys.SPOT]
-            val fut = quotes.values.filter { `in`.smkt.vimana.core.market.MarketKeys.isHalFuture(it.instrumentKey) }.minByOrNull { it.instrumentKey }
+            val fut = `in`.smkt.vimana.core.market.MarketKeys.nearestFuture(quotes.values, java.time.LocalDate.now(`in`.smkt.vimana.data.IST)) { it.instrumentKey }
             val deriv = chain?.let {
                 `in`.smkt.vimana.core.analysis.DerivativesSummary.of(
                     it,

@@ -49,6 +49,8 @@ class UpstoxParserTest {
         assertEquals(15000L, r4400.putOiChange)
         assertEquals(0.365, r4400.putIv!!, 1e-12)
         assertEquals(Paise.of("42.50"), ch.rows[1].callLtp)
+        assertEquals(Paise.of("12"), r4400.putPrevClose, "previous close parsed for today's P&L")
+        assertNull(r4400.callPrevClose, "zero close is unavailable")
     }
 
     @Test fun searchFutures() {

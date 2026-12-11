@@ -85,7 +85,7 @@ private fun MarketOverview(
     live: `in`.smkt.vimana.data.upstox.LiveFeed.Status,
 ) {
     val spot = quotes[MarketKeys.SPOT]
-    val fut = quotes.values.filter { MarketKeys.isHalFuture(it.instrumentKey) }.minByOrNull { it.instrumentKey }
+    val fut = MarketKeys.nearestFuture(quotes.values, java.time.LocalDate.now(`in`.smkt.vimana.data.IST)) { it.instrumentKey }
     val newest = quotes.values.maxByOrNull { it.asOfMillis }
     val stale = newest != null && Duration.between(Instant.ofEpochMilli(newest.asOfMillis), Instant.now()) > Duration.ofMinutes(20)
     SectionCard("Market overview", trailing = newest?.let { stamp(it.source, it.asOfMillis) + if (stale) " · stale" else "" }) {

@@ -94,6 +94,8 @@ data class OptionChainRow(
     val strike: Paise,
     val callLtp: Paise?, val callOi: Long?, val callOiChange: Long?, val callVolume: Long?, val callIv: Double?,
     val putLtp: Paise?, val putOi: Long?, val putOiChange: Long?, val putVolume: Long?, val putIv: Double?,
+    /** Previous session's closing prices, used for today's P&L; null when not reported. */
+    val callPrevClose: Paise? = null, val putPrevClose: Paise? = null,
 )
 
 data class OptionChain(
@@ -112,4 +114,16 @@ object MarketKeys {
     const val NIFTY_50 = "INDEX:NIFTY 50"
     const val INDIA_VIX = "INDEX:INDIA VIX"
     fun isHalFuture(key: String) = key.startsWith("$UNDERLYING:${InstrumentType.FUTURE.name}:")
+
+    /** Expiry date encoded in a HAL futures key, or null for any other key. */
+    fun futureExpiry(key: String): java.time.LocalDate? =
+        if (!isHalFuture(key)) null else runCatching { java.time.LocalDate.parse(key.substringAfterLast(':')) }.getOrNull()
+
+    /**
+     * The nearest HAL futures contract that has not expired. Old contracts stay in the cache
+     * after expiry, so picking the alphabetically first key would use a dead contract's price.
+     */
+    fun <T> nearestFuture(items: Iterable<T>, today: java.time.LocalDate, key: (T) -> String): T? =
+        items.mapNotNull { item -> futureExpiry(key(item))?.takeIf { !it.isBefore(today) }?.let { item to it } }
+            .minByOrNull { it.second }?.first
 }
