@@ -7,10 +7,10 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.9.1 (versionCode 13) |
+| Version | 0.13.0 (versionCode 17) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
-| Database | Room v2 (auto-migration 1→2 tested), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
+| Database | Room v4 (auto-migrations 1→2→3→4, tested from v1), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
 
 ## Stage progress
 | Stage | State |
@@ -24,7 +24,9 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
-- `./gradlew :core:test`: 116 tests, 0 failures (includes spec accounting fixture).
+- 2026-12-11, 0.13.0: `:core:test` 133 passed; `:app:testDebugUnitTest` 46 passed (6 screenshot tests skipped unless `-Pscreenshots=true`); `:app:lintRelease` 0 errors; `detekt` passes against `config/detekt/baseline.xml`; release APK signed with the existing key, `apksigner` v2+v3 verified, cert SHA-256 unchanged, zipalign OK.
+- CI: `.github/workflows/ci.yml` runs the same tests, lint, detekt and builds (unsigned release) on every push and PR. First green run: https://github.com/SMKT13/HAL/actions/runs/48812191868 (commit fc82d85, 0.13.0).
+- Earlier: `./gradlew :core:test`: 116 tests, 0 failures (includes spec accounting fixture).
 - `./gradlew :app:testDebugUnitTest`: 29 Robolectric tests (Compose screen tests: Analysis default with Unavailable values, Portfolio fixture P&L, Ask local answer, Settings sections, every clickable has a TalkBack label; live feed against a mock WebSocket: ticks stored, only subscribed keys, rejected token stops retrying; NSE backup: labelled quotes never replace newer data, history fills only missing days; backup round trip restores records and P&L with audit entry, wrong password changes nothing; Ask Vimana: local answer, retry on 503 overload, key/model check without generating, consent gate sends nothing, without-portfolio omits private data, share-once, deep research sources, Gemini failure fallback; DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.
 - `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2 + v3), certificate matches the keystore.
 - `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
@@ -38,6 +40,8 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
+- 0.13.0 install over 0.12.0 on the phone (database v3→v4 migration is covered by the automated migration test).
+- Position removal, trade edit and lifetime loss flows on the phone.
 - Live streaming against the real Upstox feed with the Analytics token (protocol from Upstox docs and proto file; tested against a mock server).
 - NSE backup on the phone (parser tested on payloads captured live from mcp.nseindia.in on 2026-12-11).
 - Backup and restore on the phone (file picker on HyperOS).
@@ -49,8 +53,15 @@ Fixed:
 - After a futures expiry the old contract's cached quote was still picked as "near futures" (alphabetical choice), so hedge, stress, Analysis and Ask would have used a dead contract's price. Now only unexpired contracts are used.
 - Option quotes had no previous close, so "Today's P&L" was always unavailable while holding options. Previous close is now read from the option chain.
 
+## Audit (2026-12-11, 0.13.0)
+See docs/AUDIT.md. Fixed: D1 position removal voided completed cycles; D2 lifetime-loss edit reset its date; D3 corrected trades lost same-day order; D4 settlements editable; D5 no double-count warning.
+
 ## Open defects
 - None known.
+
+## Risks
+- Keystore key loss makes the database unreadable and the app fails at start; no in-app recovery yet (would need a data reset; owner decision). Keep encrypted backups.
+- Option quotes carry fetch time (the chain API gives no trade time), so they don't turn "stale" after the close.
 
 ## Known limitations
 - Trade-plan evaluation uses daily candles and treats entry as 09:15 IST, so the entry-day candle (dated 00:00) is excluded: a stop-loss hit on the entry day itself is not seen.
