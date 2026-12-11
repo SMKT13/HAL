@@ -29,10 +29,12 @@ Single authoritative status. Updated after each increment.
 - `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2 + v3), certificate matches the keystore.
 - `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
 
+## Verified on device
+- 2026-12-11: 0.2.1 release APK installed on Poco X4 Pro (HyperOS) via File Manager. Launches without crashing, all tabs and Settings open, AMOLED theme switches. Opening Portfolio opens the SQLCipher database, so encryption + Keystore key work on device (owner-reported).
+- Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
+
 ## Not yet verified
-- App has not been launched on a device or emulator (build machine has no KVM).
-- Release build uses R8 minification; it has not been run on a device, so a crash from shrinking is still possible.
-- SQLCipher encryption is not exercised by JVM tests (native library); needs on-device test.
+- No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
 
 ## Open defects
 - None known.
