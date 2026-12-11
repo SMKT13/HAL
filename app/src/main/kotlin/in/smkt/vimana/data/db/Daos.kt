@@ -231,6 +231,6 @@ interface NotificationDao {
     @Query("UPDATE notifications SET read = 1 WHERE read = 0")
     suspend fun markAllRead()
 
-    @Query("DELETE FROM notifications WHERE atMillis < :beforeMillis")
-    suspend fun deleteBefore(beforeMillis: Long)
+    @Query("DELETE FROM notifications WHERE kind = 'NEWS' AND atMillis < :beforeMillis")
+    suspend fun deleteNewsBefore(beforeMillis: Long)
 }

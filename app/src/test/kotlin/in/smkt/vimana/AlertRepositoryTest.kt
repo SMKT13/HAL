@@ -46,7 +46,7 @@ class AlertRepositoryTest {
 
     private suspend fun longPlan() = plans.create(
         TradePlan(0, StrategyVersion.ORIGINAL_V1, "Breakout", Direction.LONG, Paise.of("5000"), Paise.of("4900"), Paise.of("5150"), Paise.of("5300"), Instant.EPOCH),
-        fut, LocalDate.now(), 150, Paise.ZERO, "",
+        fut, LocalDate.now().minusDays(1), 150, Paise.ZERO, "",
     )
 
     @Test fun stopLossAlertOnceOnly() = runTest {
@@ -84,5 +84,23 @@ class AlertRepositoryTest {
         val a = alerts.check(now)
         assertEquals(listOf("HAL wins order"), a.map { it.title })
         assertTrue(alerts.check(now).isEmpty())
+    }
+
+    @Test fun quoteOlderThanPlanEntryGivesNoAlert() = runTest {
+        // A price stored two days ago, below the stop-loss, must not trigger an alert for a plan entered yesterday.
+        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("4800").value, null, null, null, null, "test",
+            System.currentTimeMillis() - 2 * 24 * 3600 * 1000L)))
+        longPlan()
+        assertTrue(alerts.check().isEmpty())
+        price("4800")
+        assertEquals(1, alerts.check().size)
+    }
+
+    @Test fun planAlertsSurvivePruningSoTheyDoNotRepeat() = runTest {
+        longPlan()
+        price("4890")
+        val old = System.currentTimeMillis() - 120L * 24 * 3600 * 1000
+        assertEquals(1, alerts.check(old).size) // stored with a 120-day-old timestamp
+        assertTrue("pruning keeps plan alerts, so no repeat", alerts.check().isEmpty())
     }
 }

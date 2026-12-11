@@ -30,3 +30,15 @@ Scope: all 7,700 lines of main source in `:core` and `:app`, Gradle setup, Room 
 
 ## Missing tests (added in Phases B–D)
 - D1–D5 regressions; fixture loss-recovery figures; migration to v4; backup round trip compares ledger totals; ViewModel edit/remove validation; detekt baseline.
+
+## Second review (0.13.1)
+
+| # | Severity | Where | Root cause | Fix | Proof |
+|---|---|---|---|---|---|
+| D6 | Medium | `AlertRepository.check` | Used the stored quote regardless of age; a price from before the plan was entered could raise a false stop-loss alert. | Only quotes timestamped at or after the plan entry are used. | `AlertRepositoryTest.quoteOlderThanPlanEntryGivesNoAlert` |
+| D7 | Low | `AlertRepository.check`, `NotificationDao` | Pruning after 90 days removed plan alerts whose keys prevent repeats, so a long-open plan could alert again. | Only news alerts are pruned. | `planAlertsSurvivePruningSoTheyDoNotRepeat` |
+| D8 | Medium | `TradePlanRepository.state` | Plan P&L always used FIFO while Portfolio uses the cost method chosen in Settings, so the two could disagree. | Plans use the chosen method. | `TradePlanRepositoryTest.planPnlFollowsChosenCostMethod` |
+| D9 | Low | `TradePlanRepository.create` | Plan and entry trade were two separate writes; a failure between them left a plan without its entry. | One database transaction. | Covered by existing plan tests. |
+| D10 | Low | `PortfolioViewModel` | Storage errors during saves were uncaught and would crash the app. | Writes go through one helper that reports failures in the snackbar. | Compile and screen tests. |
+
+Reviewed with no change needed: live feed (read-only socket, reconnect backoff, stops on 401/403, ticks batched), exit-dialog quantity limits, Ask consent gate, NSE fallback labelling.

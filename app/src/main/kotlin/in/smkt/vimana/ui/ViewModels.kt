@@ -139,14 +139,28 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         val r = f.toPlan()
         if (r.second.isNotEmpty()) return r.second
         val (plan, inst, qty, charges) = r.first!!
-        viewModelScope.launch { c.plans.create(plan, inst, f.date(), qty, charges, f.notes.trim()); messages.send("Plan and entry saved") }
+        write("Plan and entry saved") { c.plans.create(plan, inst, f.date(), qty, charges, f.notes.trim()) }
         return emptyList()
     }
 
     fun recordExit(v: `in`.smkt.vimana.data.PlanView, date: java.time.LocalDate, price: `in`.smkt.vimana.core.money.Paise, qty: Int, charges: `in`.smkt.vimana.core.money.Paise) =
-        viewModelScope.launch { c.plans.recordExit(v, date, price, qty, charges); messages.send("Exit recorded") }
+        write("Exit recorded") { c.plans.recordExit(v, date, price, qty, charges) }
 
-    fun addNote(planId: Long, text: String) = viewModelScope.launch { c.plans.addNote(planId, text) }
+    fun addNote(planId: Long, text: String) = write(null) { c.plans.addNote(planId, text) }
+
+    /**
+     * Runs a database write and reports the outcome in the snackbar. A failure (for example a
+     * storage error) is shown to the owner instead of crashing the app; nothing is half-written
+     * because each write is a single database transaction.
+     */
+    private fun write(success: String?, block: suspend () -> Unit) = viewModelScope.launch {
+        runCatching { block() }
+            .onSuccess { success?.let { messages.send(it) } }
+            .onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                messages.send("Not saved: ${e.message ?: e.javaClass.simpleName}")
+            }
+    }
 
     /** One-off messages for a snackbar. */
     val messages = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
@@ -155,7 +169,7 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         when (val r = draft.validate()) {
             is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Invalid -> r.errors
             is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok -> {
-                viewModelScope.launch { c.portfolio.add(r.transaction); messages.send("Transaction saved") }
+                write("Transaction saved") { c.portfolio.add(r.transaction) }
                 emptyList()
             }
         }
@@ -177,7 +191,7 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Loads what removing [key] would void, for the confirmation dialog. */
     val removal = kotlinx.coroutines.flow.MutableStateFlow<`in`.smkt.vimana.data.RemovalPlan?>(null)
-    fun prepareRemoval(key: String) = viewModelScope.launch { removal.value = c.portfolio.removalPlan(key) }
+    fun prepareRemoval(key: String) = write(null) { removal.value = c.portfolio.removalPlan(key) }
     fun cancelRemoval() { removal.value = null }
 
     fun removePosition(plan: `in`.smkt.vimana.data.RemovalPlan, reason: String, confirmRealising: Boolean) = viewModelScope.launch {
@@ -192,11 +206,11 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
             .onSuccess { messages.send("Lifetime loss saved") }.onFailure { messages.send(it.message ?: "Could not save") }
     }
 
-    fun voidAdjustment(id: Long, reason: String) = viewModelScope.launch {
-        c.portfolio.voidAdjustment(id, reason); messages.send("Entry removed (kept in audit log)")
+    fun voidAdjustment(id: Long, reason: String) = write("Entry removed (kept in audit log)") {
+        c.portfolio.voidAdjustment(id, reason)
     }
 
-    fun void(id: Long, reason: String) = viewModelScope.launch {
+    fun void(id: Long, reason: String) = write(null) {
         messages.send(if (c.portfolio.void(id, reason)) "Transaction voided" else "Already voided")
     }
 
@@ -209,12 +223,12 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         })
     }
 
-    fun settle(p: `in`.smkt.vimana.core.accounting.Position, underlying: `in`.smkt.vimana.core.money.Paise) = viewModelScope.launch {
-        c.portfolio.settleExpiry(p, underlying); messages.send("Expiry settlement recorded")
+    fun settle(p: `in`.smkt.vimana.core.accounting.Position, underlying: `in`.smkt.vimana.core.money.Paise) = write("Expiry settlement recorded") {
+        c.portfolio.settleExpiry(p, underlying)
     }
 
-    fun addAdjustment(date: java.time.LocalDate, amount: `in`.smkt.vimana.core.money.Paise, note: String) = viewModelScope.launch {
-        c.portfolio.addAdjustment(date, amount, note); messages.send("Historical P&L recorded")
+    fun addAdjustment(date: java.time.LocalDate, amount: `in`.smkt.vimana.core.money.Paise, note: String) = write("Historical P&L recorded") {
+        c.portfolio.addAdjustment(date, amount, note)
     }
 }
 

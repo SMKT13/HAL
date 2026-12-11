@@ -59,7 +59,8 @@ class AlertRepository(
                     dedupeKey = "plan:$id:${kind.name}", tradePlanId = id))
             }
             // From the latest price.
-            val q = quotes[v.instrument.key] ?: continue
+            // Only prices from after the plan was entered: an older quote says nothing about this plan.
+            val q = quotes[v.instrument.key]?.takeIf { it.asOfMillis >= v.plan.entryTime.toEpochMilli() } ?: continue
             val t1Reached = v.evaluation.reachedT1 || db.notifications().countKey("plan:$id:${ExitAlerts.Kind.T1_REACHED.name}") > 0
             val a = ExitAlerts.check(v.plan, Paise(q.lastPaise), t1Reached) ?: continue
             add(NotificationEntity(atMillis = nowMillis, kind = "PLAN_EXIT", title = "$label: ${a.kind.label}",
@@ -71,7 +72,8 @@ class AlertRepository(
         db.announcements().observeTop(10).first().filter { nowMillis - it.publishedAtMillis in 0..DAY }.forEach { n ->
             add(NotificationEntity(atMillis = n.publishedAtMillis, kind = "NEWS", title = n.title, body = n.source, dedupeKey = "news:${n.id}"))
         }
-        db.notifications().deleteBefore(nowMillis - 90 * DAY)
+        // Old news alerts are pruned; plan alerts are kept, since their keys stop repeats while a plan is open.
+        db.notifications().deleteNewsBefore(nowMillis - 90 * DAY)
 
         if (phoneAlertsEnabled()) created.filter { it.kind == "PLAN_EXIT" }.forEach(::post)
         created

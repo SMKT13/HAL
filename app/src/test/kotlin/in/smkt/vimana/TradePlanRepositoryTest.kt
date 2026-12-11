@@ -1,5 +1,9 @@
 package `in`.smkt.vimana
 
+import `in`.smkt.vimana.data.db.toEntity
+import `in`.smkt.vimana.core.accounting.Transaction
+import `in`.smkt.vimana.core.accounting.CostMethod
+import kotlinx.coroutines.flow.flowOf
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -62,5 +66,19 @@ class TradePlanRepositoryTest {
         assertEquals(Compliance.COMPLIANT, closed.evaluation.compliance)
         assertEquals(1, s.report.overall.trades)
         assertEquals(100.0, s.report.overall.compliancePct!!, 0.0)
+    }
+
+    @Test fun planPnlFollowsChosenCostMethod() = runTest {
+        // Two buys at 4800 and 5000 outside/inside the plan, then the plan's exit of 150 at 5100.
+        // FIFO matches the exit with the older 4800 lot; weighted average uses 4900.
+        val other = Transaction(0, fut, `in`.smkt.vimana.core.accounting.Side.BUY, 150, Paise.of("4800"), start)
+        db.transactions().insertWithAudit(other.toEntity("MANUAL", null, 0), 0)
+        val plan = TradePlan(0, StrategyVersion.ORIGINAL_V1, "Breakout", Direction.LONG, Paise.of("5000"), null, null, null, Instant.EPOCH)
+        val fifo = TradePlanRepository(db, flowOf(CostMethod.FIFO))
+        val id = fifo.create(plan, fut, start.plusDays(1), 150, Paise.ZERO, "")
+        fifo.recordExit(fifo.state.first().plans.single { it.entity.id == id }, start.plusDays(2), Paise.of("5100"), 150, Paise.ZERO)
+        assertEquals(Paise.of("45000"), fifo.state.first().plans.single().realised)
+        val wa = TradePlanRepository(db, flowOf(CostMethod.WEIGHTED_AVERAGE))
+        assertEquals(Paise.of("30000"), wa.state.first().plans.single().realised)
     }
 }

@@ -1,5 +1,7 @@
 package `in`.smkt.vimana
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.app.Application
 import `in`.smkt.vimana.core.upstox.UpstoxException
 import `in`.smkt.vimana.core.upstox.UpstoxParser
@@ -29,7 +31,7 @@ class AppContainer(
     val settings = SettingsRepository(app)
     val secrets = SecretStore(app)
     val portfolio by lazy { PortfolioRepository(database, settings) }
-    val plans by lazy { TradePlanRepository(database) }
+    val plans by lazy { TradePlanRepository(database, settings.settings.map { it.costMethod }.distinctUntilChanged()) }
     val backup by lazy { `in`.smkt.vimana.data.backup.BackupRepository(database, settings) }
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
     val market by lazy { MarketDataRepository(database, upstox) }

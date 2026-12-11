@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.13.0 (versionCode 17) |
+| Version | 0.13.1 (versionCode 18) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v4 (auto-migrations 1→2→3→4, tested from v1), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -24,7 +24,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
-- 2026-12-11, 0.13.0: `:core:test` 133 passed; `:app:testDebugUnitTest` 46 passed (6 screenshot tests skipped unless `-Pscreenshots=true`); `:app:lintRelease` 0 errors; `detekt` passes against `config/detekt/baseline.xml`; release APK signed with the existing key, `apksigner` v2+v3 verified, cert SHA-256 unchanged, zipalign OK.
+- 2026-12-11, 0.13.1: `:core:test` 133 passed; `:app:testDebugUnitTest` 49 passed (6 screenshot tests skipped unless `-Pscreenshots=true`); `:app:lintRelease` 0 errors; `detekt` passes against `config/detekt/baseline.xml`; release APK signed with the existing key, `apksigner` v2+v3 verified, cert SHA-256 unchanged, zipalign OK.
 - CI: `.github/workflows/ci.yml` runs the same tests, lint, detekt and builds (unsigned release) on every push and PR. First green run: https://github.com/SMKT13/HAL/actions/runs/48812191868 (commit fc82d85, 0.13.0).
 - Earlier: `./gradlew :core:test`: 116 tests, 0 failures (includes spec accounting fixture).
 - `./gradlew :app:testDebugUnitTest`: 29 Robolectric tests (Compose screen tests: Analysis default with Unavailable values, Portfolio fixture P&L, Ask local answer, Settings sections, every clickable has a TalkBack label; live feed against a mock WebSocket: ticks stored, only subscribed keys, rejected token stops retrying; NSE backup: labelled quotes never replace newer data, history fills only missing days; backup round trip restores records and P&L with audit entry, wrong password changes nothing; Ask Vimana: local answer, retry on 503 overload, key/model check without generating, consent gate sends nothing, without-portfolio omits private data, share-once, deep research sources, Gemini failure fallback; DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.

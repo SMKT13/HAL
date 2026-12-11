@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.data
 
+import androidx.room.withTransaction
 import `in`.smkt.vimana.core.accounting.AccountingEngine
 import `in`.smkt.vimana.core.accounting.CostMethod
 import `in`.smkt.vimana.core.accounting.Side
@@ -43,16 +44,21 @@ data class PlanView(
 
 data class PlansState(val plans: List<PlanView>, val report: PerformanceReport)
 
-class TradePlanRepository(private val db: VimanaDatabase) {
+class TradePlanRepository(
+    private val db: VimanaDatabase,
+    /** The owner's cost method, so plan P&L matches the Portfolio figures. */
+    private val costMethod: Flow<CostMethod> = kotlinx.coroutines.flow.flowOf(CostMethod.FIFO),
+) {
 
     val state: Flow<PlansState> = combine(
         db.tradePlans().observeAll(),
         db.transactions().observeActive(),
         db.market().observeAllCandles("1d"),
         db.journal().observeAll(),
-    ) { plans, txnRows, candles, notes ->
+        costMethod,
+    ) { plans, txnRows, candles, notes, method ->
         val txns = txnRows.map { it.toCore() }
-        val ledger = AccountingEngine(CostMethod.FIFO).process(txns)
+        val ledger = AccountingEngine(method).process(txns)
         val byKey = candles.groupBy { it.instrumentKey }
         val views = plans.map { e ->
             val plan = e.toCore()
@@ -75,6 +81,11 @@ class TradePlanRepository(private val db: VimanaDatabase) {
     /** Creates the plan and its linked entry transaction together. Plan values are never edited afterwards. */
     suspend fun create(plan: TradePlan, instrument: Instrument, entryDate: LocalDate, qty: Int, charges: Paise, notes: String): Long {
         val now = System.currentTimeMillis()
+        // Plan and entry trade are written together or not at all.
+        return db.withTransaction { createIn(plan, instrument, entryDate, qty, charges, notes, now) }
+    }
+
+    private suspend fun createIn(plan: TradePlan, instrument: Instrument, entryDate: LocalDate, qty: Int, charges: Paise, notes: String, now: Long): Long {
         val id = db.tradePlans().insert(
             TradePlanEntity(
                 strategyVersion = plan.strategy.name, setup = plan.setup, direction = plan.direction.name,

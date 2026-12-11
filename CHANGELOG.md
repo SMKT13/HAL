@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1 (2026-12-11): second review
+- Plan alerts ignore prices from before the plan's entry (an old stored price could raise a false stop-loss alert).
+- Plan alerts are no longer pruned after 90 days, so a long-open plan can't repeat an alert.
+- Trade-plan P&L uses the cost method chosen in Settings, matching the Portfolio figures (was always FIFO).
+- Creating a plan writes the plan and its entry trade in one database transaction.
+- Portfolio, plan and adjustment saves report a failure in the snackbar instead of crashing.
+
 ## 0.13.0 (2026-12-11): audit fixes
 - Remove position now voids only the current open position's trades; earlier completed positions on the same contract and their realised P&L are kept. Trades in the open position that already booked P&L must be confirmed.
 - A corrected trade keeps its place among that day's trades (database v4 adds `orderKey`, automatic migration, no data change).
