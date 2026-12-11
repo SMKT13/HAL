@@ -33,6 +33,7 @@ class AskRepositoryTest {
     private val bodies = CopyOnWriteArrayList<String>()
     private val keys = CopyOnWriteArrayList<String?>()
     @Volatile private var status = 200
+    private val queued = java.util.concurrent.ConcurrentLinkedQueue<Int>()
 
     private val sections = mapOf(
         Topic.PRICE to Section(Topic.PRICE, listOf("HAL spot ₹4,805.20")),
@@ -43,7 +44,20 @@ class AskRepositoryTest {
 
     @Before fun setUp() {
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { ex ->
+        server.createContext("/v1beta/models/good-model") { ex ->
+            val b = """{"name":"models/good-model"}""".toByteArray(); ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/v1beta/models/missing-model") { ex ->
+            val b = """{"error":{"code":404,"message":"not found"}}""".toByteArray(); ex.sendResponseHeaders(404, b.size.toLong()); ex.responseBody.use { it.write(b) }
+        }
+        server.createContext("/v1beta/models") { ex ->
+            if (ex.requestMethod == "GET") {
+                val b = """{"models":[{"name":"models/gemini-x-pro","supportedGenerationMethods":["generateContent"]},
+                    {"name":"models/gemini-x-flash","supportedGenerationMethods":["generateContent","countTokens"]},
+                    {"name":"models/text-embedding","supportedGenerationMethods":["embedContent"]}]}""".toByteArray()
+                ex.sendResponseHeaders(200, b.size.toLong()); ex.responseBody.use { it.write(b) }; return@createContext
+            }
+            val status = queued.poll() ?: status
             bodies += ex.requestBody.readBytes().decodeToString(); keys += ex.requestHeaders.getFirst("x-goog-api-key")
             val b = (if (status == 200) """{"candidates":[{"content":{"parts":[{"text":"Gemini says hi"}],"role":"model"},"finishReason":"STOP",
                 "groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://example.com/a","title":"Example"}}]}}]}"""
@@ -99,8 +113,24 @@ class AskRepositoryTest {
         assertTrue(msgs().last().text.contains("[Example](https://example.com/a)"))
     }
 
+    @Test fun retriesWhenModelOverloaded() = runTest {
+        queued += listOf(503, 503)
+        repo().ask(1, "What is HAL trading at?", AskMode.STANDARD, gemOn, sections, ShareChoice.ASK)
+        assertEquals(3, bodies.size)
+        assertEquals("GEMINI", msgs().last().provider)
+    }
+
+    @Test fun validateChecksKeyAndModelWithoutGenerating() = runTest {
+        val g = GeminiClient(key = { "AIza-test-key-0123456789" }, baseUrl = "http://127.0.0.1:${server.address.port}")
+        assertEquals(null, g.validate("good-model"))
+        val err = g.validate("missing-model")!!
+        assertTrue(err, err.contains("gemini-x-flash, gemini-x-pro"))
+        assertFalse(err.contains("embedding"))
+        assertTrue("no generation calls", bodies.isEmpty())
+    }
+
     @Test fun geminiFailureFallsBackToLocal() = runTest {
-        status = 500
+        status = 400
         repo().ask(1, "What is HAL trading at?", AskMode.STANDARD, gemOn, sections, ShareChoice.ASK)
         val a = msgs().last()
         assertEquals("LOCAL", a.provider)

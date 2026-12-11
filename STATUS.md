@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.5.0 (versionCode 7) |
+| Version | 0.5.1 (versionCode 8) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v2 (auto-migration 1→2 tested), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,7 +25,7 @@ Single authoritative status. Updated after each increment.
 
 ## Verified (commands actually run)
 - `./gradlew :core:test`: 99 tests, 0 failures (includes spec accounting fixture).
-- `./gradlew :app:testDebugUnitTest`: 17 Robolectric tests (Ask Vimana: local answer, consent gate sends nothing, without-portfolio omits private data, share-once, deep research sources, Gemini failure fallback; DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.
+- `./gradlew :app:testDebugUnitTest`: 19 Robolectric tests (Ask Vimana: local answer, retry on 503 overload, key/model check without generating, consent gate sends nothing, without-portfolio omits private data, share-once, deep research sources, Gemini failure fallback; DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.
 - `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2 + v3), certificate matches the keystore.
 - `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
 
@@ -35,7 +35,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
-- Gemini against the real API (needs the owner's key on the phone); request/response shapes follow Google's docs.
+- Gemini against the real API: key accepted by Google but generation returned 503 (model overloaded) on 0.5.0, 2026-12-11; 0.5.1 retries 429/5xx with backoff and checks the key via model metadata.
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
 
 ## Open defects

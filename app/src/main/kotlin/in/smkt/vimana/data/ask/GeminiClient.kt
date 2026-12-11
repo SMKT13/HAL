@@ -1,6 +1,7 @@
 package `in`.smkt.vimana.data.ask
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -41,23 +42,65 @@ class GeminiClient(
         }.toString()
         val req = Request.Builder().url("$baseUrl/v1beta/models/$model:generateContent")
             .header("x-goog-api-key", k).post(body.toRequestBody("application/json".toMediaType())).build()
-        val text = try {
-            http.newCall(req).execute().use { r ->
-                val s = r.body.string()
-                if (!r.isSuccessful) throw GeminiException(errorMessage(r.code, s))
-                s
+        var attempt = 0
+        while (true) {
+            attempt++
+            val (code, text) = try {
+                http.newCall(req).execute().use { r -> r.code to r.body.string() }
+            } catch (e: IOException) {
+                if (attempt < MAX_ATTEMPTS) { delay(backoff(attempt)); continue }
+                throw GeminiException("Network error: ${e.javaClass.simpleName}")
             }
-        } catch (e: IOException) { throw GeminiException("Network error: ${e.javaClass.simpleName}") }
-        parse(text)
+            if (code in 200..299) return@withContext parse(text)
+            // Overload and server errors are usually brief: retry with backoff before giving up.
+            if (code in RETRYABLE && attempt < MAX_ATTEMPTS) { delay(backoff(attempt)); continue }
+            throw GeminiException(errorMessage(code, text))
+        }
+        @Suppress("UNREACHABLE_CODE") error("unreachable")
+    }
+
+    /**
+     * Checks the key and model without using generation capacity (a metadata read), so a busy
+     * model does not make a valid key look invalid. Returns null when both are fine.
+     */
+    suspend fun validate(model: String): String? = withContext(Dispatchers.IO) {
+        val k = key() ?: return@withContext "No Gemini API key entered"
+        fun get(path: String): Pair<Int, String> =
+            http.newCall(Request.Builder().url("$baseUrl/v1beta/$path").header("x-goog-api-key", k).get().build()).execute().use { it.code to it.body.string() }
+        try {
+            val (code, body) = get("models/$model")
+            when {
+                code in 200..299 -> null
+                code == 404 -> {
+                    val names = runCatching { modelNames(get("models?pageSize=200").second) }.getOrDefault(emptyList())
+                    "Model \"$model\" was not found for this key." + if (names.isNotEmpty()) " Available: " + names.take(8).joinToString() else ""
+                }
+                else -> errorMessage(code, body)
+            }
+        } catch (e: IOException) { "Network error: ${e.javaClass.simpleName}" }
     }
 
     companion object {
+        private const val MAX_ATTEMPTS = 4
+        private val RETRYABLE = setOf(429, 500, 502, 503, 504)
+        private fun backoff(attempt: Int) = 1500L * (1L shl (attempt - 1)) // 1.5s, 3s, 6s
+
+        /** Text-generation model ids from a models.list response, flash models first. */
+        fun modelNames(json: String): List<String> =
+            ((Json.parseToJsonElement(json).jsonObject["models"] as? JsonArray).orEmpty()).mapNotNull { m ->
+                val o = m as? JsonObject ?: return@mapNotNull null
+                val methods = (o["supportedGenerationMethods"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+                if ("generateContent" !in methods) return@mapNotNull null
+                o["name"]?.jsonPrimitive?.contentOrNull?.removePrefix("models/")
+            }.filter { it.startsWith("gemini") }.sortedBy { if ("flash" in it) 0 else 1 }
+
         fun errorMessage(code: Int, body: String): String {
             val msg = runCatching { Json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull }.getOrNull()
             return when (code) {
                 400, 401, 403 -> "Gemini rejected the request ($code)" + (msg?.let { ": $it" } ?: ". Check the API key and model in Settings.")
                 404 -> "Gemini model not found. Check the model name in Settings."
                 429 -> "Gemini rate limit or quota reached. Try again later."
+                500, 502, 503, 504 -> "Gemini is busy or temporarily unavailable ($code) after several retries. Try again in a minute, or choose another model in Settings."
                 else -> "Gemini error $code" + (msg?.let { ": $it" } ?: "")
             }
         }

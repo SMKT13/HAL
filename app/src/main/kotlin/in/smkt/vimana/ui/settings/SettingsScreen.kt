@@ -160,7 +160,13 @@ private fun GeminiSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settin
             androidx.compose.material3.Button(onClick = { vm.connectGemini(key, model); key = "" }, enabled = !busy && key.length >= 20) { Text("Save and test") }
         } else {
             Text("Connected · model ${s.geminiModel}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            androidx.compose.material3.OutlinedButton(onClick = vm::disconnectGemini, enabled = !busy) { Text("Remove key") }
+            androidx.compose.material3.OutlinedTextField(
+                value = model, onValueChange = { model = it.trim() }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(onClick = { vm.setGeminiModel(model) }, enabled = !busy && model.isNotBlank() && model != s.geminiModel) { Text("Change model") }
+                androidx.compose.material3.OutlinedButton(onClick = vm::disconnectGemini, enabled = !busy) { Text("Remove key") }
+            }
         }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }

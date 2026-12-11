@@ -64,6 +64,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         geminiMessage.value = c.connectGemini(key, model) ?: "Gemini connected. Turn on \"Use Gemini for answers\" below to use it."
         busy.value = false
     }
+    fun setGeminiModel(model: String) = viewModelScope.launch {
+        busy.value = true
+        geminiMessage.value = "Checking model…"
+        geminiMessage.value = c.setGeminiModel(model) ?: "Model changed to ${model.trim()}."
+        busy.value = false
+    }
     fun disconnectGemini() = viewModelScope.launch {
         c.disconnectGemini()
         geminiMessage.value = "Gemini key removed from this device."

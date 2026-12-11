@@ -36,12 +36,18 @@ class AppContainer(private val app: Application) {
     suspend fun connectGemini(key: String, model: String): String? {
         val k = key.trim(); val m = model.trim().ifEmpty { `in`.smkt.vimana.data.settings.DEFAULT_GEMINI_MODEL }
         if (k.length < 20) return "That does not look like a Gemini API key."
-        return try {
-            `in`.smkt.vimana.data.ask.GeminiClient(key = { k }).generate(m, "Reply with OK.", "OK?", webSearch = false)
-            secrets.put(SecretStore.GEMINI_KEY, k)
-            settings.setGemini(true, m)
-            null
-        } catch (e: `in`.smkt.vimana.data.ask.GeminiException) { e.message }
+        `in`.smkt.vimana.data.ask.GeminiClient(key = { k }).validate(m)?.let { return it }
+        secrets.put(SecretStore.GEMINI_KEY, k)
+        settings.setGemini(true, m)
+        return null
+    }
+
+    /** Changes the model for a saved key after checking it exists. */
+    suspend fun setGeminiModel(model: String): String? {
+        val m = model.trim().ifEmpty { return "Enter a model name" }
+        gemini.validate(m)?.let { return it }
+        settings.setGemini(true, m)
+        return null
     }
 
     suspend fun disconnectGemini() {
