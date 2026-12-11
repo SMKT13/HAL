@@ -52,3 +52,23 @@ fun Transaction.toEntity(source: String, externalRef: String?, now: Long) = Tran
 )
 
 fun RealisedAdjustmentEntity.toCore() = RealisedAdjustment(id, LocalDate.ofEpochDay(epochDay), Paise(amountPaise), note)
+
+fun List<OptionChainRowEntity>.toChain(): `in`.smkt.halatlas.core.market.OptionChain? {
+    val f = firstOrNull() ?: return null
+    return `in`.smkt.halatlas.core.market.OptionChain(
+        underlying = f.underlying,
+        expiry = LocalDate.ofEpochDay(f.expiryEpochDay),
+        underlyingPrice = Paise(f.underlyingPaise),
+        lotSize = f.lotSize,
+        rows = map { r ->
+            `in`.smkt.halatlas.core.market.OptionChainRow(
+                Paise(r.strikePaise),
+                r.callLtpPaise?.let(::Paise), r.callOi, r.callOiChange, r.callVolume, r.callIv,
+                r.putLtpPaise?.let(::Paise), r.putOi, r.putOiChange, r.putVolume, r.putIv,
+            )
+        },
+        stamp = `in`.smkt.halatlas.core.market.DataStamp(f.source, java.time.Instant.ofEpochMilli(f.asOfMillis)),
+    )
+}
+
+fun CandleEntity.toCore() = `in`.smkt.halatlas.core.market.Candle(java.time.Instant.ofEpochMilli(timeMillis), open, high, low, close, volume, openInterest)

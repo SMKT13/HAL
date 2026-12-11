@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -20,8 +22,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Release signing comes from keystore.properties (never committed) or environment variables.
+    val signingProps = Properties().apply {
+        rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+    fun secret(key: String, env: String): String? = signingProps.getProperty(key) ?: System.getenv(env)
+    val releaseStore = secret("storeFile", "HALATLAS_STORE_FILE")
+    signingConfigs {
+        if (releaseStore != null) create("release") {
+            storeFile = file(releaseStore)
+            storePassword = secret("storePassword", "HALATLAS_STORE_PASSWORD")
+            keyAlias = secret("keyAlias", "HALATLAS_KEY_ALIAS")
+            keyPassword = secret("keyPassword", "HALATLAS_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -36,6 +54,11 @@ android {
     buildFeatures { compose = true }
 
     testOptions { unitTests.isIncludeAndroidResources = true }
+
+    // Exported Room schemas are packaged in debug builds only, so Robolectric
+    // and instrumented migration tests can load them. Release builds do not contain them.
+    sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
+    sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }

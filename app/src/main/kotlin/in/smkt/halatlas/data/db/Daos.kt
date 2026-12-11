@@ -126,3 +126,24 @@ interface ChatDao {
     @Query("DELETE FROM chat_messages")
     suspend fun deleteAll()
 }
+
+@Dao
+interface DerivativesDao {
+    /** Rows of the most recent snapshot for the nearest stored expiry on or after [todayEpochDay]. */
+    @Query("""
+        SELECT * FROM option_chain WHERE underlying = :underlying
+          AND expiryEpochDay = (SELECT MIN(expiryEpochDay) FROM option_chain WHERE underlying = :underlying AND expiryEpochDay >= :todayEpochDay)
+          AND asOfMillis = (SELECT MAX(asOfMillis) FROM option_chain WHERE underlying = :underlying
+                AND expiryEpochDay = (SELECT MIN(expiryEpochDay) FROM option_chain WHERE underlying = :underlying AND expiryEpochDay >= :todayEpochDay))
+        ORDER BY strikePaise""")
+    fun observeLatestChain(underlying: String, todayEpochDay: Long): Flow<List<OptionChainRowEntity>>
+
+    @Upsert
+    suspend fun upsertChain(rows: List<OptionChainRowEntity>)
+
+    @Query("SELECT * FROM fundamentals ORDER BY metric, period DESC")
+    fun observeFundamentals(): Flow<List<FundamentalEntity>>
+
+    @Upsert
+    suspend fun upsertFundamentals(f: List<FundamentalEntity>)
+}

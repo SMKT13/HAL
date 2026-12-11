@@ -1,6 +1,7 @@
 package `in`.smkt.halatlas.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -10,10 +11,11 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     entities = [
         TransactionEntity::class, RealisedAdjustmentEntity::class, TradePlanEntity::class,
         JournalEntryEntity::class, AuditEntryEntity::class, CandleEntity::class, QuoteEntity::class,
-        AnnouncementEntity::class, ChatMessageEntity::class,
+        AnnouncementEntity::class, ChatMessageEntity::class, OptionChainRowEntity::class, FundamentalEntity::class,
     ],
     version = AtlasDatabase.VERSION,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class AtlasDatabase : RoomDatabase() {
     abstract fun transactions(): TransactionDao
@@ -24,9 +26,10 @@ abstract class AtlasDatabase : RoomDatabase() {
     abstract fun market(): MarketDao
     abstract fun announcements(): AnnouncementDao
     abstract fun chat(): ChatDao
+    abstract fun derivatives(): DerivativesDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val NAME = "halatlas.db"
 
         /** All migrations, in order. Destructive migration is never enabled: portfolio history must survive upgrades. */

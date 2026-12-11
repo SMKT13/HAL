@@ -98,14 +98,16 @@ data class DailyAssessment(
             }
             facts += "RSI(14) ${"%.1f".format(s.rsi14)}."
             when {
-                s.rsi14 >= 70 -> { risks += "RSI above 70: overbought, pullback risk."; interp += "Momentum strong but stretched." }
-                s.rsi14 <= 30 -> { risks += "RSI below 30: oversold, bounce risk for shorts."; interp += "Momentum weak but stretched." }
+                s.rsi14 >= 70 -> { score++; risks += "RSI above 70: overbought, pullback risk."; interp += "Momentum strong but stretched." }
+                s.rsi14 <= 30 -> { score--; risks += "RSI below 30: oversold, bounce risk for shorts."; interp += "Momentum weak but stretched." }
                 s.rsi14 > 55 -> { score++; interp += "RSI above 55 supports buyers." }
                 s.rsi14 < 45 -> { score--; interp += "RSI below 45 favours sellers." }
             }
             if (s.macdHist != null) {
                 facts += "MACD histogram ${"%.2f".format(s.macdHist)}."
-                if (s.macdHist > 0) score++ else if (s.macdHist < 0) score--
+                // Histogram values within 0.05% of price are noise and do not vote.
+                val noise = s.close * 0.0005
+                if (s.macdHist > noise) score++ else if (s.macdHist < -noise) score--
                 if (s.macdHistPrev != null && (s.macdHist > 0) != (s.macdHistPrev > 0)) {
                     changes += if (s.macdHist > 0) "MACD crossed above its signal line." else "MACD crossed below its signal line."
                 }

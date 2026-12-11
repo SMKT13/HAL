@@ -139,3 +139,28 @@ data class ChatMessageEntity(
     val sharedPortfolio: Boolean,
     val atMillis: Long,
 )
+
+/** One strike of a stored option-chain snapshot. A snapshot is identified by (underlying, expiry, asOfMillis). */
+@Entity(tableName = "option_chain", primaryKeys = ["underlying", "expiryEpochDay", "asOfMillis", "strikePaise"])
+data class OptionChainRowEntity(
+    val underlying: String,
+    val expiryEpochDay: Long,
+    val asOfMillis: Long,
+    val strikePaise: Long,
+    val underlyingPaise: Long,
+    val lotSize: Int,
+    val callLtpPaise: Long?, val callOi: Long?, val callOiChange: Long?, val callVolume: Long?, val callIv: Double?,
+    val putLtpPaise: Long?, val putOi: Long?, val putOiChange: Long?, val putVolume: Long?, val putIv: Double?,
+    val source: String,
+)
+
+/** A reported fundamental value with its reporting period and source, e.g. ROE for FY2026. */
+@Entity(tableName = "fundamentals", primaryKeys = ["metric", "period"])
+data class FundamentalEntity(
+    val metric: String,
+    val period: String,
+    val value: Double,
+    val unit: String,
+    val source: String,
+    val asOfMillis: Long,
+)
