@@ -60,4 +60,19 @@ class SpecFixtureTest {
     }
 
     @Test fun ledgerReconciles() = assertEquals(Paise.ZERO, ledger.reconciliationDifference())
+
+    @Test fun lossRecoveryForFixture() {
+        // The fixture's historical loss entered as the carried-forward figure.
+        val r = `in`.smkt.vimana.core.accounting.LossRecovery.compute(
+            `in`.smkt.vimana.core.accounting.PortfolioSummary.compute(
+                txns, listOf(`in`.smkt.vimana.core.accounting.RealisedAdjustment(1, D1, p("-43900"), "${`in`.smkt.vimana.core.accounting.LossRecovery.CARRIED_FORWARD}")),
+                `in`.smkt.vimana.core.accounting.CostMethod.FIFO, prices,
+            ),
+            D1.plusDays(1),
+        )
+        assertEquals(p("43900"), r.startingLoss)
+        assertEquals(p("43900"), r.remainingRealised)
+        assertEquals(p("86380"), r.remainingIncludingOpen)
+        assertEquals(0.0, r.progress!!, 0.0)
+    }
 }

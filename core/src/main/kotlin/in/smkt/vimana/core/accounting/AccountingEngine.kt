@@ -116,7 +116,7 @@ class AccountingEngine(private val method: CostMethod = CostMethod.FIFO) {
         val matches = mutableListOf<ClosingMatch>()
         var cash = Paise.ZERO
 
-        for (t in transactions.sortedWith(compareBy({ it.date }, { it.id }))) {
+        for (t in transactions.sortedWith(REPLAY_ORDER)) {
             val p = positions.getOrPut(t.instrument.key) { MutablePosition(t.instrument, t.date) }
             val expiry = t.instrument.expiry
             if (expiry != null && t.date.isAfter(expiry) && t.kind == TxnKind.TRADE) {
@@ -187,6 +187,33 @@ class AccountingEngine(private val method: CostMethod = CostMethod.FIFO) {
     }
 
     companion object {
+        /** The order transactions are replayed in: date, then entry sequence, then id. */
+        val REPLAY_ORDER: Comparator<Transaction> = compareBy({ it.date }, { it.sequence }, { it.id })
+
+        /**
+         * The trades of the current open cycle of one contract: everything since it was last flat.
+         * A trade that crosses through zero (long to short) starts the new cycle. [realising] are
+         * the cycle's trades that closed lots and so booked realised P&L; removing those changes
+         * realised figures, so the owner must confirm them explicitly.
+         */
+        fun currentCycle(trades: List<Transaction>): Cycle {
+            val ordered = trades.sortedWith(REPLAY_ORDER)
+            var net = 0L
+            var start = 0
+            val realisingAt = BooleanArray(ordered.size)
+            ordered.forEachIndexed { i, t ->
+                val before = net
+                net += t.signedQty
+                realisingAt[i] = before != 0L && (before > 0) != (t.signedQty > 0)
+                when {
+                    net == 0L -> start = i + 1
+                    before != 0L && (before > 0) != (net > 0) -> start = i
+                }
+            }
+            val cycle = ordered.drop(start)
+            return Cycle(cycle.map { it.id }, cycle.filterIndexed { k, _ -> realisingAt[start + k] }.map { it.id }, net)
+        }
+
         /**
          * Builds the closing transaction that settles an open position at expiry.
          * Options settle at intrinsic value; futures at the final settlement price.
@@ -208,3 +235,6 @@ class AccountingEngine(private val method: CostMethod = CostMethod.FIFO) {
         }
     }
 }
+
+/** See [AccountingEngine.currentCycle]. */
+data class Cycle(val tradeIds: List<Long>, val realising: List<Long>, val netQty: Long)

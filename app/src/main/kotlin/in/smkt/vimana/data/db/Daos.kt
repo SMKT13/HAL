@@ -10,10 +10,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TransactionDao {
-    @Query("SELECT * FROM transactions WHERE voided = 0 ORDER BY tradeEpochDay, id")
+    @Query("SELECT * FROM transactions WHERE voided = 0 ORDER BY tradeEpochDay, COALESCE(orderKey, id), id")
     fun observeActive(): Flow<List<TransactionEntity>>
 
-    @Query("SELECT * FROM transactions ORDER BY tradeEpochDay, id")
+    @Query("SELECT * FROM transactions ORDER BY tradeEpochDay, COALESCE(orderKey, id), id")
     suspend fun all(): List<TransactionEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -66,28 +66,33 @@ interface TransactionDao {
     @Transaction
     suspend fun replaceWithAudit(oldId: Long, replacement: TransactionEntity, reason: String, now: Long): Long {
         require(reason.isNotBlank()) { "A reason is required to edit a transaction" }
+        val old = checkNotNull(byId(oldId)) { "Transaction $oldId not found" }
+        check(old.kind == "TRADE") { "Expiry settlements can't be edited. Void it and settle again." }
         check(markVoided(oldId, "Edited: $reason") == 1) { "Transaction $oldId is already voided" }
         audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = oldId, action = "VOID", detail = "Edited: $reason"))
-        val id = insert(replacement)
+        // Keeps the original's place among same-day trades.
+        val id = insert(replacement.copy(orderKey = old.orderKey ?: old.id))
         audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "CREATE",
             detail = "Replaces #$oldId: ${replacement.side} ${replacement.quantity} ${replacement.instrumentKey} @ ${replacement.pricePaise}p"))
         return id
     }
 
-    /** Removes a position by voiding every active trade in it, each with the reason. Returns the count. */
+    /**
+     * Voids exactly [ids] (the current open cycle of one contract, chosen by the caller), each
+     * audited with the reason, all or nothing. Fails if any of them changed in the meantime.
+     */
     @Transaction
-    suspend fun voidInstrumentWithAudit(instrumentKey: String, reason: String, now: Long): Int {
+    suspend fun voidTradesWithAudit(ids: List<Long>, reason: String, now: Long): Int {
         require(reason.isNotBlank()) { "A reason is required to remove a position" }
-        var n = 0
-        activeIdsFor(instrumentKey).forEach { id -> if (voidWithAudit(id, "Position removed: $reason", now)) n++ }
-        return n
+        ids.forEach { id -> check(voidWithAudit(id, "Position removed: $reason", now)) { "Trade $id changed; try again" } }
+        return ids.size
     }
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun byId(id: Long): TransactionEntity?
 
-    @Query("SELECT id FROM transactions WHERE instrumentKey = :key AND voided = 0")
-    suspend fun activeIdsFor(key: String): List<Long>
+    @Query("SELECT * FROM transactions WHERE instrumentKey = :key AND voided = 0")
+    suspend fun activeFor(key: String): List<TransactionEntity>
 }
 
 @Dao
@@ -97,6 +102,9 @@ interface AdjustmentDao {
 
     @Insert
     suspend fun insert(a: RealisedAdjustmentEntity): Long
+
+    @Query("SELECT * FROM realised_adjustments WHERE voided = 0 ORDER BY epochDay, id")
+    suspend fun activeOnce(): List<RealisedAdjustmentEntity>
 
     @Query("UPDATE realised_adjustments SET voided = 1 WHERE id = :id AND voided = 0")
     suspend fun markVoided(id: Long): Int

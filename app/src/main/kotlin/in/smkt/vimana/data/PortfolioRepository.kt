@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.data
 
+import `in`.smkt.vimana.core.accounting.LossRecovery
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import `in`.smkt.vimana.core.accounting.AccountingEngine
 import `in`.smkt.vimana.core.accounting.PortfolioSummary
@@ -60,6 +62,15 @@ data class Rollover(val position: Position, val daysToExpiry: Long, val nextKey:
     val spread: Paise? get() = if (currentPrice != null && nextPrice != null) nextPrice - currentPrice else null
     val cost: Paise? get() = spread?.let { if (position.isLong) it * kotlin.math.abs(position.netQty) else -(it * kotlin.math.abs(position.netQty)) }
 }
+
+/** The trades a position removal would void, and those among them that booked realised P&L. */
+data class RemovalPlan(
+    val instrumentKey: String,
+    val trades: List<TransactionEntity>,
+    val realising: List<TransactionEntity>,
+    /** Earlier trades on the same contract that are kept (completed cycles). */
+    val keptEarlier: Int,
+)
 
 data class ImportOutcome(val added: Int, val duplicates: Int, val errors: List<CsvImport.Error>)
 
@@ -124,22 +135,41 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
 
     suspend fun void(id: Long, reason: String): Boolean = db.transactions().voidWithAudit(id, reason, now())
 
-    /** Corrects a trade by voiding it and recording the corrected copy (audited). */
+    /** Corrects a trade by voiding it and recording the corrected copy, keeping its place in the day (audited). */
     suspend fun edit(oldId: Long, t: Transaction, reason: String): Long {
-        val old = db.transactions().byId(oldId)
-        val e = t.toEntity(old?.source ?: "MANUAL", null, now()).copy(tradePlanId = old?.tradePlanId)
+        val old = checkNotNull(db.transactions().byId(oldId)) { "Trade not found" }
+        val e = t.toEntity(old.source, null, now()).copy(tradePlanId = old.tradePlanId)
         return db.transactions().replaceWithAudit(oldId, e, reason, now())
     }
 
-    /** Removes an open position by voiding all of its trades (audited). */
-    suspend fun removePosition(instrumentKey: String, reason: String): Int =
-        db.transactions().voidInstrumentWithAudit(instrumentKey, reason, now())
+    /** What removing a position would void: only its current open cycle. Earlier completed cycles are never touched. */
+    suspend fun removalPlan(instrumentKey: String): RemovalPlan {
+        val rows = db.transactions().activeFor(instrumentKey)
+        val cycle = AccountingEngine.currentCycle(rows.map { it.toCore() })
+        val byId = rows.associateBy { it.id }
+        return RemovalPlan(instrumentKey, cycle.tradeIds.mapNotNull(byId::get), cycle.realising.mapNotNull(byId::get), rows.size - cycle.tradeIds.size)
+    }
 
-    /** Sets the carried-forward lifetime loss, replacing any earlier one (old entry voided, audited). */
+    /**
+     * Removes the current open cycle of a position (audited, atomic). If the cycle contains trades
+     * that booked realised P&L, [confirmRealising] must be true, because voiding them changes realised figures.
+     */
+    suspend fun removePosition(plan: RemovalPlan, reason: String, confirmRealising: Boolean): Int {
+        require(plan.realising.isEmpty() || confirmRealising) { "Confirm removal of trades that booked P&L" }
+        return db.transactions().voidTradesWithAudit(plan.trades.map { it.id }, reason, now())
+    }
+
+    /**
+     * Sets the carried-forward lifetime loss. An earlier figure is voided and the new one recorded
+     * in one database transaction; both steps are audited.
+     */
     suspend fun setCarriedForwardLoss(date: LocalDate, loss: Paise, note: String) {
         require(loss.value > 0) { "Enter the loss as a positive amount" }
-        db.adjustments().observeActive().first().filter { `in`.smkt.vimana.core.accounting.LossRecovery.isCarriedForward(it.note) }.forEach { voidAdjustment(it.id, "Replaced by new carried-forward loss") }
-        addAdjustment(date, -loss, `in`.smkt.vimana.core.accounting.LossRecovery.CARRIED_FORWARD + if (note.isBlank()) "" else ": $note")
+        db.withTransaction {
+            db.adjustments().activeOnce().filter { LossRecovery.isCarriedForward(it.note) }
+                .forEach { voidAdjustment(it.id, "Replaced by new carried-forward loss") }
+            addAdjustment(date, -loss, LossRecovery.CARRIED_FORWARD + if (note.isBlank()) "" else ": $note")
+        }
     }
 
     suspend fun voidAdjustment(id: Long, reason: String) {

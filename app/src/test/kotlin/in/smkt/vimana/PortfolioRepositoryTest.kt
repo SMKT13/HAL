@@ -85,13 +85,95 @@ class PortfolioRepositoryTest {
         assertEquals("Edited: wrong price", old.voidReason)
     }
 
-    @Test fun removePositionVoidsAllItsTrades() = runTest {
-        repo.import(csv)
-        val key = "HAL:PUT:$expiry:440000"
-        assertEquals(1, repo.removePosition(key, "entered by mistake"))
+    @Test fun removePositionVoidsOnlyTheOpenCycle() = runTest {
+        val k = "HAL:FUTURE:$expiry"
+        val d = LocalDate.now().minusDays(10)
+        repo.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size
+            $d,FUT,$expiry,,BUY,150,4000,150
+            ${d.plusDays(1)},FUT,$expiry,,SELL,150,4100,150
+            ${d.plusDays(2)},FUT,$expiry,,BUY,300,4200,150
+            ${d.plusDays(3)},FUT,$expiry,,SELL,300,4150,150
+            ${d.plusDays(4)},FUT,$expiry,,BUY,300,4300,150
+        """.trimIndent())
+        val realisedBefore = repo.state.first().summary.lifetimeRealised
+        assertEquals(Paise.of("0"), realisedBefore) // +15,000 then -15,000
+        val plan = repo.removalPlan(k)
+        assertEquals(1, plan.trades.size)
+        assertEquals(4, plan.keptEarlier)
+        assertTrue(plan.realising.isEmpty())
+        assertEquals(1, repo.removePosition(plan, "entered by mistake", confirmRealising = false))
         val s = repo.state.first()
-        assertTrue(s.summary.valuations.none { it.position.instrument.key == key })
-        assertEquals(1, s.summary.valuations.size)
+        assertTrue(s.summary.valuations.none { it.position.instrument.key == k })
+        assertEquals(realisedBefore, s.summary.lifetimeRealised)
+        assertEquals(4, s.transactions.count { it.instrumentKey == k })
+    }
+
+    @Test fun removalOfCycleWithPartialCloseNeedsConfirmation() = runTest {
+        val k = "HAL:FUTURE:$expiry"
+        val d = LocalDate.now().minusDays(5)
+        repo.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size
+            $d,FUT,$expiry,,BUY,300,4000,150
+            ${d.plusDays(1)},FUT,$expiry,,SELL,150,4100,150
+        """.trimIndent())
+        val plan = repo.removalPlan(k)
+        assertEquals(2, plan.trades.size)
+        assertEquals(1, plan.realising.size)
+        assertTrue(runCatching { repo.removePosition(plan, "mistake", confirmRealising = false) }.isFailure)
+        assertEquals(2, db.transactions().observeActive().first().size)
+        assertEquals(2, repo.removePosition(plan, "mistake", confirmRealising = true))
+        assertEquals(Paise.ZERO, repo.state.first().summary.lifetimeRealised)
+    }
+
+    @Test fun editKeepsSameDayOrder() = runTest {
+        val d = LocalDate.now().minusDays(2)
+        repo.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size
+            $d,FUT,$expiry,,BUY,150,4000,150
+            $d,FUT,$expiry,,SELL,150,4100,150
+        """.trimIndent())
+        val open = db.transactions().observeActive().first().first { it.side == "BUY" }
+        val ok = `in`.smkt.vimana.ui.portfolio.draftFor(open).copy(price = "4010").validate() as `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok
+        repo.edit(open.id, ok.transaction, "typo")
+        val s = repo.state.first()
+        assertEquals(Paise.of("13500"), s.summary.lifetimeRealised) // (4100 - 4010) x 150, still long-then-close
+        assertTrue(s.summary.valuations.isEmpty())
+        assertEquals(open.id, db.transactions().observeActive().first().first { it.side == "BUY" }.orderKey)
+    }
+
+    @Test fun settlementCannotBeEdited() = runTest {
+        val past = LocalDate.now().minusDays(3)
+        repo.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size
+            ${past.minusDays(5)},PE,$past,4400,BUY,150,20,150
+        """.trimIndent())
+        val pos = repo.state.first().expiredOpen.single()
+        repo.settleExpiry(pos, Paise.of("4500"))
+        val settlement = db.transactions().observeActive().first().first { it.kind != "TRADE" }
+        val draft = `in`.smkt.vimana.ui.portfolio.draftFor(settlement).validate() as `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok
+        assertTrue(runCatching { repo.edit(settlement.id, draft.transaction, "x") }.isFailure)
+        assertTrue(!db.transactions().byId(settlement.id)!!.voided)
+    }
+
+    @Test fun carriedLossReplacementKeepsGivenDateAndIsAtomic() = runTest {
+        val start = LocalDate.now().minusMonths(2)
+        repo.setCarriedForwardLoss(start, Paise.of("100000"), "")
+        // Amount-only change: the dialog passes the original date back.
+        repo.setCarriedForwardLoss(start, Paise.of("120000"), "")
+        var r = repo.state.first().lossRecovery
+        assertEquals(start, r.startDate)
+        assertEquals(Paise.of("120000"), r.startingLoss)
+        // Date-only change.
+        repo.setCarriedForwardLoss(start.minusMonths(1), Paise.of("120000"), "")
+        r = repo.state.first().lossRecovery
+        assertEquals(start.minusMonths(1), r.startDate)
+        assertEquals(1, db.adjustments().activeOnce().size)
+        // Other historical P&L entries are untouched by replacement.
+        repo.addAdjustment(start.minusMonths(6), Paise.of("-5000"), "older account")
+        repo.setCarriedForwardLoss(start, Paise.of("90000"), "")
+        assertEquals(2, db.adjustments().activeOnce().size)
+        assertEquals(Paise.of("-95000"), repo.state.first().summary.lifetimeRealised)
     }
 
     @Test fun carriedForwardLossIsTrackedAndReplaced() = runTest {

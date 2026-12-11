@@ -175,9 +175,16 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    fun removePosition(key: String, reason: String) = viewModelScope.launch {
-        val n = c.portfolio.removePosition(key, reason)
-        messages.send(if (n > 0) "Position removed ($n trade(s) voided, kept in history)" else "Nothing to remove")
+    /** Loads what removing [key] would void, for the confirmation dialog. */
+    val removal = kotlinx.coroutines.flow.MutableStateFlow<`in`.smkt.vimana.data.RemovalPlan?>(null)
+    fun prepareRemoval(key: String) = viewModelScope.launch { removal.value = c.portfolio.removalPlan(key) }
+    fun cancelRemoval() { removal.value = null }
+
+    fun removePosition(plan: `in`.smkt.vimana.data.RemovalPlan, reason: String, confirmRealising: Boolean) = viewModelScope.launch {
+        removal.value = null
+        runCatching { c.portfolio.removePosition(plan, reason, confirmRealising) }
+            .onSuccess { n -> messages.send(if (n > 0) "Position removed ($n trade(s) voided, kept in history)" else "Nothing to remove") }
+            .onFailure { messages.send(it.message ?: "Could not remove") }
     }
 
     fun setCarriedLoss(date: java.time.LocalDate, loss: `in`.smkt.vimana.core.money.Paise, note: String) = viewModelScope.launch {

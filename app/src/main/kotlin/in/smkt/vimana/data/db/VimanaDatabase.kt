@@ -16,7 +16,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
     ],
     version = VimanaDatabase.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 abstract class VimanaDatabase : RoomDatabase() {
     abstract fun transactions(): TransactionDao
@@ -31,7 +31,7 @@ abstract class VimanaDatabase : RoomDatabase() {
     abstract fun notifications(): NotificationDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val NAME = "vimana.db"
 
         /** All migrations, in order. Destructive migration is never enabled: portfolio history must survive upgrades. */

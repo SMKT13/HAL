@@ -28,6 +28,7 @@ fun TransactionEntity.toCore() = Transaction(
     kind = TxnKind.valueOf(kind),
     notes = notes,
     tradePlanId = tradePlanId,
+    sequence = orderKey ?: id,
 )
 
 fun Transaction.toEntity(source: String, externalRef: String?, now: Long) = TransactionEntity(

@@ -219,28 +219,54 @@ fun draftFor(t: TransactionEntity): TransactionDraft {
 }
 
 @Composable
-fun RemovePositionDialog(p: Position, trades: Int, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+fun RemovePositionDialog(plan: `in`.smkt.vimana.data.RemovalPlan, onDismiss: () -> Unit, onConfirm: (String, Boolean) -> Unit) {
     var reason by rememberSaveable { mutableStateOf("") }
+    var confirmRealising by rememberSaveable { mutableStateOf(false) }
+    val label = plan.trades.firstOrNull()?.instrument()?.label ?: plan.instrumentKey
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Remove position?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("${p.instrument.label}: voids its $trades trade(s). Use this for entries made by mistake. " +
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("$label: voids the ${plan.trades.size} trade(s) of the current open position. Use this for entries made by mistake. " +
                     "To record that you actually exited, use Close instead, so the P&L counts.", style = MaterialTheme.typography.bodySmall)
-                Text("The trades stay in history and the audit log.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (plan.keptEarlier > 0) Text("${plan.keptEarlier} earlier trade(s) on this contract belong to completed positions and are kept, so their realised P&L is unchanged.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (plan.realising.isNotEmpty()) {
+                    Text("These trades in the open position already booked profit or loss. Removing them changes your realised P&L:",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    plan.realising.forEach { t ->
+                        Text("• ${LocalDate.ofEpochDay(t.tradeEpochDay)} ${t.side} ${t.quantity} @ ${IndianFormat.price(Paise(t.pricePaise))}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(confirmRealising, { confirmRealising = it })
+                        Text("I understand, remove them too", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Text("Voided trades stay in history and the audit log.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Field("Reason (required)", reason, { reason = it })
             }
         },
-        confirmButton = { TextButton(enabled = reason.isNotBlank(), onClick = { onConfirm(reason.trim()) }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+        confirmButton = {
+            TextButton(enabled = reason.isNotBlank() && plan.trades.isNotEmpty() && (plan.realising.isEmpty() || confirmRealising),
+                onClick = { onConfirm(reason.trim(), confirmRealising) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
 @Composable
-fun CarriedLossDialog(current: Paise?, onDismiss: () -> Unit, onSave: (LocalDate, Paise, String) -> Unit) {
+fun CarriedLossDialog(
+    current: Paise?,
+    currentDate: LocalDate?,
+    /** Count and total of realised P&L already recorded before a date (possible double counting). */
+    realisedBefore: (LocalDate) -> Pair<Int, Paise>,
+    onDismiss: () -> Unit,
+    onSave: (LocalDate, Paise, String) -> Unit,
+) {
     var amount by rememberSaveable { mutableStateOf(current?.let { IndianFormat.price(it).replace(",", "") } ?: "") }
-    var date by rememberSaveable { mutableStateOf(LocalDate.now(IST).toString()) }
+    // Editing keeps the original date; it changes only if the owner edits this field.
+    var date by rememberSaveable { mutableStateOf((currentDate ?: LocalDate.now(IST)).toString()) }
     var note by rememberSaveable { mutableStateOf("") }
     val a = runCatching { Paise.of(amount.removePrefix("-")) }.getOrNull()?.takeIf { it.value > 0 }
     val d = TransactionDraft.parseDate(date)
@@ -254,6 +280,11 @@ fun CarriedLossDialog(current: Paise?, onDismiss: () -> Unit, onSave: (LocalDate
                 Field("Loss so far (₹, positive)", amount, { amount = it }, number = true)
                 Field("As of date (YYYY-MM-DD)", date, { date = it })
                 Field("Note (optional, e.g. broker P&L to Nov 2026)", note, { note = it })
+                d?.let(realisedBefore)?.takeIf { it.first > 0 }?.let { (n, total) ->
+                    Text("Already recorded here before this date: $n realised entr${if (n == 1) "y" else "ies"} totalling ${IndianFormat.rupees(total, showPaise = false, signed = true)}. " +
+                        "Leave those out of the figure above, or they are counted twice.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 if (current != null) Text("Saving replaces the earlier figure; the old one stays in the audit log.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

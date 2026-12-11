@@ -31,6 +31,11 @@ data class Transaction(
     val kind: TxnKind = TxnKind.TRADE,
     val notes: String = "",
     val tradePlanId: Long? = null,
+    /**
+     * Replay order within a day. Normally the id; a corrected trade keeps the sequence of the
+     * trade it replaces, so a correction never moves it after later trades of the same day.
+     */
+    val sequence: Long = id,
 ) {
     init {
         require(quantity > 0) { "Quantity must be positive (txn $id)" }

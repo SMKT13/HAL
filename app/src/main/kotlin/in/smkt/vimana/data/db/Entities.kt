@@ -35,6 +35,8 @@ data class TransactionEntity(
     val createdAtMillis: Long,
     val voided: Boolean = false,
     val voidReason: String? = null,
+    /** Replay order within a day; null means "use id". A corrected trade inherits the original's. Added in DB v4. */
+    val orderKey: Long? = null,
 )
 
 @Entity(tableName = "realised_adjustments")

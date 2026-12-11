@@ -89,7 +89,6 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     var acting by remember { mutableStateOf<Position?>(null) }
     var prefill by remember { mutableStateOf<Pair<String, `in`.smkt.vimana.core.portfolio.TransactionDraft>?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
-    var removing by remember { mutableStateOf<Position?>(null) }
     var settingLoss by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -144,15 +143,26 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
             onAddMore = { acting = null; prefill = "Add to position" to draftFor(pos, if (pos.isLong) "BUY" else "SELL") },
             onClose = { acting = null; prefill = "Close position" to draftFor(pos, if (pos.isLong) "SELL" else "BUY", kotlin.math.abs(pos.netQty)) },
             onEdit = { t -> acting = null; editing = t },
-            onRemove = { acting = null; removing = pos },
+            onRemove = { acting = null; vm.prepareRemoval(pos.instrument.key) },
         )
     }
-    removing?.let { pos ->
-        val n = st?.transactions?.count { it.instrumentKey == pos.instrument.key } ?: 0
-        RemovePositionDialog(pos, n, onDismiss = { removing = null }, onConfirm = { r -> vm.removePosition(pos.instrument.key, r); removing = null })
+    val removal by vm.removal.collectAsStateWithLifecycle()
+    removal?.let { plan ->
+        RemovePositionDialog(plan, onDismiss = vm::cancelRemoval, onConfirm = { r, confirm -> vm.removePosition(plan, r, confirm) })
     }
-    if (settingLoss) CarriedLossDialog(st?.lossRecovery?.startingLoss?.takeIf { it.value > 0 }, onDismiss = { settingLoss = false },
-        onSave = { d, a, n -> vm.setCarriedLoss(d, a, n); settingLoss = false })
+    if (settingLoss) {
+        val lr = st?.lossRecovery
+        CarriedLossDialog(
+            current = lr?.startingLoss?.takeIf { it.value > 0 },
+            currentDate = lr?.startDate,
+            realisedBefore = { date ->
+                st?.summary?.realisedEvents.orEmpty().filter { e -> e.date.isBefore(date) && !`in`.smkt.vimana.core.accounting.LossRecovery.isCarriedForward(e.note) }
+                    .let { ev -> ev.size to Paise(ev.sumOf { it.amount.value }) }
+            },
+            onDismiss = { settingLoss = false },
+            onSave = { d, a, n -> vm.setCarriedLoss(d, a, n); settingLoss = false },
+        )
+    }
     voiding?.let { t -> VoidDialog(t, onDismiss = { voiding = null }, onConfirm = { reason -> vm.void(t.id, reason); voiding = null }) }
     settling?.let { pos -> SettleDialog(pos, onDismiss = { settling = null }, onConfirm = { price -> vm.settle(pos, price); settling = null }) }
     if (planning) PlanDialog(onDismiss = { planning = false }, onSave = { f -> vm.createPlan(f).also { if (it.isEmpty()) planning = false } })
@@ -345,7 +355,7 @@ private fun HistoryCard(txns: List<TransactionEntity>, onVoid: (TransactionEntit
                     Text("${LocalDate.ofEpochDay(t.tradeEpochDay)} · charges ${rs(Paise(t.chargesPaise))} · ${t.source.lowercase()}${if (t.kind != "TRADE") " · expiry settlement" else ""}${if (t.notes.isNotBlank()) " · ${t.notes}" else ""}",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { onEdit(t) }) { Text("Edit") }
+                if (t.kind == "TRADE") TextButton(onClick = { onEdit(t) }) { Text("Edit") }
                 TextButton(onClick = { onVoid(t) }) { Text("Void") }
             }
         }
@@ -381,7 +391,7 @@ private fun PositionSheet(
                         Text("${LocalDate.ofEpochDay(t.tradeEpochDay)} · charges ${rs(Paise(t.chargesPaise))}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = { onEdit(t) }) { Text("Edit") }
+                    if (t.kind == "TRADE") TextButton(onClick = { onEdit(t) }) { Text("Edit") }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
