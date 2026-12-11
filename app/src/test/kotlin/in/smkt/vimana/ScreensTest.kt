@@ -84,9 +84,9 @@ class ScreensTest {
     }
 
     @Test fun analysisIsDefaultAndShowsUnavailableInsteadOfZero() {
-        waitForText("Market overview")
-        rule.onNodeWithText("Market overview").assertIsDisplayed()
-        assertTrue(rule.onAllNodesWithText("Unavailable").fetchSemanticsNodes().isNotEmpty())
+        waitForText("Hindustan Aeronautics")
+        rule.onNodeWithText("Hindustan Aeronautics").assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("unavailable", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
         assertClickablesLabelled()
     }
 
@@ -99,7 +99,7 @@ class ScreensTest {
     @Test fun askAnswersFromLocalData() {
         rule.onNodeWithText("Ask Vimana").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("What is my open P&L?")
-        rule.onNodeWithText("Send").performClick()
+        rule.onNodeWithContentDescription("Send").performClick()
         waitForText("Answered on this device")
         assertTrue(rule.onAllNodesWithText("42,480", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertClickablesLabelled()

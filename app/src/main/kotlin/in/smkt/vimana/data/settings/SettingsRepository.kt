@@ -9,7 +9,7 @@ import `in`.smkt.vimana.core.accounting.CostMethod
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-enum class ThemeMode { DARK, AMOLED }
+enum class ThemeMode { LIGHT, DARK, AMOLED }
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.DARK,

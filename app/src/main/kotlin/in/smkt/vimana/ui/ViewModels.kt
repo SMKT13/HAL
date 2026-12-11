@@ -185,7 +185,7 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
     val range = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.core.analysis.ChartRange.M3)
-    val style = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.ui.analysis.ChartStyle.CANDLE)
+    val style = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.ui.analysis.ChartStyle.LINE)
 
     val refreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
     val live = c.live.status

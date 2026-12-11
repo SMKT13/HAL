@@ -1,5 +1,13 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import `in`.smkt.vimana.ui.common.Pill
+import `in`.smkt.vimana.ui.common.StatGrid
+import `in`.smkt.vimana.ui.common.StatTile
+import `in`.smkt.vimana.ui.common.VimanaCard
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -82,15 +90,16 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     Box(Modifier.fillMaxSize()) {
         val s = state
         if (s !is Loadable.Ready) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            `in`.smkt.vimana.ui.common.LoadingSkeleton()
         } else {
             val p = s.value
-            LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { SummaryCard(p) }
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { adding = true }) { Text("Add transaction") }
-                        OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) }) { Text("Import CSV") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = { adding = true }, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Add trade") }
+                        OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) },
+                            modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Import CSV") }
                     }
                 }
                 if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
@@ -119,43 +128,65 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
 @Composable
 private fun SummaryCard(p: PortfolioState) {
     val s = p.summary
-    SectionCard("Summary") {
-        if (s.valuations.isEmpty() && s.lifetimeRealised.value == 0L && p.transactions.isEmpty()) {
-            EmptyState("No positions yet", "Add a transaction or import a CSV. All figures come from the accounting engine.")
-            return@SectionCard
+    VimanaCard {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (s.valuations.isEmpty() && s.lifetimeRealised.value == 0L && p.transactions.isEmpty()) {
+                EmptyState("No positions yet", "Add a transaction or import a CSV. All figures come from the accounting engine.")
+                return@Column
+            }
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text("Open P&L", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(s.openPnl?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "Unavailable",
+                    style = MaterialTheme.typography.headlineMedium.merge(NumberStyle), fontWeight = FontWeight.SemiBold,
+                    color = if (s.openPnl == null) LocalVimanaColors.current.stale else pnlColor(s.openPnl))
+                s.todayPnl?.let { t ->
+                    Text("Today " + IndianFormat.rupees(t, showPaise = false, signed = true),
+                        style = MaterialTheme.typography.labelLarge.merge(NumberStyle), color = pnlColor(t))
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            StatGrid(buildList {
+                add { m -> StatTile("Invested premium", rs(s.investedPremium), m) }
+                add { m -> StatTile("Lifetime realised", s.lifetimeRealised.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, m) }
+                add { m -> StatTile("Lifetime net", s.lifetimeNet?.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, m) }
+                p.hedge?.let { h ->
+                    add { m -> StatTile("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(it) } ?: "No exposure", m) }
+                    add { m -> StatTile("Max expiry loss", bound(h.maxExpiryLoss), m) }
+                }
+            })
+            if (s.unpricedInstruments.isNotEmpty()) Note("No current price for ${s.unpricedInstruments.size} position(s); open P&L is unavailable until prices arrive.")
+            if (s.issues.isNotEmpty()) Note("Ledger warnings: " + s.issues.joinToString("; ") { "#${it.txnId}: ${it.message}" })
         }
-        MoneyRow("Open P&L", s.openPnl)
-        MoneyRow("Today's P&L", s.todayPnl)
-        MoneyRow("Lifetime realised", s.lifetimeRealised)
-        MoneyRow("Lifetime net", s.lifetimeNet)
-        MoneyRow("Invested premium", s.investedPremium, signed = false)
-        p.hedge?.let { h ->
-            ValueRow("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(it) } ?: "No directional exposure")
-            ValueRow("Maximum expiry loss", bound(h.maxExpiryLoss))
-        }
-        if (s.unpricedInstruments.isNotEmpty()) Note("No current price for ${s.unpricedInstruments.size} position(s); open P&L is unavailable until prices arrive.")
-        if (s.issues.isNotEmpty()) Note("Ledger warnings: " + s.issues.joinToString("; ") { "#${it.txnId}: ${it.message}" })
     }
 }
 
 @Composable
 private fun PositionsCard(p: PortfolioState) {
-    SectionCard("Active positions") {
+    SectionCard("Positions", trailing = p.summary.valuations.size.takeIf { it > 0 }?.let { "$it open" }) {
         if (p.summary.valuations.isEmpty()) { Note("No open positions."); return@SectionCard }
+        val colors = LocalVimanaColors.current
         p.summary.valuations.forEachIndexed { i, v ->
-            if (i > 0) HorizontalDivider()
+            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val pos = v.position
             val lots = kotlin.math.abs(pos.netQty).toDouble() / pos.instrument.lotSize
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row {
-                    Text("${if (pos.isLong) "Long" else "Short"} ${pos.instrument.label}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text(rs(v.unrealisedGross) ?: "Unpriced", style = MaterialTheme.typography.bodyMedium.merge(NumberStyle), color = pnlColor(v.unrealisedGross))
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill(if (pos.isLong) "Long" else "Short", if (pos.isLong) colors.gain else colors.loss, if (pos.isLong) colors.gainSoft else colors.lossSoft)
+                        Text(pos.instrument.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    }
+                    Text(
+                        "${kotlin.math.abs(pos.netQty)} qty · ${"%.2f".format(lots).trimEnd('0').trimEnd('.')} lot · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
+                        style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text("Charges ${rs(pos.openCharges)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(
-                    "${kotlin.math.abs(pos.netQty)} qty (${"%.2f".format(lots).trimEnd('0').trimEnd('.')} lot × ${pos.instrument.lotSize}) · " +
-                        "avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)} · LTP ${px(v.price) ?: "–"} · charges ${rs(pos.openCharges)} · open",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(v.unrealisedGross?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "Unpriced",
+                        style = MaterialTheme.typography.titleSmall.merge(NumberStyle),
+                        color = if (v.unrealisedGross == null) colors.stale else pnlColor(v.unrealisedGross))
+                    Text("LTP ${px(v.price) ?: "–"}", style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

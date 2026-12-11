@@ -38,6 +38,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
         item {
             SectionCard("Appearance") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(s.theme == ThemeMode.LIGHT, { vm.setTheme(ThemeMode.LIGHT) }, label = { Text("Light") })
                     FilterChip(s.theme == ThemeMode.DARK, { vm.setTheme(ThemeMode.DARK) }, label = { Text("Dark") })
                     FilterChip(s.theme == ThemeMode.AMOLED, { vm.setTheme(ThemeMode.AMOLED) }, label = { Text("AMOLED black") })
                 }

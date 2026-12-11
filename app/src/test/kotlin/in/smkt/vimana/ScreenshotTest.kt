@@ -1,0 +1,106 @@
+package `in`.smkt.vimana
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.data.db.CandleEntity
+import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.data.db.VimanaDatabase
+import `in`.smkt.vimana.data.settings.ThemeMode
+import `in`.smkt.vimana.ui.VimanaUi
+import `in`.smkt.vimana.ui.vimanaViewModelFactory
+import `in`.smkt.vimana.ui.theme.VimanaTheme
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.math.sin
+
+/**
+ * Renders screens to PNG (app/build/screenshots) for visual review. Uses synthetic sample data,
+ * clearly not market data. Only runs when -Dvimana.screenshots=true, so normal test runs stay fast.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w393dp-h852dp-xxhdpi")
+class ScreenshotTest {
+    @get:Rule val rule = createComposeRule()
+    private lateinit var db: VimanaDatabase
+
+    private fun enabled() = System.getProperty("vimana.screenshots") == "true"
+
+    private fun render(theme: ThemeMode, name: String, tab: String? = null) {
+        org.junit.Assume.assumeTrue(enabled())
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
+        val container = AppContainer(app) { db }
+        runBlocking { seed(container) }
+        rule.setContent { VimanaTheme(theme) { VimanaUi(vimanaViewModelFactory(container)) } }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Hindustan Aeronautics").fetchSemanticsNodes().isNotEmpty() }
+        if (tab != null) { rule.onNodeWithText(tab).performClick(); rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle() }
+        rule.mainClock.advanceTimeBy(1000)
+        val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
+        val out = File("build/screenshots").apply { mkdirs() }
+        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private suspend fun seed(c: AppContainer) {
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.of("Asia/Kolkata")
+        var d = LocalDate.now(zone).minusDays(140)
+        var price = 4420.0
+        val candles = mutableListOf<CandleEntity>()
+        var i = 0
+        while (d <= LocalDate.now(zone)) {
+            if (d.dayOfWeek.value <= 5) {
+                val drift = 6.5 + 55 * sin(i / 9.0)
+                val open = price
+                val close = price + drift * 0.35 + (if (i % 3 == 0) -28.0 else 17.0)
+                candles += CandleEntity(MarketKeys.SPOT, "1d", d.atTime(9, 15).atZone(zone).toInstant().toEpochMilli(),
+                    open, maxOf(open, close) + 22, minOf(open, close) - 19, close, 2_100_000L + (i % 7) * 310_000L, null, "Sample", now)
+                price = close; i++
+            }
+            d = d.plusDays(1)
+        }
+        db.market().upsertCandles(candles)
+        val last = (candles.last().close * 100).toLong()
+        val prev = (candles[candles.size - 2].close * 100).toLong()
+        val expiry = LocalDate.now(zone).plusDays(20)
+        db.market().upsertQuotes(listOf(
+            QuoteEntity(MarketKeys.SPOT, last, prev, 3_412_000, null, null, "Sample", now),
+            QuoteEntity("HAL:FUTURE:$expiry", last + 1850, prev + 1600, 1_200_000, 9_500_000, 9_100_000, "Sample", now),
+            QuoteEntity(MarketKeys.NIFTY_50, 2_598_440, 2_589_010, null, null, null, "Sample", now),
+            QuoteEntity(MarketKeys.INDIA_VIX, 1_342, 1_391, null, null, null, "Sample", now),
+        ))
+        c.portfolio.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size
+            ${LocalDate.now(zone).minusDays(5)},FUT,$expiry,,BUY,300,${"%.2f".format(candles[candles.size - 6].close)},150
+            ${LocalDate.now(zone).minusDays(5)},PE,$expiry,4400,BUY,300,29.45,150
+        """.trimIndent())
+    }
+
+    @After fun tearDown() { if (::db.isInitialized) db.close() }
+
+    @Test fun analysisDark() = render(ThemeMode.DARK, "analysis-dark")
+    @Test fun analysisLight() = render(ThemeMode.LIGHT, "analysis-light")
+    @Test fun analysisAmoled() = render(ThemeMode.AMOLED, "analysis-amoled")
+    @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
+    @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Portfolio")
+    @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask Vimana")
+}

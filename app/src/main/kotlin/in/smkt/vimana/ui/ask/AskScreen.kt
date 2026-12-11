@@ -1,5 +1,10 @@
 package `in`.smkt.vimana.ui.ask
 
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,9 +83,15 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(mode == AskMode.STANDARD, { vm.mode.value = AskMode.STANDARD }, label = { Text("Standard") })
-            FilterChip(mode == AskMode.DEEP_RESEARCH, { vm.mode.value = AskMode.DEEP_RESEARCH }, label = { Text("Deep research") })
-            Box(Modifier.weight(1f))
+            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                listOf(AskMode.STANDARD to "Standard", AskMode.DEEP_RESEARCH to "Deep research").forEachIndexed { i, (m, label) ->
+                    SegmentedButton(
+                        selected = mode == m, onClick = { vm.mode.value = m },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),
+                        icon = {},
+                    ) { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
+                }
+            }
             TextButton(onClick = { vm.newChat() }, enabled = !busy) { Text("New chat") }
         }
         Text(
@@ -93,28 +104,45 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
 
         if (messages.isEmpty()) {
-            Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Ask Vimana", style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("What would you like to know?", style = MaterialTheme.typography.headlineSmall)
                 Text("Ask about HAL, your positions and your hedge. Numbers always come from data stored in the app; when something is missing, Vimana says so.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SUGGESTIONS.forEach { s -> AssistChip(onClick = { vm.send(s) }, label = { Text(s) }, enabled = !busy) }
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(4.dp))
+                Text("Try asking", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SUGGESTIONS.forEach { q ->
+                    `in`.smkt.vimana.ui.common.VimanaCard(onClick = { if (!busy) vm.send(q) }) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(q, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
                 if (!settings.geminiConnected) TextButton(onClick = onOpenSettings) { Text("Add a Gemini key in Settings (optional)") }
             }
         } else {
-            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(messages, key = { it.id }) { Bubble(it) }
             }
         }
 
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text(if (mode == AskMode.DEEP_RESEARCH) "Ask for a full review…" else "Ask a question…") },
-                maxLines = 4,
+                maxLines = 4, shape = RoundedCornerShape(24.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
             )
-            TextButton(onClick = { vm.send(input); input = "" }, enabled = !busy && input.isNotBlank()) { Text("Send") }
+            androidx.compose.material3.FilledIconButton(
+                onClick = { vm.send(input); input = "" }, enabled = !busy && input.isNotBlank(),
+                modifier = Modifier.size(48.dp).semantics { contentDescription = "Send" },
+            ) { Text("↑", style = MaterialTheme.typography.titleLarge) }
         }
     }
 
@@ -142,14 +170,17 @@ private fun Bubble(m: ChatMessageEntity) {
     val user = m.role == "USER"
     Box(Modifier.fillMaxWidth(), contentAlignment = if (user) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
-            Modifier.widthIn(max = 340.dp)
-                .background(if (user) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
-                .padding(10.dp)
+            Modifier.widthIn(max = 320.dp)
+                .background(
+                    if (user) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    if (user) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp),
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp)
                 .semantics { contentDescription = (if (user) "You: " else "Vimana: ") + m.text },
         ) {
             Text(if (user) AnnotatedString(m.text) else markdown(m.text, MaterialTheme.colorScheme.primary),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (user) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                color = if (user) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
             if (!user && m.sharedPortfolio) Text("Portfolio data was shared with Gemini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
         }
     }

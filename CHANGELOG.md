@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 (2026-12-11)
+- Redesign: cleaner cards, rounded shapes, larger numbers, consistent gain/loss colours.
+- New Light theme (Settings > Appearance). Dark stays the default; AMOLED unchanged. System bar icons follow the theme.
+- Analysis: large price and day change, market status pill, line chart by default with press-and-drag to read any bar, range tabs, averages toggle, 2x2 overview grid.
+- Portfolio: Open P&L headline, summary grid, position rows with Long/Short tags.
+- Ask: segmented mode switch, suggested questions as cards, chat bubbles, round send button.
+- Loading skeletons instead of spinners; fade between tabs.
+- Screenshot tests (run with -Pscreenshots=true) render screens to app/build/screenshots.
+
 ## 0.10.0 (2026-12-11)
 - Notifications: in-app list with unread badge. Trade-plan exits (stop-loss, T1 reached, T1 fallback, T2) from daily candles and live ticks, deduplicated per plan. Material news from the last 24 hours.
 - Optional Android phone alerts for plan exits (Settings > Alerts; asks for notification permission on Android 13+).

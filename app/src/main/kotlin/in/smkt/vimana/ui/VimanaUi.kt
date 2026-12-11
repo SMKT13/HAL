@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,7 +85,9 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             )
         },
         bottomBar = {
-            if (onTab) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+            if (onTab) Column {
+                androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = entry?.destination?.hierarchy?.any { it.route == tab.route } == true,
@@ -98,10 +102,14 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
                         label = { Text(tab.label) },
                     )
                 }
-            }
+            } }
         },
     ) { padding ->
-        NavHost(nav, startDestination = Tab.ANALYSIS.route, modifier = Modifier.padding(padding)) {
+        NavHost(
+            nav, startDestination = Tab.ANALYSIS.route, modifier = Modifier.padding(padding),
+            enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
+            exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
+        ) {
             composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory) }
             composable(Tab.ASK.route) { AskScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }

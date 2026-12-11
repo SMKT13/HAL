@@ -17,8 +17,8 @@ android {
         applicationId = "in.smkt.vimana"
         minSdk = 24
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.10.0"
+        versionCode = 15
+        versionName = "0.11.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -59,7 +59,10 @@ android {
 
     buildFeatures { compose = true }
 
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.systemProperty("vimana.screenshots", project.findProperty("screenshots") ?: "false") }
+    }
 
     // Exported Room schemas are packaged in debug builds only, so Robolectric
     // and instrumented migration tests can load them. Release builds do not contain them.
@@ -100,8 +103,8 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
-    // The native-runtime artifact is not needed: tests use the legacy SQLite mode (robolectric.properties).
-    testImplementation("org.robolectric:robolectric:4.18.1") { exclude(group = "org.robolectric", module = "nativeruntime-dist-compat") }
+    // Native runtime gives real rendering for screenshot tests; databases still use legacy SQLite mode (robolectric.properties).
+    testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core-ktx:1.7.0")
     testImplementation("androidx.room:room-testing:2.8.5")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")

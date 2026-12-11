@@ -1,6 +1,23 @@
 package `in`.smkt.vimana.ui.analysis
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import `in`.smkt.vimana.ui.common.LoadingSkeleton
+import `in`.smkt.vimana.ui.common.Pill
+import `in`.smkt.vimana.ui.common.StatGrid
+import `in`.smkt.vimana.ui.common.StatTile
+import `in`.smkt.vimana.ui.common.signColor
+import `in`.smkt.vimana.ui.theme.NumberStyle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,57 +76,171 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val state by vm.state.collectAsStateWithLifecycle()
     val style by vm.style.collectAsStateWithLifecycle()
     val s = state
-    if (s !is Loadable.Ready) {
-        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        return
-    }
+    if (s !is Loadable.Ready) { LoadingSkeleton(); return }
     val a = s.value
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val connected by vm.connected.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
     val marketStatus by vm.marketStatus.collectAsStateWithLifecycle()
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { MarketOverview(a.quotes, onOpenSettings, connected, refreshing, vm::refresh, live, marketStatus) }
-        item { ChartCard(a, style, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
+    LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Hero(a, style, live, connected, marketStatus, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
+        item { OverviewCard(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
         item { AssessmentCard(a) }
         item { TechnicalsCard(a) }
         item { DerivativesCard(a) }
         item { FundamentalsCard(a) }
         item { NewsCard(a, vm::setSaved) }
+        item { Spacer(Modifier.height(8.dp)) }
+    }
+}
+
+private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(IST)
+private val DAY_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
+
+/** Big price, day change, interactive chart and range selector: the first thing on screen. */
+@Composable
+private fun Hero(
+    a: AnalysisState, style: ChartStyle,
+    live: `in`.smkt.vimana.data.upstox.LiveFeed.Status, connected: Boolean, feedMarketStatus: String?,
+    onRange: (ChartRange) -> Unit, onStyle: (ChartStyle) -> Unit,
+) {
+    val colors = LocalVimanaColors.current
+    val spot = a.quotes[MarketKeys.SPOT]
+    var scrub by remember(a.range, a.chart.candles.size) { mutableStateOf<Int?>(null) }
+    var averages by rememberSaveable { mutableStateOf(true) }
+    val candles = a.chart.candles
+    val scrubbed = scrub?.let { candles.getOrNull(it) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Hindustan Aeronautics", style = MaterialTheme.typography.titleMedium)
+                Text("HAL · NSE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val session = feedMarketStatus?.let { `in`.smkt.vimana.core.market.MarketClock.fromFeed(it) }
+                ?: `in`.smkt.vimana.core.market.MarketClock.session(java.time.ZonedDateTime.now(IST)).label
+            val open = session.startsWith("Open", ignoreCase = true)
+            Pill(
+                (if (connected && live.state == `in`.smkt.vimana.data.upstox.LiveFeed.State.LIVE) "● Live · " else "") + session,
+                if (open) colors.gain else MaterialTheme.colorScheme.onSurfaceVariant,
+                if (open) colors.gainSoft else MaterialTheme.colorScheme.surfaceContainerHigh,
+                Modifier.semantics { contentDescription = "Market " + session + if (feedMarketStatus == null) ", estimated from clock, holidays not known" else "" },
+            )
+        }
+
+        // Price line: the scrubbed bar while touching, otherwise the latest spot quote.
+        val priceText: String?
+        val changeText: String?
+        val changeValue: Double?
+        val caption: String
+        if (scrubbed != null) {
+            val first = candles.first().close
+            priceText = "₹" + "%,.2f".format(scrubbed.close)
+            changeValue = scrubbed.close - first
+            changeText = signed(changeValue) + " (" + IndianFormat.percent(changeValue / first * 100) + ")"
+            caption = (if (a.range.interval == "1d") DAY else DAY_TIME).format(scrubbed.time) + " · vs start of ${a.range.label}"
+        } else if (spot != null) {
+            val last = spot.lastPaise / 100.0
+            val prev = spot.previousClosePaise?.let { it / 100.0 }
+            priceText = "₹" + IndianFormat.price(Paise(spot.lastPaise))
+            changeValue = prev?.let { last - it }
+            changeText = if (prev != null && prev != 0.0) signed(last - prev) + " (" + IndianFormat.percent((last - prev) / prev * 100) + ")" else null
+            val stale = Duration.between(Instant.ofEpochMilli(spot.asOfMillis), Instant.now()) > Duration.ofMinutes(20)
+            caption = (if (changeText != null) "Today · " else "") + stamp(spot.source, spot.asOfMillis) + if (stale) " · stale" else ""
+        } else {
+            priceText = null; changeText = null; changeValue = null; caption = "No price yet. Tap Refresh below."
+        }
+        Text(priceText ?: "Price unavailable", style = if (priceText != null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
+            color = if (priceText != null) MaterialTheme.colorScheme.onSurface else colors.stale)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            changeText?.let { Text(it, style = MaterialTheme.typography.titleSmall.merge(NumberStyle), color = signColor(changeValue)) }
+            Text(caption, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+
+        Spacer(Modifier.height(4.dp))
+        if (a.chart.isEmpty) {
+            Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                Note("No ${a.range.label} price history stored yet.")
+            }
+        } else {
+            PriceChart(
+                a.chart, style,
+                "HAL ${a.range.label} chart, ${candles.size} bars. Last ${f2(candles.last().close)}, high ${f2(candles.maxOf { it.high })}, low ${f2(candles.minOf { it.low })}.",
+                showAverages = averages, scrubIndex = scrub, onScrub = { scrub = it },
+            )
+        }
+        RangeTabs(a.range, onRange)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallToggle(if (style == ChartStyle.LINE) "Show candles" else "Show line", selected = false) {
+                onStyle(if (style == ChartStyle.LINE) ChartStyle.CANDLE else ChartStyle.LINE)
+            }
+            SmallToggle("Averages", selected = averages) { averages = !averages }
+            Spacer(Modifier.weight(1f))
+            a.chartSource?.let { Text(it.source, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (averages && !a.chart.isEmpty) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Legend("EMA 20", Ema20Color); Legend("EMA 50", Ema50Color); Legend("SMA 200", Sma200Color)
+            }
+        }
+    }
+}
+
+private fun signed(x: Double) = (if (x > 0) "+" else if (x < 0) "−" else "") + "₹" + "%,.2f".format(kotlin.math.abs(x))
+
+@Composable
+private fun RangeTabs(selected: ChartRange, onRange: (ChartRange) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        ChartRange.entries.forEach { r ->
+            val on = r == selected
+            Text(
+                r.label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .selectable(selected = on, role = Role.Tab, onClick = { onRange(r) })
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun MarketOverview(
+private fun SmallToggle(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label, style = MaterialTheme.typography.labelMedium,
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun OverviewCard(
     quotes: Map<String, QuoteEntity>, onOpenSettings: () -> Unit,
     connected: Boolean, refreshing: Boolean, onRefresh: () -> Unit,
-    live: `in`.smkt.vimana.data.upstox.LiveFeed.Status,
-    feedMarketStatus: String?,
 ) {
     val spot = quotes[MarketKeys.SPOT]
-    val fut = MarketKeys.nearestFuture(quotes.values, java.time.LocalDate.now(`in`.smkt.vimana.data.IST)) { it.instrumentKey }
-    val newest = quotes.values.maxByOrNull { it.asOfMillis }
-    val stale = newest != null && Duration.between(Instant.ofEpochMilli(newest.asOfMillis), Instant.now()) > Duration.ofMinutes(20)
-    SectionCard("Market overview", trailing = newest?.let { stamp(it.source, it.asOfMillis) + if (stale) " · stale" else "" }) {
-        ValueRow("Market (NSE)", feedMarketStatus?.let { `in`.smkt.vimana.core.market.MarketClock.fromFeed(it) + " · exchange feed" }
-            ?: (`in`.smkt.vimana.core.market.MarketClock.session(java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kolkata"))).label + " · by clock, holidays not known"))
-        QuoteRow("HAL spot", spot)
-        QuoteRow("HAL futures", fut)
-        QuoteRow("Nifty 50", quotes[MarketKeys.NIFTY_50])
-        QuoteRow("India VIX", quotes[MarketKeys.INDIA_VIX])
-        ValueRow("Volume (spot)", spot?.volume?.let { IndianFormat.compact(it) })
-        if (connected) {
-            val (text, color) = when (live.state) {
-                `in`.smkt.vimana.data.upstox.LiveFeed.State.LIVE -> "● Live prices streaming" to MaterialTheme.colorScheme.primary
-                `in`.smkt.vimana.data.upstox.LiveFeed.State.CONNECTING -> "Connecting live feed…" to MaterialTheme.colorScheme.onSurfaceVariant
-                `in`.smkt.vimana.data.upstox.LiveFeed.State.WAITING -> "Live feed: ${live.message ?: "waiting"}" to MaterialTheme.colorScheme.onSurfaceVariant
-                `in`.smkt.vimana.data.upstox.LiveFeed.State.ERROR -> "Live feed stopped: ${live.message ?: "error"}" to MaterialTheme.colorScheme.error
-                `in`.smkt.vimana.data.upstox.LiveFeed.State.OFF -> null to MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            text?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = color) }
-        }
-        run {
-            if (refreshing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+    val fut = MarketKeys.nearestFuture(quotes.values, java.time.LocalDate.now(IST)) { it.instrumentKey }
+    SectionCard("Overview") {
+        StatGrid(listOf(
+            { m -> QuoteTile("HAL futures", fut, m) },
+            { m -> QuoteTile("Nifty 50", quotes[MarketKeys.NIFTY_50], m) },
+            { m -> QuoteTile("India VIX", quotes[MarketKeys.INDIA_VIX], m) },
+            { m -> StatTile("Volume (spot)", spot?.volume?.let { IndianFormat.compact(it) }, m) },
+        ))
+        if (refreshing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (connected) "Upstox connected" else "Delayed NSE data · add Upstox token for live",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             TextButton(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
         }
         if (quotes.isEmpty() && !connected) {
@@ -120,39 +251,10 @@ private fun MarketOverview(
 }
 
 @Composable
-private fun QuoteRow(label: String, q: QuoteEntity?) {
-    if (q == null) { ValueRow(label, null); return }
-    val last = Paise(q.lastPaise)
-    val change = q.previousClosePaise?.let { last - Paise(it) }
+private fun QuoteTile(label: String, q: QuoteEntity?, modifier: Modifier) {
+    if (q == null) { StatTile(label, null, modifier); return }
     val pct = q.previousClosePaise?.takeIf { it != 0L }?.let { (q.lastPaise - it) * 100.0 / it }
-    val text = IndianFormat.price(last) + if (change != null && pct != null)
-        "  ${if (change.value > 0) "+" else ""}${IndianFormat.price(change)} (${IndianFormat.percent(pct)})" else ""
-    ValueRow(label, text, pnlColor(change))
-}
-
-@Composable
-private fun ChartCard(a: AnalysisState, style: ChartStyle, onRange: (ChartRange) -> Unit, onStyle: (ChartStyle) -> Unit) {
-    SectionCard("HAL price", trailing = a.chartSource?.let { stamp(it.source, it.fetchedAtMillis) }) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ChartRange.entries.forEach { r -> FilterChip(a.range == r, { onRange(r) }, label = { Text(r.label) }) }
-        }
-        if (a.chart.isEmpty) {
-            Note("No ${a.range.label} price history stored yet.")
-        } else {
-            val c = a.chart.candles
-            PriceChart(
-                a.chart, style,
-                "HAL ${a.range.label} chart, ${c.size} bars. Last ${f2(c.last().close)}, high ${f2(c.maxOf { it.high })}, low ${f2(c.minOf { it.low })}.",
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Legend("EMA 20", Ema20Color); Legend("EMA 50", Ema50Color); Legend("SMA 200", Sma200Color)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(style == ChartStyle.CANDLE, { onStyle(ChartStyle.CANDLE) }, label = { Text("Candles") })
-            FilterChip(style == ChartStyle.LINE, { onStyle(ChartStyle.LINE) }, label = { Text("Line") })
-        }
-    }
+    StatTile(label, IndianFormat.price(Paise(q.lastPaise)), modifier, pct?.let { IndianFormat.percent(it) }, signColor(pct))
 }
 
 @Composable
@@ -174,7 +276,7 @@ private fun AssessmentCard(a: AnalysisState) {
             Bias.BEARISH -> "Bearish" to colors.loss
             Bias.NEUTRAL -> "Neutral" to colors.neutral
         }
-        Text(label, style = MaterialTheme.typography.headlineSmall, color = color, fontWeight = FontWeight.SemiBold)
+        Pill(label, color, if (x.bias == Bias.BULLISH) colors.gainSoft else if (x.bias == Bias.BEARISH) colors.lossSoft else MaterialTheme.colorScheme.surfaceContainerHigh)
         Bullets("Observed", x.facts)
         Bullets("Interpretation", x.interpretations)
         if (x.changes.isNotEmpty()) Bullets("Changed since previous session", x.changes)
