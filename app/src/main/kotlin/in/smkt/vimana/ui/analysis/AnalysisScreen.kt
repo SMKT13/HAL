@@ -92,12 +92,12 @@ private fun MarketOverview(
         QuoteRow("Nifty 50", quotes[MarketKeys.NIFTY_50])
         QuoteRow("India VIX", quotes[MarketKeys.INDIA_VIX])
         ValueRow("Volume (spot)", spot?.volume?.let { IndianFormat.compact(it) })
-        if (connected) {
+        run {
             if (refreshing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
             TextButton(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
         }
         if (quotes.isEmpty() && !connected) {
-            Note("No market data has been received. Prices are never estimated: add your Upstox Analytics token in Settings to see live values.")
+            Note("No market data yet. Tap Refresh for delayed NSE prices, or add your Upstox Analytics token in Settings for live data. Prices are never estimated.")
             TextButton(onClick = onOpenSettings) { Text("Open settings") }
         }
     }

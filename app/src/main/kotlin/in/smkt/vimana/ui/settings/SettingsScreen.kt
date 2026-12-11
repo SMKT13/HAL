@@ -125,7 +125,7 @@ private fun UpstoxSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settin
             s.lastRefreshError?.let {
                 Text("Issues: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            Text("Refreshes automatically every 15 minutes on weekdays, 9:00 to 15:45 IST.",
+            Text("Refreshes automatically every 15 minutes on weekdays, 9:00 to 15:45 IST. If Upstox fails, delayed prices and daily history come from NSE's official data service and are labelled \"NSE (delayed)\".",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.Button(onClick = vm::refresh, enabled = !busy) { Text("Refresh now") }

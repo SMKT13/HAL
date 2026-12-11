@@ -21,8 +21,15 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-data class RefreshResult(val at: Instant, val errors: List<String>) {
+data class RefreshResult(
+    val at: Instant,
+    val errors: List<String>,
+    /** Parts that failed; ALL when nothing could be fetched. */
+    val failed: Set<String> = emptySet(),
+) {
     val ok get() = errors.isEmpty()
+    fun failed(part: String) = ALL in failed || part in failed
+    companion object { const val ALL = "*"; const val QUOTES = "Quotes"; const val DAILY = "Daily prices" }
 }
 
 /**
@@ -48,12 +55,15 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
     suspend fun refresh(includeSlow: Boolean = true): RefreshResult {
         val errors = mutableListOf<String>()
         val now = Instant.now()
-        val r = try { resolve() } catch (e: UpstoxException) { return RefreshResult(now, listOf(e.message ?: "Instrument lookup failed")) }
+        val r = try { resolve() } catch (e: UpstoxException) {
+            return RefreshResult(now, listOf(e.message ?: "Instrument lookup failed"), setOf(RefreshResult.ALL))
+        }
+        val failed = mutableSetOf<String>()
         val futInstruments = r.futures.associate { it.instrumentKey to Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, it.expiry, lotSize = it.lotSize) }
         val lotSize = r.futures.firstOrNull()?.lotSize ?: 1
 
         suspend fun part(name: String, block: suspend () -> Unit) {
-            try { block() } catch (e: UpstoxException) { errors += "$name: ${e.message}" } catch (e: Exception) { errors += "$name: ${e.javaClass.simpleName}" }
+            try { block() } catch (e: UpstoxException) { errors += "$name: ${e.message}"; failed += name } catch (e: Exception) { errors += "$name: ${e.javaClass.simpleName}"; failed += name }
         }
 
         part("Quotes") {
@@ -124,7 +134,7 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
                 })
             }
         }
-        return RefreshResult(now, errors)
+        return RefreshResult(now, errors, failed)
     }
 
     private suspend fun candles(key: String, unit: String, interval: Int, from: LocalDate, to: LocalDate): List<Candle> =

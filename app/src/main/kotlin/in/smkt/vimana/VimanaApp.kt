@@ -58,9 +58,22 @@ class AppContainer(private val app: Application) {
 
     fun hasUpstoxToken() = secrets.get(SecretStore.UPSTOX_TOKEN) != null
 
+    private val nse by lazy { `in`.smkt.vimana.data.nse.NseFallback(database, `in`.smkt.vimana.data.nse.NseMcpClient()) }
+
+    /**
+     * Upstox first. NSE's official MCP is used only for what Upstox could not provide
+     * (no token, or the quotes / daily-history part failed).
+     */
     suspend fun refreshNow(includeSlow: Boolean = true): RefreshResult = refreshLock.withLock {
-        val r = market.refresh(includeSlow)
-        settings.recordRefresh(r.at.toEpochMilli(), r.errors.joinToString("; ").ifEmpty { null })
+        val up = if (hasUpstoxToken()) market.refresh(includeSlow)
+            else RefreshResult(java.time.Instant.now(), emptyList(), setOf(RefreshResult.ALL))
+        val needQuotes = up.failed(RefreshResult.QUOTES)
+        val needDaily = includeSlow && up.failed(RefreshResult.DAILY)
+        val nseErrors = if (needQuotes || needDaily) nse.refresh(needQuotes, needDaily) else emptyList()
+        val errors = up.errors + nseErrors +
+            if ((needQuotes || needDaily) && nseErrors.isEmpty()) listOf("Used NSE (delayed) as backup") else emptyList()
+        val r = up.copy(errors = errors)
+        settings.recordRefresh(r.at.toEpochMilli(), errors.joinToString("; ").ifEmpty { null })
         r
     }
 
@@ -81,7 +94,6 @@ class AppContainer(private val app: Application) {
     suspend fun disconnectUpstox() {
         secrets.delete(SecretStore.UPSTOX_TOKEN)
         settings.setUpstoxConnected(false)
-        RefreshWorker.cancel(app)
     }
 }
 
@@ -92,6 +104,7 @@ class VimanaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        if (container.hasUpstoxToken()) RefreshWorker.schedule(this)
+        // Runs with Upstox when a token is saved, otherwise with the NSE backup source.
+        runCatching { RefreshWorker.schedule(this) } // WorkManager is absent only in unit tests
     }
 }

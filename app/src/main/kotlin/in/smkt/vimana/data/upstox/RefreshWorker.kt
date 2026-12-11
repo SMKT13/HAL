@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val c = (applicationContext as VimanaApp).container
-        if (!c.hasUpstoxToken() || !isMarketWindow(ZonedDateTime.now(IST))) return Result.success()
+        if (!isMarketWindow(ZonedDateTime.now(IST))) return Result.success()
         c.refreshNow(includeSlow = false)
         return Result.success()
     }
