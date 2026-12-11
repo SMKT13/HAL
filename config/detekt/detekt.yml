@@ -1,0 +1,11 @@
+# Project overrides on top of detekt's defaults.
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+style:
+  MaxLineLength:
+    maxLineLength: 160
+  MagicNumber:
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    ignoreAnnotated: ['Composable']

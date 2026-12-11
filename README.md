@@ -50,6 +50,9 @@ Required columns: `date`, `type`, `side`, `quantity`, `price`; column order does
 - One accounting engine computes every P&L figure; screens and Ask Vimana only read its results.
 - Money is held in exact paise; no floating-point rounding in P&L.
 - Transactions are never edited or deleted silently: a wrong entry is *voided* with a reason and kept in the audit log.
+- **Edit** a trade (tap a position, or Edit in Trade history): the original is voided with your reason and the corrected trade takes its place, keeping its position among that day's trades. Expiry settlements can't be edited; void and settle again.
+- **Remove position** voids only the trades of the current open position (since the contract was last flat). Earlier completed positions on the same contract, and their realised P&L, are never touched. If the open position already includes a partial close, those trades are listed and you must confirm them.
+- **Lifetime loss** (Portfolio > Loss recovery): enter your net loss so far that is *not* already recorded here as trades. Editing keeps the original date unless you change it; the app warns if realised entries dated earlier might be counted twice.
 - Changing between FIFO and weighted average recalculates reports; stored transactions are unchanged.
 - Trades are never classified as intraday automatically.
 
