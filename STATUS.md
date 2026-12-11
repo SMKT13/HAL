@@ -53,7 +53,7 @@ Fixed:
 - None known.
 
 ## Known limitations
-- Trade-plan evaluation uses daily candles and treats entry as 09:15 IST, so the entry-day candle (dated 00:00) is excluded: a stop-loss hit on the entry day itself is not seen. Plans with a same-day stop show as Open or Incomplete rather than wrongly Compliant.
+- Trade-plan evaluation uses daily candles and treats entry as 09:15 IST, so the entry-day candle (dated 00:00) is excluded: a stop-loss hit on the entry day itself is not seen.
 - A plan's realised P&L comes from FIFO matching across all trades in that instrument; if non-plan trades in the same contract are open at the time, the matched lots may include them.
 - The option-chain query fixes "today" when the app process starts; after midnight with the app left open the chain shown is the one from the previous day until restart.
 - Gemini answers each question on its own (no memory of earlier turns in the conversation).
