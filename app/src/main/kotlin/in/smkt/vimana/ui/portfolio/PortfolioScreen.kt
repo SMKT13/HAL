@@ -64,6 +64,10 @@ private fun bound(b: Bound?) = when (b) {
 fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     val vm: PortfolioViewModel = viewModel(factory = factory)
     val state by vm.state.collectAsStateWithLifecycle()
+    val plans by vm.plans.collectAsStateWithLifecycle()
+    var planning by rememberSaveable { mutableStateOf(false) }
+    var exiting by remember { mutableStateOf<`in`.smkt.vimana.data.PlanView?>(null) }
+    var noting by remember { mutableStateOf<`in`.smkt.vimana.data.PlanView?>(null) }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { for (m in vm.messages) snackbar.showSnackbar(m) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -91,9 +95,12 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                 }
                 if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
                 item { PositionsCard(p) }
+                if (p.rollovers.isNotEmpty()) item { RolloverCard(p) }
                 if (p.hedge != null) item { HedgeCard(p) }
                 if (p.finder != null) item { HedgeFinderCard(p) }
                 if (p.stress != null) item { StressCard(p) }
+                item { PlansCard(plans, onNew = { planning = true }, onExit = { exiting = it }, onNote = { noting = it }) }
+                item { PerformanceCard(plans) }
                 item { HistoryCard(p.transactions, onVoid = { voiding = it }, onAdjust = { adjusting = true }) }
             }
         }
@@ -103,6 +110,9 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     if (adding) TransactionDialog(onDismiss = { adding = false }, onSave = { d -> vm.add(d).also { if (it.isEmpty()) adding = false } })
     voiding?.let { t -> VoidDialog(t, onDismiss = { voiding = null }, onConfirm = { reason -> vm.void(t.id, reason); voiding = null }) }
     settling?.let { pos -> SettleDialog(pos, onDismiss = { settling = null }, onConfirm = { price -> vm.settle(pos, price); settling = null }) }
+    if (planning) PlanDialog(onDismiss = { planning = false }, onSave = { f -> vm.createPlan(f).also { if (it.isEmpty()) planning = false } })
+    exiting?.let { v -> ExitDialog(v, onDismiss = { exiting = null }, onSave = { d, p, q, c -> vm.recordExit(v, d, p, q, c); exiting = null }) }
+    noting?.let { v -> NoteDialog(v, onDismiss = { noting = null }, onSave = { t -> vm.addNote(v.entity.id, t); noting = null }) }
     if (adjusting) AdjustmentDialog(onDismiss = { adjusting = false }, onSave = { d, a, n -> vm.addAdjustment(d, a, n); adjusting = false })
 }
 
@@ -146,6 +156,22 @@ private fun PositionsCard(p: PortfolioState) {
                         "avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)} · LTP ${px(v.price) ?: "–"} · charges ${rs(pos.openCharges)} · open",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RolloverCard(p: PortfolioState) {
+    SectionCard("Rollover planner") {
+        p.rollovers.forEach { r ->
+            Text("${r.position.instrument.label}: ${r.daysToExpiry} day(s) to expiry", style = MaterialTheme.typography.bodyMedium)
+            if (r.nextKey == null || r.spread == null) {
+                Note("Next-month futures price unavailable, so the roll cannot be priced.")
+            } else {
+                ValueRow("Roll spread (next − current)", px(r.spread))
+                MoneyRow("Roll cost for ${kotlin.math.abs(r.position.netQty)} qty", r.cost?.let { -it })
+                Note("Excludes brokerage and charges for the two legs.")
             }
         }
     }

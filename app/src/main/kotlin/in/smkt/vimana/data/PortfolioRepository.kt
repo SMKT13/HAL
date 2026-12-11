@@ -42,8 +42,19 @@ data class PortfolioState(
     val finder: HedgeFinder.Result?,
     val recovery: List<Paise>,
     val expiredOpen: List<Position>,
+    val rollovers: List<Rollover>,
     val today: LocalDate,
 )
+
+/**
+ * Rolling an open futures position to the next expiry. [spread] is next minus current futures price
+ * per unit; [cost] is what the roll adds for a long (spread × qty), negative when it earns.
+ * Null prices mean the next-month quote is not available, so nothing is estimated.
+ */
+data class Rollover(val position: Position, val daysToExpiry: Long, val nextKey: String?, val currentPrice: Paise?, val nextPrice: Paise?) {
+    val spread: Paise? get() = if (currentPrice != null && nextPrice != null) nextPrice - currentPrice else null
+    val cost: Paise? get() = spread?.let { if (position.isLong) it * kotlin.math.abs(position.netQty) else -(it * kotlin.math.abs(position.netQty)) }
+}
 
 data class ImportOutcome(val added: Int, val duplicates: Int, val errors: List<CsvImport.Error>)
 
@@ -91,6 +102,13 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
             },
             recovery = if (halLegs.isNotEmpty() && summary.lifetimeRealised.value < 0) recoveryPrices(halLegs, summary.lifetimeRealised) else emptyList(),
             expiredOpen = expired,
+            rollovers = open.filter { it.instrument.type == InstrumentType.FUTURE && it !in expired }.mapNotNull { pos ->
+                val exp = pos.instrument.expiry!!
+                val days = java.time.temporal.ChronoUnit.DAYS.between(today, exp)
+                if (days > 10) return@mapNotNull null
+                val next = quotes.filter { it.instrumentKey.startsWith("${pos.instrument.underlying}:FUTURE:") && it.instrumentKey > pos.instrument.key }.minByOrNull { it.instrumentKey }
+                Rollover(pos, days, next?.instrumentKey, prices[pos.instrument.key], next?.let { Paise(it.lastPaise) })
+            },
             today = today,
         )
     }.flowOn(Dispatchers.Default)

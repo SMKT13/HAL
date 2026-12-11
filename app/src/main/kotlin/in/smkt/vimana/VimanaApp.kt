@@ -13,6 +13,7 @@ class AppContainer(app: Application) {
     val database: VimanaDatabase by lazy { VimanaDatabase.open(app, DatabaseKeyManager(app).passphrase()) }
     val settings = SettingsRepository(app)
     val portfolio by lazy { `in`.smkt.vimana.data.PortfolioRepository(database, settings) }
+    val plans by lazy { `in`.smkt.vimana.data.TradePlanRepository(database) }
 }
 
 class VimanaApp : Application() {

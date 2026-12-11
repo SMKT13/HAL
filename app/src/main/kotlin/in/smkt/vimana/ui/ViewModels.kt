@@ -39,6 +39,23 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         .map<`in`.smkt.vimana.data.PortfolioState, Loadable<`in`.smkt.vimana.data.PortfolioState>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
 
+    val plans: StateFlow<`in`.smkt.vimana.data.PlansState?> = c.plans.state
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Validates and creates a plan with its entry. Returns errors, empty on success. */
+    fun createPlan(f: `in`.smkt.vimana.ui.portfolio.PlanForm): List<String> {
+        val r = f.toPlan()
+        if (r.second.isNotEmpty()) return r.second
+        val (plan, inst, qty, charges) = r.first!!
+        viewModelScope.launch { c.plans.create(plan, inst, f.date(), qty, charges, f.notes.trim()); messages.send("Plan and entry saved") }
+        return emptyList()
+    }
+
+    fun recordExit(v: `in`.smkt.vimana.data.PlanView, date: java.time.LocalDate, price: `in`.smkt.vimana.core.money.Paise, qty: Int, charges: `in`.smkt.vimana.core.money.Paise) =
+        viewModelScope.launch { c.plans.recordExit(v, date, price, qty, charges); messages.send("Exit recorded") }
+
+    fun addNote(planId: Long, text: String) = viewModelScope.launch { c.plans.addNote(planId, text) }
+
     /** One-off messages for a snackbar. */
     val messages = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
 

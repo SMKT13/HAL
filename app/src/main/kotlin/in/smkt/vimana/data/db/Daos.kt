@@ -83,6 +83,9 @@ interface JournalDao {
     @Query("SELECT * FROM journal_entries WHERE tradePlanId = :planId ORDER BY atMillis")
     fun observeForPlan(planId: Long): Flow<List<JournalEntryEntity>>
 
+    @Query("SELECT * FROM journal_entries ORDER BY atMillis")
+    fun observeAll(): Flow<List<JournalEntryEntity>>
+
     @Insert
     suspend fun insert(e: JournalEntryEntity): Long
 }
@@ -106,6 +109,9 @@ interface MarketDao {
 
     @Upsert
     suspend fun upsertCandles(c: List<CandleEntity>)
+
+    @Query("SELECT * FROM candles WHERE interval = :interval ORDER BY instrumentKey, timeMillis")
+    fun observeAllCandles(interval: String): Flow<List<CandleEntity>>
 }
 
 @Dao
