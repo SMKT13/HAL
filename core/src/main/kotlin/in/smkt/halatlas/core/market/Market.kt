@@ -104,3 +104,12 @@ data class OptionChain(
     val rows: List<OptionChainRow>,
     val stamp: DataStamp,
 )
+
+/** Quote keys for instruments that are not tradable through the portfolio (indices). */
+object MarketKeys {
+    const val UNDERLYING = "HAL"
+    val SPOT = Instrument(UNDERLYING, InstrumentType.EQUITY).key
+    const val NIFTY_50 = "INDEX:NIFTY 50"
+    const val INDIA_VIX = "INDEX:INDIA VIX"
+    fun isHalFuture(key: String) = key.startsWith("$UNDERLYING:${InstrumentType.FUTURE.name}:")
+}
