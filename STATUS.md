@@ -7,9 +7,9 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.2.0 (versionCode 2) |
+| Version | 0.2.1 (versionCode 3) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
-| Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 26 |
+| Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v2 (auto-migration 1→2 tested), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
 
 ## Stage progress
@@ -26,7 +26,7 @@ Single authoritative status. Updated after each increment.
 ## Verified (commands actually run)
 - `./gradlew :core:test`: 80 tests, 0 failures (includes spec accounting fixture).
 - `./gradlew :app:testDebugUnitTest`: 4 Robolectric tests (DB + migration 1→2), 0 failures.
-- `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2), certificate matches the keystore.
+- `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2 + v3), certificate matches the keystore.
 - `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
 
 ## Not yet verified

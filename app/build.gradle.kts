@@ -15,10 +15,10 @@ android {
 
     defaultConfig {
         applicationId = "in.smkt.vimana"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -34,6 +34,10 @@ android {
             storePassword = secret("storePassword", "VIMANA_STORE_PASSWORD")
             keyAlias = secret("keyAlias", "VIMANA_KEY_ALIAS")
             keyPassword = secret("keyPassword", "VIMANA_KEY_PASSWORD")
+            // Sign with every scheme so all installers and OEM package managers accept the APK.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
