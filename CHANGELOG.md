@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 (2026-12-11)
+- Notifications: in-app list with unread badge. Trade-plan exits (stop-loss, T1 reached, T1 fallback, T2) from daily candles and live ticks, deduplicated per plan. Material news from the last 24 hours.
+- Optional Android phone alerts for plan exits (Settings > Alerts; asks for notification permission on Android 13+).
+- Market status on Analysis: from the Upstox live feed when connected, otherwise from the NSE clock (holidays not known).
+- Database v3 (auto-migration from v2).
+
 ## 0.9.0 (2026-12-11)
 - Quality pass: fixed Android 7.x crash risk (java.time desugaring; 118 lint errors), TalkBack reads each label and value together, screen tests for all tabs and Settings.
 - README user guide, PRIVACY.md, this changelog.

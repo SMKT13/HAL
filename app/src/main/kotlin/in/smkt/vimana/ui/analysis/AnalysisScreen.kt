@@ -67,8 +67,9 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
     val connected by vm.connected.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
+    val marketStatus by vm.marketStatus.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { MarketOverview(a.quotes, onOpenSettings, connected, refreshing, vm::refresh, live) }
+        item { MarketOverview(a.quotes, onOpenSettings, connected, refreshing, vm::refresh, live, marketStatus) }
         item { ChartCard(a, style, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
         item { AssessmentCard(a) }
         item { TechnicalsCard(a) }
@@ -83,12 +84,15 @@ private fun MarketOverview(
     quotes: Map<String, QuoteEntity>, onOpenSettings: () -> Unit,
     connected: Boolean, refreshing: Boolean, onRefresh: () -> Unit,
     live: `in`.smkt.vimana.data.upstox.LiveFeed.Status,
+    feedMarketStatus: String?,
 ) {
     val spot = quotes[MarketKeys.SPOT]
     val fut = MarketKeys.nearestFuture(quotes.values, java.time.LocalDate.now(`in`.smkt.vimana.data.IST)) { it.instrumentKey }
     val newest = quotes.values.maxByOrNull { it.asOfMillis }
     val stale = newest != null && Duration.between(Instant.ofEpochMilli(newest.asOfMillis), Instant.now()) > Duration.ofMinutes(20)
     SectionCard("Market overview", trailing = newest?.let { stamp(it.source, it.asOfMillis) + if (stale) " · stale" else "" }) {
+        ValueRow("Market (NSE)", feedMarketStatus?.let { `in`.smkt.vimana.core.market.MarketClock.fromFeed(it) + " · exchange feed" }
+            ?: (`in`.smkt.vimana.core.market.MarketClock.session(java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Kolkata"))).label + " · by clock, holidays not known"))
         QuoteRow("HAL spot", spot)
         QuoteRow("HAL futures", fut)
         QuoteRow("Nifty 50", quotes[MarketKeys.NIFTY_50])

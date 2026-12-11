@@ -164,3 +164,17 @@ data class FundamentalEntity(
     val source: String,
     val asOfMillis: Long,
 )
+
+/** An alert shown in Notifications. [dedupeKey] makes each event appear once. */
+@Entity(tableName = "notifications", indices = [Index(value = ["dedupeKey"], unique = true)])
+data class NotificationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val atMillis: Long,
+    /** PLAN_EXIT or NEWS. */
+    val kind: String,
+    val title: String,
+    val body: String,
+    val dedupeKey: String,
+    val read: Boolean = false,
+    val tradePlanId: Long? = null,
+)

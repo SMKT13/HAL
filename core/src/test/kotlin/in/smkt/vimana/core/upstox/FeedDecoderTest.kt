@@ -30,9 +30,17 @@ class FeedDecoderTest {
     }
 
     @Test fun heartbeatAndMarketInfoHaveNoTicks() {
-        val r = FeedDecoder.decode(ProtoWriter().int(1, 2).bytes(4, ProtoWriter().string(1, "x").build()).int(3, 5).build())
+        val r = FeedDecoder.decode(ProtoWriter().int(1, 2).bytes(4, ProtoWriter().string(2, "x").build()).int(3, 5).build())
         assertEquals(FeedDecoder.Type.MARKET_INFO, r.type)
         assertTrue(r.ticks.isEmpty())
+    }
+
+    @Test fun marketInfoSegmentStatus() {
+        val entry = ProtoWriter().string(1, "NSE_EQ").int(2, 2).build()
+        val entry2 = ProtoWriter().string(1, "NSE_FO").int(2, 3).build()
+        val msg = ProtoWriter().int(1, 2).bytes(4, ProtoWriter().bytes(1, entry).bytes(1, entry2).build()).build()
+        val r = FeedDecoder.decode(msg)
+        assertEquals(mapOf("NSE_EQ" to "NORMAL_OPEN", "NSE_FO" to "NORMAL_CLOSE"), r.segmentStatus)
     }
 
     @Test fun zeroPriceIsUnavailable() {

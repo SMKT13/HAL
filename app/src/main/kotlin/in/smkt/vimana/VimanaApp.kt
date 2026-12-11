@@ -13,6 +13,7 @@ import `in`.smkt.vimana.data.upstox.MarketDataRepository
 import `in`.smkt.vimana.data.upstox.RefreshResult
 import `in`.smkt.vimana.data.upstox.RefreshWorker
 import `in`.smkt.vimana.data.upstox.UpstoxClient
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -33,9 +34,18 @@ class AppContainer(
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
     val market by lazy { MarketDataRepository(database, upstox) }
     private val refreshLock = Mutex()
+    @Volatile private var lastLiveAlertCheck = 0L
+    val alerts by lazy {
+        `in`.smkt.vimana.data.AlertRepository(app, database, plans) { settings.settings.first().phoneAlerts }
+    }
     val live by lazy {
         `in`.smkt.vimana.data.upstox.LiveFeed(database, upstox, market,
-            inMarketHours = { RefreshWorker.isMarketWindow(java.time.ZonedDateTime.now(`in`.smkt.vimana.data.IST)) })
+            inMarketHours = { RefreshWorker.isMarketWindow(java.time.ZonedDateTime.now(`in`.smkt.vimana.data.IST)) },
+            onTicks = {
+                // Plan alerts from live prices, at most every 15 seconds.
+                val now = System.currentTimeMillis()
+                if (now - lastLiveAlertCheck >= 15_000) { lastLiveAlertCheck = now; runCatching { alerts.check() } }
+            })
     }
 
     /** Called when the app comes to the foreground / goes to the background. */
@@ -86,6 +96,7 @@ class AppContainer(
             if ((needQuotes || needDaily) && nseErrors.isEmpty()) listOf("Used NSE (delayed) as backup") else emptyList()
         val r = up.copy(errors = errors)
         settings.recordRefresh(r.at.toEpochMilli(), errors.joinToString("; ").ifEmpty { null })
+        runCatching { alerts.check() }
         r
     }
 

@@ -12,10 +12,11 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         TransactionEntity::class, RealisedAdjustmentEntity::class, TradePlanEntity::class,
         JournalEntryEntity::class, AuditEntryEntity::class, CandleEntity::class, QuoteEntity::class,
         AnnouncementEntity::class, ChatMessageEntity::class, OptionChainRowEntity::class, FundamentalEntity::class,
+        NotificationEntity::class,
     ],
     version = VimanaDatabase.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class VimanaDatabase : RoomDatabase() {
     abstract fun transactions(): TransactionDao
@@ -27,9 +28,10 @@ abstract class VimanaDatabase : RoomDatabase() {
     abstract fun announcements(): AnnouncementDao
     abstract fun chat(): ChatDao
     abstract fun derivatives(): DerivativesDao
+    abstract fun notifications(): NotificationDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NAME = "vimana.db"
 
         /** All migrations, in order. Destructive migration is never enabled: portfolio history must survive upgrades. */

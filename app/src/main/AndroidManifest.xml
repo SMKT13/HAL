@@ -5,6 +5,8 @@
     <!-- Market data, Upstox (read-only) and optional AI. No other permissions are requested. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 13+: only for trade-plan exit alerts, asked for when the user turns them on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".VimanaApp"

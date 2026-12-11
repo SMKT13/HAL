@@ -171,3 +171,25 @@ interface DerivativesDao {
     @Upsert
     suspend fun upsertFundamentals(f: List<FundamentalEntity>)
 }
+
+@Dao
+interface NotificationDao {
+    @Query("SELECT * FROM notifications ORDER BY atMillis DESC, id DESC LIMIT 200")
+    fun observeAll(): Flow<List<NotificationEntity>>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE read = 0")
+    fun observeUnread(): Flow<Int>
+
+    /** Returns -1 when an alert with the same key already exists. */
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insert(n: NotificationEntity): Long
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE dedupeKey = :key")
+    suspend fun countKey(key: String): Int
+
+    @Query("UPDATE notifications SET read = 1 WHERE read = 0")
+    suspend fun markAllRead()
+
+    @Query("DELETE FROM notifications WHERE atMillis < :beforeMillis")
+    suspend fun deleteBefore(beforeMillis: Long)
+}

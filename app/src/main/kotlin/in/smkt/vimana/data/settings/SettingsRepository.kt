@@ -25,6 +25,8 @@ data class AppSettings(
     val upstoxConnected: Boolean = false,
     val geminiConnected: Boolean = false,
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
+    /** Phone notifications for trade-plan exit alerts. */
+    val phoneAlerts: Boolean = true,
 )
 
 const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
@@ -43,6 +45,7 @@ class SettingsRepository(private val context: Context) {
         val connected = booleanPreferencesKey("upstox_connected")
         val gemini = booleanPreferencesKey("gemini_connected")
         val geminiModel = stringPreferencesKey("gemini_model")
+        val phoneAlerts = booleanPreferencesKey("phone_alerts")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -57,6 +60,7 @@ class SettingsRepository(private val context: Context) {
             upstoxConnected = p[K.connected] ?: false,
             geminiConnected = p[K.gemini] ?: false,
             geminiModel = p[K.geminiModel]?.takeIf { it.isNotBlank() } ?: DEFAULT_GEMINI_MODEL,
+            phoneAlerts = p[K.phoneAlerts] ?: true,
         )
     }
 
@@ -71,6 +75,8 @@ class SettingsRepository(private val context: Context) {
         it[K.lastRefresh] = atMillis
         it[K.lastError] = error ?: ""
     }
+    suspend fun setPhoneAlerts(v: Boolean) = context.dataStore.edit { it[K.phoneAlerts] = v }
+
     suspend fun setGemini(connected: Boolean, model: String? = null) = context.dataStore.edit {
         it[K.gemini] = connected
         if (model != null) it[K.geminiModel] = model

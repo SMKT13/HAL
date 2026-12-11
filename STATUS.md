@@ -63,3 +63,10 @@ Fixed:
 
 ## Outstanding requirements
 - TalkBack and wider device testing.
+
+## Spec gaps (2026-12-11, 0.10.0)
+- Debt/equity: Upstox balance sheet exposes total assets/liabilities only, no borrowings line; not shown rather than approximated.
+- Order book and order announcements: no permitted read-only source found (Upstox and NSE MCP have none; NSE/BSE websites would be scraping).
+- Official HAL/NSE/BSE announcements: same; news comes from Upstox news API only.
+- Broker portfolio sync: Analytics token cannot read holdings without static IP; manual/CSV entry.
+- Not yet verified on device: notifications, market status, live feed, backup/restore, NSE fallback, TalkBack, upgrade install.

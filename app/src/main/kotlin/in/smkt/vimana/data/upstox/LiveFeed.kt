@@ -42,11 +42,16 @@ class LiveFeed(
     private val inMarketHours: () -> Boolean,
     /** Only tests may allow a plain ws:// URL. */
     private val requireSecureFeed: Boolean = true,
+    /** Called after ticks are stored (about once a second while prices move). */
+    private val onTicks: suspend () -> Unit = {},
 ) {
     enum class State { OFF, CONNECTING, LIVE, WAITING, ERROR }
     data class Status(val state: State, val message: String? = null)
 
     private val _status = MutableStateFlow(Status(State.OFF))
+    private val _marketStatus = MutableStateFlow<String?>(null)
+    /** NSE equity segment status from the exchange feed (e.g. NORMAL_OPEN); null until received. */
+    val marketStatus: StateFlow<String?> = _marketStatus
     val status: StateFlow<Status> = _status
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -59,6 +64,7 @@ class LiveFeed(
 
     fun stop() {
         job?.cancel(); job = null
+        _marketStatus.value = null
         _status.value = Status(State.OFF)
     }
 
@@ -112,6 +118,7 @@ class LiveFeed(
                     is ByteArray -> runCatching { FeedDecoder.decode(ev) }.getOrNull()?.let { resp ->
                         resp.ticks.forEach { (k, t) -> if (k in keyMap && t.ltp != null) pending[k] = t }
                         if (resp.ticks.isNotEmpty()) _status.value = Status(State.LIVE)
+                        resp.segmentStatus["NSE_EQ"]?.let { _marketStatus.value = it }
                     }
                     is String -> { flush(pending, keyMap); return ev }
                 }
@@ -138,6 +145,7 @@ class LiveFeed(
             )
         })
         pending.clear()
+        onTicks()
     }
 
     companion object { const val SOURCE = "Upstox live" }

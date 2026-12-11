@@ -67,6 +67,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
                 ToggleRow("Keep conversation history", "Stored encrypted on this device only.", s.keepChatHistory, vm::setKeepHistory)
             }
         }
+        item { AlertsSection(vm, s) }
         item { BackupSection(vm) }
         item {
             SectionCard("About") {
@@ -265,4 +266,25 @@ private fun PasswordDialog(title: String, confirmTwice: Boolean, confirmLabel: S
         confirmButton = { androidx.compose.material3.TextButton(onClick = { onConfirm(a) }, enabled = ok) { Text(confirmLabel) } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun AlertsSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settings.AppSettings) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> vm.setPhoneAlerts(granted) }
+    SectionCard("Alerts") {
+        ToggleRow(
+            "Phone notifications for plan alerts",
+            "Stop-loss, T1 and T2 alerts for open trade plans. All alerts also appear under Notifications.",
+            s.phoneAlerts,
+            { on ->
+                val needsPermission = android.os.Build.VERSION.SDK_INT >= 33 &&
+                    androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                if (on && needsPermission) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.setPhoneAlerts(on)
+            },
+        )
+    }
 }

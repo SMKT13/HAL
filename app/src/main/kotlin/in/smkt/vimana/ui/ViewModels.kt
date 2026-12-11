@@ -33,6 +33,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setExternalAi(v: Boolean) = viewModelScope.launch { c.settings.setExternalAiEnabled(v) }
     fun setPortfolioConsent(v: Boolean) = viewModelScope.launch { c.settings.setAiPortfolioConsent(v) }
     fun setKeepHistory(v: Boolean) = viewModelScope.launch { c.settings.setKeepChatHistory(v) }
+    fun setPhoneAlerts(v: Boolean) = viewModelScope.launch { c.settings.setPhoneAlerts(v) }
 
     val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
     val upstoxMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
@@ -188,6 +189,7 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
 
     val refreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
     val live = c.live.status
+    val marketStatus = c.live.marketStatus
     val connected = c.settings.settings.map { it.upstoxConnected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun refresh() = viewModelScope.launch {
         if (refreshing.value) return@launch
@@ -263,7 +265,14 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
+class NotificationsViewModel(private val c: AppContainer) : ViewModel() {
+    val items = c.database.notifications().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val unread = c.database.notifications().observeUnread().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    fun markAllRead() = viewModelScope.launch { c.database.notifications().markAllRead() }
+}
+
 fun vimanaViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+    initializer { NotificationsViewModel(c) }
     initializer { AskViewModel(c) }
     initializer { SettingsViewModel(c) }
     initializer { PortfolioViewModel(c) }

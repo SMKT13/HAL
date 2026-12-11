@@ -11,7 +11,10 @@ import java.io.ByteArrayOutputStream
 object FeedDecoder {
     enum class Type { INITIAL, LIVE, MARKET_INFO, UNKNOWN }
     data class Tick(val ltp: Double?, val lastTradeMillis: Long?, val previousClose: Double?, val oi: Double?)
-    data class Response(val type: Type, val currentTs: Long?, val ticks: Map<String, Tick>)
+    /** [segmentStatus] maps a segment such as NSE_EQ to its MarketStatus name (e.g. NORMAL_OPEN). */
+    data class Response(val type: Type, val currentTs: Long?, val ticks: Map<String, Tick>, val segmentStatus: Map<String, String> = emptyMap())
+
+    private val STATUS = listOf("PRE_OPEN_START", "PRE_OPEN_END", "NORMAL_OPEN", "NORMAL_CLOSE", "CLOSING_START", "CLOSING_END")
 
     class Reader(private val b: ByteArray, private var pos: Int = 0, private val end: Int = b.size) {
         fun atEnd() = pos >= end
@@ -41,6 +44,7 @@ object FeedDecoder {
     fun decode(bytes: ByteArray): Response {
         var type = Type.UNKNOWN; var ts: Long? = null
         val ticks = mutableMapOf<String, Tick>()
+        val status = mutableMapOf<String, String>()
         val r = Reader(bytes)
         r.fields { n, w ->
             when {
@@ -51,10 +55,20 @@ object FeedDecoder {
                     if (key != null && tick != null) ticks[key!!] = tick!!
                 }
                 n == 3 && w == 0 -> ts = r.varint()
+                n == 4 && w == 2 -> { // MarketInfo
+                    val mi = r.bytes()
+                    mi.fields { mn, mw ->
+                        if (mn == 1 && mw == 2) {
+                            val e = mi.bytes(); var seg: String? = null; var st = 0
+                            e.fields { en, ew -> when { en == 1 && ew == 2 -> seg = e.string(); en == 2 && ew == 0 -> st = e.varint().toInt(); else -> e.skip(ew) } }
+                            seg?.let { status[it] = STATUS.getOrElse(st) { "UNKNOWN" } }
+                        } else mi.skip(mw)
+                    }
+                }
                 else -> r.skip(w)
             }
         }
-        return Response(type, ts, ticks)
+        return Response(type, ts, ticks, status)
     }
 
     private fun feed(r: Reader): Tick? {

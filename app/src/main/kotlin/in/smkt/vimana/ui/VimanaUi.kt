@@ -14,6 +14,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +46,7 @@ private const val NOTIFICATIONS = "notifications"
 @Composable
 fun VimanaUi(factory: ViewModelProvider.Factory) {
     val nav = rememberNavController()
+    val notificationsVm: `in`.smkt.vimana.ui.NotificationsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val onTab = Tab.entries.any { it.route == route }
@@ -65,8 +67,12 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
                 },
                 actions = {
                     if (onTab) {
+                        val unread by notificationsVm.unread.collectAsStateWithLifecycle()
                         IconButton(onClick = { nav.navigate(NOTIFICATIONS) }) {
-                            Icon(painterResource(R.drawable.ic_notifications), contentDescription = "Notifications")
+                            androidx.compose.material3.BadgedBox(badge = { if (unread > 0) androidx.compose.material3.Badge { Text(if (unread > 99) "99+" else "$unread") } }) {
+                                Icon(painterResource(R.drawable.ic_notifications),
+                                    contentDescription = if (unread > 0) "Notifications, $unread new" else "Notifications")
+                            }
                         }
                         IconButton(onClick = { nav.navigate(SETTINGS) }) {
                             Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
@@ -100,7 +106,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory) }
             composable(Tab.ASK.route) { AskScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(SETTINGS) { SettingsScreen(factory) }
-            composable(NOTIFICATIONS) { NotificationsScreen() }
+            composable(NOTIFICATIONS) { NotificationsScreen(factory) }
         }
     }
 }
