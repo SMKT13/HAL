@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.2.1 (versionCode 3) |
+| Version | 0.3.0 (versionCode 4) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v2 (auto-migration 1→2 tested), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -17,15 +17,15 @@ Single authoritative status. Updated after each increment.
 |---|---|
 | 1 Foundation | Done: project, build, encrypted DB, navigation (3 tabs), dark/AMOLED theme, settings |
 | 2 Analysis | UI done (chart 1D–1Y candle/line + overlays, assessment, technicals, F&O + chain, fundamentals, news) reading stored data. Data feeds not started |
-| 3 Portfolio | Core done (accounting, hedge, payoff, stress, hedge finder, strategy compliance). Summary card wired. Entry/import UI not started |
+| 3 Portfolio | Done: transaction entry, CSV import (duplicate-safe), void with audit, historical P&L, positions, expiry settlement, hedge + payoff chart, hedge finder, stress table. Remaining: trade plans/journal/performance UI, rollover planner |
 | 4 Ask Vimana | Not started |
 | 5 Upstox | Not started |
 | 6 QA | Not started |
 | 7 Release | Not started |
 
 ## Verified (commands actually run)
-- `./gradlew :core:test`: 80 tests, 0 failures (includes spec accounting fixture).
-- `./gradlew :app:testDebugUnitTest`: 4 Robolectric tests (DB + migration 1→2), 0 failures.
+- `./gradlew :core:test`: 88 tests, 0 failures (includes spec accounting fixture).
+- `./gradlew :app:testDebugUnitTest`: 7 Robolectric tests (DB, migration 1→2, portfolio repository incl. fixture via CSV), 0 failures.
 - `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2 + v3), certificate matches the keystore.
 - `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
 
@@ -41,7 +41,7 @@ Single authoritative status. Updated after each increment.
 
 ## Outstanding requirements
 - Analysis UI: charts (candlestick/line, 1D–1Y, overlays), technicals, F&O, fundamentals, news.
-- Portfolio UI: transaction entry, CSV import, positions, hedge, hedge finder, stress, rollover, journal, performance.
+- Portfolio UI: trade plans, journal, performance report, rollover planner.
 - Ask Vimana: context engine, Standard/Deep Research, Gemini (opt-in), consent, history.
 - Upstox read-only OAuth, quotes, candles, instruments, option chain, WebSocket, WorkManager refresh.
 - Backup/restore, Room migration tests, TalkBack and device testing, release signing and verification.

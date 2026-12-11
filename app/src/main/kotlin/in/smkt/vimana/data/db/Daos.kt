@@ -36,6 +36,21 @@ interface TransactionDao {
         return id
     }
 
+    /** Imports rows, skipping duplicates, and audits each row actually added. Returns the number added. */
+    @Transaction
+    suspend fun importWithAudit(rows: List<TransactionEntity>, now: Long): Int {
+        val ids = insertIgnoringDuplicates(rows)
+        var added = 0
+        ids.forEachIndexed { i, id ->
+            if (id > 0) {
+                added++
+                val t = rows[i]
+                audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "IMPORT", detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source} ref ${t.externalRef}"))
+            }
+        }
+        return added
+    }
+
     @Transaction
     suspend fun voidWithAudit(id: Long, reason: String, now: Long): Boolean {
         require(reason.isNotBlank()) { "A reason is required to void a transaction" }

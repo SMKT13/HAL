@@ -7,7 +7,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import `in`.smkt.vimana.AppContainer
 import `in`.smkt.vimana.core.accounting.CostMethod
-import `in`.smkt.vimana.core.accounting.PortfolioSummary
 import `in`.smkt.vimana.data.settings.AppSettings
 import `in`.smkt.vimana.data.settings.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,10 +34,43 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setKeepHistory(v: Boolean) = viewModelScope.launch { c.settings.setKeepChatHistory(v) }
 }
 
-class PortfolioViewModel(c: AppContainer) : ViewModel() {
-    val summary: StateFlow<Loadable<PortfolioSummary>> = c.portfolio.summary
-        .map<PortfolioSummary, Loadable<PortfolioSummary>> { Loadable.Ready(it) }
+class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
+    val state: StateFlow<Loadable<`in`.smkt.vimana.data.PortfolioState>> = c.portfolio.state
+        .map<`in`.smkt.vimana.data.PortfolioState, Loadable<`in`.smkt.vimana.data.PortfolioState>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
+
+    /** One-off messages for a snackbar. */
+    val messages = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
+
+    fun add(draft: `in`.smkt.vimana.core.portfolio.TransactionDraft): List<String> =
+        when (val r = draft.validate()) {
+            is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Invalid -> r.errors
+            is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok -> {
+                viewModelScope.launch { c.portfolio.add(r.transaction); messages.send("Transaction saved") }
+                emptyList()
+            }
+        }
+
+    fun void(id: Long, reason: String) = viewModelScope.launch {
+        messages.send(if (c.portfolio.void(id, reason)) "Transaction voided" else "Already voided")
+    }
+
+    fun import(text: String) = viewModelScope.launch {
+        val o = c.portfolio.import(text)
+        messages.send(buildString {
+            append("Imported ${o.added}")
+            if (o.duplicates > 0) append(", skipped ${o.duplicates} already imported")
+            if (o.errors.isNotEmpty()) append(", ${o.errors.size} row(s) rejected (line ${o.errors.take(3).joinToString { it.line.toString() }}: ${o.errors.first().messages.first()})")
+        })
+    }
+
+    fun settle(p: `in`.smkt.vimana.core.accounting.Position, underlying: `in`.smkt.vimana.core.money.Paise) = viewModelScope.launch {
+        c.portfolio.settleExpiry(p, underlying); messages.send("Expiry settlement recorded")
+    }
+
+    fun addAdjustment(date: java.time.LocalDate, amount: `in`.smkt.vimana.core.money.Paise, note: String) = viewModelScope.launch {
+        c.portfolio.addAdjustment(date, amount, note); messages.send("Historical P&L recorded")
+    }
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

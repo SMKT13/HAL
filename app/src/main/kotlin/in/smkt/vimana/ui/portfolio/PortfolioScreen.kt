@@ -1,43 +1,117 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import `in`.smkt.vimana.core.accounting.PortfolioSummary
+import `in`.smkt.vimana.core.accounting.Position
+import `in`.smkt.vimana.core.money.IndianFormat
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.risk.Bound
+import `in`.smkt.vimana.data.PortfolioState
+import `in`.smkt.vimana.data.db.TransactionEntity
+import `in`.smkt.vimana.data.db.instrument
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.PortfolioViewModel
 import `in`.smkt.vimana.ui.common.EmptyState
 import `in`.smkt.vimana.ui.common.MoneyRow
 import `in`.smkt.vimana.ui.common.SectionCard
+import `in`.smkt.vimana.ui.common.ValueRow
+import `in`.smkt.vimana.ui.common.pnlColor
+import `in`.smkt.vimana.ui.theme.NumberStyle
+import java.time.LocalDate
+
+private fun rs(p: Paise?) = p?.let { IndianFormat.rupees(it, showPaise = false) }
+private fun px(p: Paise?) = p?.let { IndianFormat.price(it) }
+private fun bound(b: Bound?) = when (b) {
+    is Bound.Finite -> IndianFormat.rupees(b.amount, showPaise = false)
+    Bound.Unbounded -> "Unlimited"
+    null -> null
+}
 
 @Composable
 fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     val vm: PortfolioViewModel = viewModel(factory = factory)
-    val state by vm.summary.collectAsStateWithLifecycle()
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            when (val s = state) {
-                Loadable.Loading -> SectionCard("Portfolio") { CircularProgressIndicator() }
-                is Loadable.Ready -> Summary(s.value)
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm) { for (m in vm.messages) snackbar.showSnackbar(m) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var adjusting by rememberSaveable { mutableStateOf(false) }
+    var voiding by remember { mutableStateOf<TransactionEntity?>(null) }
+    var settling by remember { mutableStateOf<Position?>(null) }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) context.contentResolver.openInputStream(uri)?.use { vm.import(it.readBytes().decodeToString()) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        val s = state
+        if (s !is Loadable.Ready) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else {
+            val p = s.value
+            LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { SummaryCard(p) }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { adding = true }) { Text("Add transaction") }
+                        OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) }) { Text("Import CSV") }
+                    }
+                }
+                if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
+                item { PositionsCard(p) }
+                if (p.hedge != null) item { HedgeCard(p) }
+                if (p.finder != null) item { HedgeFinderCard(p) }
+                if (p.stress != null) item { StressCard(p) }
+                item { HistoryCard(p.transactions, onVoid = { voiding = it }, onAdjust = { adjusting = true }) }
             }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
+
+    if (adding) TransactionDialog(onDismiss = { adding = false }, onSave = { d -> vm.add(d).also { if (it.isEmpty()) adding = false } })
+    voiding?.let { t -> VoidDialog(t, onDismiss = { voiding = null }, onConfirm = { reason -> vm.void(t.id, reason); voiding = null }) }
+    settling?.let { pos -> SettleDialog(pos, onDismiss = { settling = null }, onConfirm = { price -> vm.settle(pos, price); settling = null }) }
+    if (adjusting) AdjustmentDialog(onDismiss = { adjusting = false }, onSave = { d, a, n -> vm.addAdjustment(d, a, n); adjusting = false })
 }
 
 @Composable
-private fun Summary(s: PortfolioSummary) {
+private fun SummaryCard(p: PortfolioState) {
+    val s = p.summary
     SectionCard("Summary") {
-        if (s.valuations.isEmpty() && s.lifetimeRealised.value == 0L) {
-            EmptyState("No positions yet", "Transactions you record or import will appear here, with P&L from the accounting engine.")
+        if (s.valuations.isEmpty() && s.lifetimeRealised.value == 0L && p.transactions.isEmpty()) {
+            EmptyState("No positions yet", "Add a transaction or import a CSV. All figures come from the accounting engine.")
             return@SectionCard
         }
         MoneyRow("Open P&L", s.openPnl)
@@ -45,9 +119,143 @@ private fun Summary(s: PortfolioSummary) {
         MoneyRow("Lifetime realised", s.lifetimeRealised)
         MoneyRow("Lifetime net", s.lifetimeNet)
         MoneyRow("Invested premium", s.investedPremium, signed = false)
-        if (s.unpricedInstruments.isNotEmpty()) {
-            Text("No current price for ${s.unpricedInstruments.size} position(s); open P&L is unavailable until prices arrive.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        p.hedge?.let { h ->
+            ValueRow("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(it) } ?: "No directional exposure")
+            ValueRow("Maximum expiry loss", bound(h.maxExpiryLoss))
+        }
+        if (s.unpricedInstruments.isNotEmpty()) Note("No current price for ${s.unpricedInstruments.size} position(s); open P&L is unavailable until prices arrive.")
+        if (s.issues.isNotEmpty()) Note("Ledger warnings: " + s.issues.joinToString("; ") { "#${it.txnId}: ${it.message}" })
+    }
+}
+
+@Composable
+private fun PositionsCard(p: PortfolioState) {
+    SectionCard("Active positions") {
+        if (p.summary.valuations.isEmpty()) { Note("No open positions."); return@SectionCard }
+        p.summary.valuations.forEachIndexed { i, v ->
+            if (i > 0) HorizontalDivider()
+            val pos = v.position
+            val lots = kotlin.math.abs(pos.netQty).toDouble() / pos.instrument.lotSize
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row {
+                    Text("${if (pos.isLong) "Long" else "Short"} ${pos.instrument.label}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(rs(v.unrealisedGross) ?: "Unpriced", style = MaterialTheme.typography.bodyMedium.merge(NumberStyle), color = pnlColor(v.unrealisedGross))
+                }
+                Text(
+                    "${kotlin.math.abs(pos.netQty)} qty (${"%.2f".format(lots).trimEnd('0').trimEnd('.')} lot × ${pos.instrument.lotSize}) · " +
+                        "avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)} · LTP ${px(v.price) ?: "–"} · charges ${rs(pos.openCharges)} · open",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
+
+@Composable
+private fun ExpiredCard(expired: List<Position>, onSettle: (Position) -> Unit) {
+    SectionCard("Expired, awaiting settlement") {
+        expired.forEach { pos ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${pos.netQty} × ${pos.instrument.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { onSettle(pos) }) { Text("Settle") }
+            }
+        }
+        Note("Enter the final settlement price of HAL to close these at expiry value.")
+    }
+}
+
+@Composable
+private fun HedgeCard(p: PortfolioState) {
+    val h = p.hedge!!
+    SectionCard("Hedge") {
+        ValueRow("Exposure (futures/equity qty)", h.exposureQty.toString())
+        ValueRow("Hedged / unhedged qty", "${h.hedgedQty} / ${h.unhedgedQty}")
+        ValueRow("Coverage", h.coveragePct?.let { "%.0f%%".format(it) })
+        MoneyRow("Hedge premium paid", h.hedgePremium, signed = false)
+        MoneyRow("Hedge value now", h.hedgeValue, signed = false)
+        ValueRow("Maximum expiry loss", bound(h.maxExpiryLoss))
+        MoneyRow("Further downside from now", h.conditionalDownside?.let { -it })
+        ValueRow("Expiry break-even", if (h.breakEvens.isEmpty()) "None" else h.breakEvens.joinToString { IndianFormat.price(it) })
+        if (p.recovery.isNotEmpty()) ValueRow("Lifetime recovery price", p.recovery.joinToString { IndianFormat.price(it) })
+        if (h.mixedExpiries) Note("Positions have different expiries; expiry figures assume one common settlement price.")
+        ExpiryPayoffChart(p)
+    }
+}
+
+@Composable
+private fun HedgeFinderCard(p: PortfolioState) {
+    val f = p.finder!!
+    var open by rememberSaveable { mutableStateOf(false) }
+    SectionCard("Hedge finder") {
+        if (f.alternatives.isEmpty()) { Note(f.reason ?: "No alternatives."); return@SectionCard }
+        TextButton(onClick = { open = !open }) { Text(if (open) "Hide alternatives" else "Show ${f.alternatives.size} alternatives") }
+        if (!open) return@SectionCard
+        f.alternatives.forEach { a ->
+            HorizontalDivider()
+            Text("${a.label}: buy ${a.qty} ${a.instrument.label} @ ${px(a.premiumPerUnit)}", style = MaterialTheme.typography.bodyMedium)
+            ValueRow("Cost", rs(a.cost))
+            ValueRow("Protection starts", "${px(a.instrument.strike)} (${IndianFormat.percent(a.protectionDistancePct, 1)})")
+            ValueRow("Coverage", "%.0f%%".format(a.coveragePct))
+            ValueRow("Break-even", a.breakEvens.joinToString { IndianFormat.price(it) }.ifEmpty { "None" })
+            ValueRow("Maximum expiry loss", bound(a.maxExpiryLoss))
+            ValueRow("P&L at −20% (without → with)", "${rs(a.lossAtAdverse20Before)} → ${rs(a.lossAtAdverse20After)}")
+            Note(a.tradeOff)
+        }
+        f.assumptions.forEach { Note("• $it") }
+    }
+}
+
+@Composable
+private fun StressCard(p: PortfolioState) {
+    val r = p.stress!!
+    var open by rememberSaveable { mutableStateOf(false) }
+    SectionCard("Stress test", trailing = p.underlyingLabel?.let { "$it ${px(p.underlyingPrice)}" }) {
+        TextButton(onClick = { open = !open }) { Text(if (open) "Hide scenarios" else "Show −20% to +20% scenarios") }
+        if (!open) return@SectionCard
+        Row(Modifier.fillMaxWidth()) {
+            listOf("Move", "Price", "Expiry", "Now*", "+7 days*").forEach {
+                Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        r.rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Text("${if (row.movePct > 0) "+" else ""}${row.movePct}%", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text("%,.0f".format(row.underlying.rupees), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall.merge(NumberStyle))
+                listOf(row.expiryPnl, row.nowPnl, row.sevenDayPnl).forEach { v ->
+                    Text(v?.let { IndianFormat.rupees(it, showPaise = false) }?.replace("₹", "") ?: "–", Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = pnlColor(v))
+                }
+            }
+        }
+        Note("* Theoretical estimates, not market prices.")
+        r.assumptions.forEach { Note("• $it") }
+    }
+}
+
+@Composable
+private fun HistoryCard(txns: List<TransactionEntity>, onVoid: (TransactionEntity) -> Unit, onAdjust: () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    SectionCard("Trade history", trailing = "${txns.size} entries") {
+        Row {
+            TextButton(onClick = { open = !open }) { Text(if (open) "Hide" else "Show") }
+            TextButton(onClick = onAdjust) { Text("Add historical P&L") }
+        }
+        if (!open) return@SectionCard
+        txns.take(200).forEach { t ->
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${t.side} ${t.quantity} ${t.instrument().label} @ ${px(Paise(t.pricePaise))}", style = MaterialTheme.typography.bodySmall)
+                    Text("${LocalDate.ofEpochDay(t.tradeEpochDay)} · charges ${rs(Paise(t.chargesPaise))} · ${t.source.lowercase()}${if (t.kind != "TRADE") " · expiry settlement" else ""}${if (t.notes.isNotBlank()) " · ${t.notes}" else ""}",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { onVoid(t) }) { Text("Void") }
+            }
+        }
+        if (txns.size > 200) Note("Showing latest 200.")
+    }
+}
+
+@Composable
+internal fun Note(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
