@@ -23,7 +23,11 @@ data class AppSettings(
     /** Errors from the last refresh, joined; null when it fully succeeded. */
     val lastRefreshError: String? = null,
     val upstoxConnected: Boolean = false,
+    val geminiConnected: Boolean = false,
+    val geminiModel: String = DEFAULT_GEMINI_MODEL,
 )
+
+const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 private val Context.dataStore by preferencesDataStore("settings")
 
@@ -37,6 +41,8 @@ class SettingsRepository(private val context: Context) {
         val lastRefresh = androidx.datastore.preferences.core.longPreferencesKey("last_refresh")
         val lastError = stringPreferencesKey("last_refresh_error")
         val connected = booleanPreferencesKey("upstox_connected")
+        val gemini = booleanPreferencesKey("gemini_connected")
+        val geminiModel = stringPreferencesKey("gemini_model")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -49,6 +55,8 @@ class SettingsRepository(private val context: Context) {
             lastRefreshMillis = p[K.lastRefresh],
             lastRefreshError = p[K.lastError]?.takeIf { it.isNotEmpty() },
             upstoxConnected = p[K.connected] ?: false,
+            geminiConnected = p[K.gemini] ?: false,
+            geminiModel = p[K.geminiModel]?.takeIf { it.isNotBlank() } ?: DEFAULT_GEMINI_MODEL,
         )
     }
 
@@ -63,6 +71,12 @@ class SettingsRepository(private val context: Context) {
         it[K.lastRefresh] = atMillis
         it[K.lastError] = error ?: ""
     }
+    suspend fun setGemini(connected: Boolean, model: String? = null) = context.dataStore.edit {
+        it[K.gemini] = connected
+        if (model != null) it[K.geminiModel] = model
+        if (!connected) { it[K.externalAi] = false; it[K.consent] = false }
+    }
+
     suspend fun setUpstoxConnected(v: Boolean) = context.dataStore.edit {
         it[K.connected] = v
         if (!v) { it.remove(K.lastError); it.remove(K.lastRefresh) }

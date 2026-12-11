@@ -34,6 +34,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
     val s by vm.settings.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { UpstoxSection(vm, s) }
+        item { GeminiSection(vm, s) }
         item {
             SectionCard("Appearance") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -55,7 +56,9 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
         }
         item {
             SectionCard("AI and privacy") {
-                ToggleRow("Use Gemini for answers", "Off: Ask Vimana answers only from local calculations.", s.externalAiEnabled, vm::setExternalAi)
+                ToggleRow("Use Gemini for answers",
+                    if (s.geminiConnected) "Off: Ask Vimana answers only from local calculations." else "Add a Gemini key above to enable.",
+                    s.externalAiEnabled, vm::setExternalAi, enabled = s.geminiConnected)
                 ToggleRow(
                     "Share portfolio with Gemini",
                     "Allows positions, P&L and trades to be sent to Google Gemini when you ask about them. Off by default.",
@@ -129,6 +132,36 @@ private fun UpstoxSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settin
             }
         }
         if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun GeminiSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settings.AppSettings) {
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val msg by vm.geminiMessage.collectAsStateWithLifecycle()
+    var key by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var model by androidx.compose.runtime.saveable.rememberSaveable(s.geminiModel) { androidx.compose.runtime.mutableStateOf(s.geminiModel) }
+    SectionCard("Gemini (optional)") {
+        Text("Used only by Ask Vimana, and only when you turn it on below. The key is encrypted with the Android Keystore. " +
+            "Your portfolio is never sent unless you allow it.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!s.geminiConnected) {
+            androidx.compose.material3.OutlinedTextField(
+                value = key, onValueChange = { key = it.trim() }, label = { Text("Gemini API key") }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = model, onValueChange = { model = it.trim() }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
+            androidx.compose.material3.Button(onClick = { vm.connectGemini(key, model); key = "" }, enabled = !busy && key.length >= 20) { Text("Save and test") }
+        } else {
+            Text("Connected · model ${s.geminiModel}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            androidx.compose.material3.OutlinedButton(onClick = vm::disconnectGemini, enabled = !busy) { Text("Remove key") }
+        }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }

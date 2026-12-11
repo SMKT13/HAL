@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.flowOn
 import `in`.smkt.vimana.data.db.toCore
 import `in`.smkt.vimana.data.db.toChain
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 sealed interface Loadable<out T> {
@@ -54,6 +55,18 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         val r = c.refreshNow(includeSlow = true)
         upstoxMessage.value = if (r.errors.isEmpty()) "Market data updated." else "Updated with ${r.errors.size} issue(s)."
         busy.value = false
+    }
+
+    val geminiMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    fun connectGemini(key: String, model: String) = viewModelScope.launch {
+        busy.value = true
+        geminiMessage.value = "Checking key…"
+        geminiMessage.value = c.connectGemini(key, model) ?: "Gemini connected. Turn on \"Use Gemini for answers\" below to use it."
+        busy.value = false
+    }
+    fun disconnectGemini() = viewModelScope.launch {
+        c.disconnectGemini()
+        geminiMessage.value = "Gemini key removed from this device."
     }
 
     fun disconnectUpstox() = viewModelScope.launch {
@@ -132,52 +145,75 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private val db = c.database
-    private val today = java.time.LocalDate.now(`in`.smkt.vimana.data.IST).toEpochDay()
-
-    private val chartFlow = range.flatMapLatest { r ->
-        db.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, r.interval).map { rows ->
-            val core = rows.map { it.toCore() }
-            `in`.smkt.vimana.core.analysis.ChartModel.of(core, r) to rows.lastOrNull()
-        }
-    }
-
-    private val dailyFlow = db.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").map { rows ->
-        `in`.smkt.vimana.core.analysis.TechnicalSnapshot.of(rows.map { it.toCore() })
-    }
-
-    private val marketFlow = combine(db.market().observeQuotes(), db.derivatives().observeLatestChain("HAL", today)) { q, chain -> q to chain }
-
-    private val infoFlow = combine(db.derivatives().observeFundamentals(), db.announcements().observeTop(3)) { f, n -> f to n }
 
     val state: StateFlow<Loadable<`in`.smkt.vimana.ui.analysis.AnalysisState>> =
-        combine(chartFlow, dailyFlow, marketFlow, infoFlow, range) { chart, snap, market, info, r ->
-            val quotes = market.first.associateBy { it.instrumentKey }
-            val chain = market.second.toChain()
-            val spot = quotes[`in`.smkt.vimana.core.market.MarketKeys.SPOT]
-            val fut = quotes.values.filter { `in`.smkt.vimana.core.market.MarketKeys.isHalFuture(it.instrumentKey) }.minByOrNull { it.instrumentKey }
-            val deriv = chain?.let {
-                `in`.smkt.vimana.core.analysis.DerivativesSummary.of(
-                    it,
-                    spot?.let { q -> `in`.smkt.vimana.core.money.Paise(q.lastPaise) },
-                    fut?.let { q -> `in`.smkt.vimana.core.money.Paise(q.lastPaise) },
-                    fut?.previousClosePaise?.let { v -> `in`.smkt.vimana.core.money.Paise(v) },
-                    fut?.openInterest, fut?.previousOpenInterest,
-                )
-            }
-            Loadable.Ready(
-                `in`.smkt.vimana.ui.analysis.AnalysisState(
-                    quotes = quotes, range = r, chart = chart.first, chartSource = chart.second,
-                    snapshot = snap, assessment = snap?.let { `in`.smkt.vimana.core.analysis.DailyAssessment.of(it, deriv) },
-                    derivatives = deriv, chain = chain, fundamentals = info.first, news = info.second,
-                )
-            )
-        }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        `in`.smkt.vimana.ui.analysis.analysisStateFlow(db, range).map<`in`.smkt.vimana.ui.analysis.AnalysisState, Loadable<`in`.smkt.vimana.ui.analysis.AnalysisState>> { Loadable.Ready(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
 
     fun setSaved(id: String, saved: Boolean) = viewModelScope.launch { db.announcements().setSaved(id, saved) }
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class AskViewModel(private val c: AppContainer) : ViewModel() {
+    data class Pending(val question: String, val mode: `in`.smkt.vimana.core.ask.AskMode, val topics: List<`in`.smkt.vimana.core.ask.Topic>)
+
+    val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    val mode = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.core.ask.AskMode.STANDARD)
+    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<Pending?>(null)
+    private val conversationId = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+
+    private val analysis = `in`.smkt.vimana.ui.analysis.analysisStateFlow(c.database, kotlinx.coroutines.flow.flowOf(`in`.smkt.vimana.core.analysis.ChartRange.M3))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val portfolio = c.portfolio.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val plans = c.plans.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val messages: StateFlow<List<`in`.smkt.vimana.data.db.ChatMessageEntity>> = conversationId
+        .flatMapLatest { id -> if (id == null) kotlinx.coroutines.flow.flowOf(emptyList()) else c.ask.conversation(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    init {
+        viewModelScope.launch {
+            val s = c.settings.settings.first()
+            if (!s.keepChatHistory) c.ask.deleteAll()
+            conversationId.value = c.ask.conversationIds().first().firstOrNull() ?: System.currentTimeMillis()
+        }
+    }
+
+    fun send(question: String, choice: `in`.smkt.vimana.data.ask.ShareChoice = `in`.smkt.vimana.data.ask.ShareChoice.ASK, modeOverride: `in`.smkt.vimana.core.ask.AskMode? = null) {
+        val q = question.trim()
+        if (q.isEmpty() || busy.value) return
+        val m = modeOverride ?: mode.value
+        pending.value = null
+        viewModelScope.launch {
+            busy.value = true
+            try {
+                val cid = conversationId.value ?: System.currentTimeMillis().also { conversationId.value = it }
+                val sections = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    `in`.smkt.vimana.data.ask.AskContext.build(analysis.value, portfolio.value, plans.value)
+                }
+                when (val o = c.ask.ask(cid, q, m, settings.value, sections, choice)) {
+                    is `in`.smkt.vimana.data.ask.AskOutcome.NeedsConsent -> pending.value = Pending(q, m, o.privateTopics)
+                    `in`.smkt.vimana.data.ask.AskOutcome.Answered -> Unit
+                }
+            } finally { busy.value = false }
+        }
+    }
+
+    fun answerConsent(choice: `in`.smkt.vimana.data.ask.ShareChoice) {
+        val p = pending.value ?: return
+        send(p.question, choice, p.mode)
+    }
+    fun dismissConsent() { pending.value = null }
+
+    fun newChat() = viewModelScope.launch {
+        if (!settings.value.keepChatHistory) conversationId.value?.let { c.ask.delete(it) }
+        conversationId.value = System.currentTimeMillis()
+    }
+}
+
 fun vimanaViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewModelFactory {
+    initializer { AskViewModel(c) }
     initializer { SettingsViewModel(c) }
     initializer { PortfolioViewModel(c) }
     initializer { AnalysisViewModel(c) }

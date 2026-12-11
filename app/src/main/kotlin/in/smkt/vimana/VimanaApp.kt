@@ -29,6 +29,25 @@ class AppContainer(private val app: Application) {
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
     val market by lazy { MarketDataRepository(database, upstox) }
     private val refreshLock = Mutex()
+    private val gemini = `in`.smkt.vimana.data.ask.GeminiClient(key = { secrets.get(SecretStore.GEMINI_KEY) })
+    val ask by lazy { `in`.smkt.vimana.data.ask.AskRepository(database, gemini) { secrets.get(SecretStore.GEMINI_KEY) != null } }
+
+    /** Verifies a Gemini key with a tiny request before saving it. Returns null on success or an error message. */
+    suspend fun connectGemini(key: String, model: String): String? {
+        val k = key.trim(); val m = model.trim().ifEmpty { `in`.smkt.vimana.data.settings.DEFAULT_GEMINI_MODEL }
+        if (k.length < 20) return "That does not look like a Gemini API key."
+        return try {
+            `in`.smkt.vimana.data.ask.GeminiClient(key = { k }).generate(m, "Reply with OK.", "OK?", webSearch = false)
+            secrets.put(SecretStore.GEMINI_KEY, k)
+            settings.setGemini(true, m)
+            null
+        } catch (e: `in`.smkt.vimana.data.ask.GeminiException) { e.message }
+    }
+
+    suspend fun disconnectGemini() {
+        secrets.delete(SecretStore.GEMINI_KEY)
+        settings.setGemini(false)
+    }
 
     fun hasUpstoxToken() = secrets.get(SecretStore.UPSTOX_TOKEN) != null
 

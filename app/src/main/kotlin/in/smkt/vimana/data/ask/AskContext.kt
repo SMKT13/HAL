@@ -1,0 +1,158 @@
+package `in`.smkt.vimana.data.ask
+
+import `in`.smkt.vimana.core.ask.Section
+import `in`.smkt.vimana.core.ask.Topic
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.money.IndianFormat
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.risk.Bound
+import `in`.smkt.vimana.data.PlansState
+import `in`.smkt.vimana.data.PortfolioState
+import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.ui.analysis.AnalysisState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * Turns already-computed app state into plain-text facts for Ask Vimana. It only formats values
+ * produced by the shared engines; it calculates nothing new.
+ */
+object AskContext {
+    private val TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'").withZone(ZoneId.of("Asia/Kolkata"))
+    private fun at(ms: Long) = TIME.format(Instant.ofEpochMilli(ms))
+    private fun rs(p: Paise, signed: Boolean = false) = IndianFormat.rupees(p, signed = signed)
+    private fun d2(x: Double) = "%,.2f".format(x)
+
+    fun build(a: AnalysisState?, p: PortfolioState?, plans: PlansState?): Map<Topic, Section> {
+        val out = mutableMapOf<Topic, Section>()
+        a?.let { analysis(it, out) }
+        p?.let { portfolio(it, out) }
+        plans?.let { plans(it, out) }
+        return out
+    }
+
+    private fun quoteLine(label: String, q: QuoteEntity?): String? {
+        q ?: return null
+        val last = Paise(q.lastPaise)
+        val chg = q.previousClosePaise?.takeIf { it != 0L }?.let { pc ->
+            val c = last - Paise(pc)
+            " (${rs(c, true)}, ${IndianFormat.percent((q.lastPaise - pc) * 100.0 / pc)} vs previous close)"
+        } ?: ""
+        val oi = q.openInterest?.takeIf { it > 0 }?.let { ", OI ${IndianFormat.group(it)}" } ?: ""
+        return "$label ${IndianFormat.price(last)}$chg$oi"
+    }
+
+    private fun analysis(a: AnalysisState, out: MutableMap<Topic, Section>) {
+        val fut = a.quotes.values.filter { MarketKeys.isHalFuture(it.instrumentKey) }.minByOrNull { it.instrumentKey }
+        val prices = listOfNotNull(
+            quoteLine("HAL spot", a.quotes[MarketKeys.SPOT]),
+            quoteLine("HAL near futures", fut),
+            quoteLine("Nifty 50", a.quotes[MarketKeys.NIFTY_50]),
+            quoteLine("India VIX", a.quotes[MarketKeys.INDIA_VIX]),
+        )
+        a.quotes.values.maxByOrNull { it.asOfMillis }?.let { newest ->
+            out[Topic.PRICE] = Section(Topic.PRICE, prices, "${newest.source}, ${at(newest.asOfMillis)}")
+        }
+        a.snapshot?.let { s ->
+            val l = mutableListOf("Last daily close ${d2(s.close)} (${s.bars} daily bars)")
+            s.rsi14?.let { l += "RSI(14) ${"%.1f".format(it)}" + (s.rsi14Prev?.let { p -> ", previous ${"%.1f".format(p)}" } ?: "") }
+            if (s.macd != null && s.macdSignal != null) l += "MACD ${d2(s.macd!!)}, signal ${d2(s.macdSignal!!)}, histogram ${d2(s.macdHist ?: 0.0)}"
+            s.ema20?.let { l += "EMA20 ${d2(it)}" }
+            s.ema50?.let { l += "EMA50 ${d2(it)}" }
+            s.sma200?.let { l += "SMA200 ${d2(it)}" }
+            s.relativeVolume?.let { l += "Volume ${"%.2f".format(it)}× its 20-day average" }
+            s.roc10?.let { l += "10-day rate of change ${IndianFormat.percent(it)}" }
+            s.trend?.let { l += "Trend: ${it.name.lowercase()}" }
+            s.nearestSupport?.let { l += "Nearest support ${d2(it)}" }
+            s.nearestResistance?.let { l += "Nearest resistance ${d2(it)}" }
+            out[Topic.TECHNICALS] = Section(Topic.TECHNICALS, l, "calculated from stored daily candles")
+        }
+        a.assessment?.let { x ->
+            val l = mutableListOf("Bias: ${x.bias.name.lowercase()} (score ${x.score})")
+            x.facts.forEach { l += "Fact: $it" }
+            x.interpretations.forEach { l += "Interpretation: $it" }
+            x.changes.forEach { l += "Changed since previous session: $it" }
+            x.risks.forEach { l += "Risk: $it" }
+            out[Topic.ASSESSMENT] = Section(Topic.ASSESSMENT, l, "rule-based, from stored data")
+        }
+        a.derivatives?.let { d ->
+            val l = mutableListOf("Expiry ${d.expiry}")
+            d.basis?.let { l += "Futures basis ${rs(it, true)}" + (d.basisPct?.let { p -> " (${IndianFormat.percent(p)})" } ?: "") }
+            d.pcrOi?.let { l += "PCR (OI) ${"%.2f".format(it)}" }
+            d.pcrVolume?.let { l += "PCR (volume) ${"%.2f".format(it)}" }
+            d.atmIv?.let { l += "ATM implied volatility ${"%.1f".format(it * 100)}%" }
+            d.maxPain?.let { l += "Max pain ${IndianFormat.price(it)}" }
+            d.putOiSupport?.let { l += "Highest put OI (support) at ${IndianFormat.price(it)}" }
+            d.callOiResistance?.let { l += "Highest call OI (resistance) at ${IndianFormat.price(it)}" }
+            if (d.totalCallOiChange != null && d.totalPutOiChange != null) l += "OI change: calls ${IndianFormat.group(d.totalCallOiChange!!)}, puts ${IndianFormat.group(d.totalPutOiChange!!)}"
+            d.buildUp?.let { l += "Futures: ${it.description}" }
+            out[Topic.DERIVATIVES] = Section(Topic.DERIVATIVES, l, "${d.stamp.source}, ${TIME.format(d.stamp.asOf)}")
+        }
+        if (a.fundamentals.isNotEmpty()) {
+            val l = a.fundamentals.sortedWith(compareBy({ it.metric }, { it.period })).map { "${it.metric} (${it.period}): ${d2(it.value)} ${it.unit}".trim() }
+            out[Topic.FUNDAMENTALS] = Section(Topic.FUNDAMENTALS, l, "${a.fundamentals.first().source}, ${at(a.fundamentals.maxOf { it.asOfMillis })}")
+        }
+        if (a.news.isNotEmpty()) {
+            out[Topic.NEWS] = Section(Topic.NEWS, a.news.map { "${at(it.publishedAtMillis)}: ${it.title} (${it.source})" })
+        }
+    }
+
+    private fun portfolio(p: PortfolioState, out: MutableMap<Topic, Section>) {
+        val s = p.summary
+        val open = s.valuations.filter { it.position.isOpen }
+        if (p.transactions.isNotEmpty()) {
+            val l = mutableListOf<String>()
+            if (open.isEmpty()) l += "No open positions"
+            open.forEach { v ->
+                val pos = v.position
+                l += "${pos.instrument.label}: ${if (pos.isLong) "long" else "short"} ${kotlin.math.abs(pos.netQty)}" +
+                    (v.price?.let { ", price ${IndianFormat.price(it)}" } ?: ", no current price") +
+                    (v.unrealisedGross?.let { ", open P&L ${rs(it, true)}" } ?: "")
+            }
+            l += "Total open P&L " + (s.openPnl?.let { rs(it, true) } ?: "not available (unpriced: ${s.unpricedInstruments.joinToString()})")
+            s.todayPnl?.let { l += "Today's P&L ${rs(it, true)}" }
+            l += "Lifetime realised P&L (net of charges) ${rs(s.lifetimeRealised, true)}"
+            s.lifetimeNet?.let { l += "Lifetime net including open ${rs(it, true)}" }
+            if (s.investedPremium.value != 0L) l += "Premium paid for open long options ${rs(s.investedPremium)}"
+            out[Topic.PORTFOLIO] = Section(Topic.PORTFOLIO, l, p.underlyingLabel?.let { "valued with $it" })
+        }
+        p.hedge?.let { h ->
+            val l = mutableListOf(
+                "Exposure ${h.exposureQty}, hedged ${h.hedgedQty}, unhedged ${h.unhedgedQty}" + (h.coveragePct?.let { ", coverage ${"%.0f".format(it)}%" } ?: ""),
+                "Hedge premium paid ${rs(h.hedgePremium)}" + (h.hedgeValue?.let { ", now worth ${rs(it)}" } ?: ""),
+                "Maximum loss at expiry: " + when (val b = h.maxExpiryLoss) { is Bound.Finite -> "${rs(b.amount, true)} at or below ${IndianFormat.price(b.atPrice)}"; Bound.Unbounded -> "unlimited" },
+            )
+            if (h.breakEvens.isNotEmpty()) l += "Break-even at expiry: " + h.breakEvens.joinToString { IndianFormat.price(it) }
+            h.conditionalDownside?.let { l += "Further loss from here to the worst expiry outcome ${rs(it)}" }
+            if (h.mixedExpiries) l += "Note: legs have different expiries; expiry figures assume the nearest expiry"
+            out[Topic.HEDGE] = Section(Topic.HEDGE, l)
+        }
+        p.stress?.let { st ->
+            val l = st.rows.map { r ->
+                "${if (r.movePct > 0) "+" else ""}${r.movePct}% (HAL ${IndianFormat.price(r.underlying)}): at expiry ${rs(r.expiryPnl, true)}" +
+                    (r.nowPnl?.let { ", today ${rs(it, true)}" } ?: "")
+            } + st.assumptions.map { "Assumption: $it" }
+            out[Topic.STRESS] = Section(Topic.STRESS, l)
+        }
+        if (p.recovery.isNotEmpty()) {
+            out[Topic.RECOVERY] = Section(Topic.RECOVERY, listOf(
+                "HAL price at expiry needed to recover the lifetime realised loss of ${rs(p.summary.lifetimeRealised, true)}: " + p.recovery.joinToString { IndianFormat.price(it) },
+            ))
+        }
+    }
+
+    private fun plans(ps: PlansState, out: MutableMap<Topic, Section>) {
+        if (ps.plans.isEmpty()) return
+        val l = ps.plans.take(10).map { v ->
+            val pl = v.plan
+            "${v.instrument.label} ${pl.direction.name.lowercase()} @ ${IndianFormat.price(pl.entry)}, SL ${pl.stopLoss?.let { IndianFormat.price(it) } ?: "none"}, " +
+                "T1 ${pl.target1?.let { IndianFormat.price(it) } ?: "none"}, T2 ${pl.target2?.let { IndianFormat.price(it) } ?: "none"}; " +
+                "${v.evaluation.compliance.name.lowercase()}" + (v.realised?.let { ", realised ${rs(it, true)}" } ?: "") + ". ${v.evaluation.explanation}"
+        }.toMutableList()
+        val r = ps.report.overall
+        l += "Closed plans ${r.trades}" + (r.winRatePct?.let { ", win rate ${"%.0f".format(it)}%" } ?: "") +
+            (r.compliancePct?.let { ", compliance ${"%.0f".format(it)}%" } ?: "") + ", violations ${r.violations}, net ${rs(r.netPnl, true)}"
+        out[Topic.PLANS] = Section(Topic.PLANS, l)
+    }
+}

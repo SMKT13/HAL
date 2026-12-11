@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.4.0 (versionCode 6) |
+| Version | 0.5.0 (versionCode 7) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v2 (auto-migration 1→2 tested), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -18,14 +18,14 @@ Single authoritative status. Updated after each increment.
 | 1 Foundation | Done: project, build, encrypted DB, navigation (3 tabs), dark/AMOLED theme, settings |
 | 2 Analysis | UI done (chart 1D–1Y candle/line + overlays, assessment, technicals, F&O + chain, fundamentals, news) reading stored data; fed by Upstox since 0.4.0 |
 | 3 Portfolio | Done: transaction entry, CSV import (duplicate-safe), void with audit, historical P&L, positions, expiry settlement, hedge + payoff chart, hedge finder, stress table. Trade plans (immutable SL/T1/T2, linked entry/exit), compliance per plan, journal, performance report (overall/by setup/by strategy), rollover planner. Stage complete |
-| 4 Ask Vimana | Not started |
+| 4 Ask Vimana | Done: on-device engine answering from stored data via the shared engines (prices, technicals, assessment, F&O, fundamentals, news, portfolio, hedge, stress, recovery, plans); Standard and Deep Research modes; optional Gemini (key encrypted on device, model configurable, default gemini-3.8-flash) with per-question consent before any portfolio data is sent, Deep Research uses Google Search grounding with cited sources; falls back to the local answer if Gemini fails; history in the encrypted DB (or cleared when history is off) |
 | 5 Upstox | REST done with a read-only Analytics token entered in Settings (Keystore-encrypted): instrument lookup, quotes (spot, futures, Nifty, VIX), 5m/30m/daily candles, option chain (nearest + held expiries), fundamentals, news. Manual refresh plus WorkManager every 15 min, weekdays 09:00–15:45 IST. WebSocket streaming not started |
 | 6 QA | Not started |
 | 7 Release | Not started |
 
 ## Verified (commands actually run)
-- `./gradlew :core:test`: 94 tests, 0 failures (includes spec accounting fixture).
-- `./gradlew :app:testDebugUnitTest`: 11 Robolectric tests (DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.
+- `./gradlew :core:test`: 99 tests, 0 failures (includes spec accounting fixture).
+- `./gradlew :app:testDebugUnitTest`: 17 Robolectric tests (Ask Vimana: local answer, consent gate sends nothing, without-portfolio omits private data, share-once, deep research sources, Gemini failure fallback; DB, migration 1→2, portfolio repository incl. fixture via CSV, trade plan T1 fall-back compliance, Upstox refresh against a local fake server: storage, per-part failure isolation, GET-only with bearer token, bad-token message), 0 failures.
 - `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2 + v3), certificate matches the keystore.
 - `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
 
@@ -35,17 +35,18 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
+- Gemini against the real API (needs the owner's key on the phone); request/response shapes follow Google's docs.
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
 
 ## Open defects
 - None known.
 
 ## Known limitations
+- Gemini answers each question on its own (no memory of earlier turns in the conversation).
 - The Analytics token cannot read Upstox holdings, positions or trades from a phone (Upstox requires a static IP for those), so broker sync is not available; trades are recorded by manual entry or CSV import.
 - No live tick streaming yet; data is as fresh as the last refresh and is shown with its timestamp and a stale marker after 20 minutes.
 - Plans store dates only (no time): entry treated as 09:15 IST, exit as 15:30 IST; same-day plans with only daily candles evaluate as Incomplete.
 
 ## Outstanding requirements
-- Ask Vimana: context engine, Standard/Deep Research, Gemini (opt-in), consent, history.
 - Upstox WebSocket v3 (protobuf) streaming.
 - Backup/restore, TalkBack and wider device testing.

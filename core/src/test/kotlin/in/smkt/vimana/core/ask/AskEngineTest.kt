@@ -1,0 +1,37 @@
+package `in`.smkt.vimana.core.ask
+
+import kotlin.test.*
+
+class AskEngineTest {
+    @Test fun routesQuestions() {
+        assertEquals(setOf(Topic.TECHNICALS), AskEngine.topicsFor("What is the RSI?", AskMode.STANDARD))
+        assertTrue(Topic.HEDGE in AskEngine.topicsFor("What is my break-even with the hedge?", AskMode.STANDARD))
+        assertTrue(Topic.DERIVATIVES in AskEngine.topicsFor("PCR and OI build-up?", AskMode.STANDARD))
+        assertEquals(setOf(Topic.PRICE, Topic.ASSESSMENT), AskEngine.topicsFor("hello", AskMode.STANDARD))
+        assertEquals(Topic.entries.toSet(), AskEngine.topicsFor("x", AskMode.DEEP_RESEARCH))
+    }
+
+    @Test fun shortKeywordsMatchWholeWords() {
+        assertFalse(Topic.DERIVATIVES in AskEngine.topicsFor("Tell me about the business", AskMode.STANDARD), "'oi' inside a word must not match")
+        assertFalse(Topic.PLANS in AskEngine.topicsFor("Is it a slow day", AskMode.STANDARD))
+    }
+
+    @Test fun privacyFlag() {
+        assertTrue(AskEngine.needsPrivateData(AskEngine.topicsFor("my P&L", AskMode.STANDARD)))
+        assertFalse(AskEngine.needsPrivateData(AskEngine.topicsFor("RSI", AskMode.STANDARD)))
+    }
+
+    @Test fun localAnswerNeverInventsMissingData() {
+        val a = AskEngine.localAnswer("RSI and price", AskMode.STANDARD, mapOf(Topic.PRICE to Section(Topic.PRICE, listOf("HAL spot ₹4,805.20"), "Upstox, 11 Dec 10:15")))
+        assertContains(a, "HAL spot ₹4,805.20")
+        assertContains(a, "Upstox, 11 Dec 10:15")
+        assertContains(a, "Technicals**\n- Not available")
+    }
+
+    @Test fun externalPromptContainsOnlyGivenSections() {
+        val p = AskEngine.externalPrompt("Outlook?", AskMode.STANDARD, listOf(Section(Topic.PRICE, listOf("HAL spot ₹4,805.20"))))
+        assertContains(p, "HAL spot ₹4,805.20")
+        assertFalse("portfolio" in p.lowercase())
+        assertTrue(p.endsWith("QUESTION: Outlook?"))
+    }
+}

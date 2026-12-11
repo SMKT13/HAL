@@ -98,7 +98,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         NavHost(nav, startDestination = Tab.ANALYSIS.route, modifier = Modifier.padding(padding)) {
             composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory) }
-            composable(Tab.ASK.route) { AskScreen() }
+            composable(Tab.ASK.route) { AskScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(SETTINGS) { SettingsScreen(factory) }
             composable(NOTIFICATIONS) { NotificationsScreen() }
         }
