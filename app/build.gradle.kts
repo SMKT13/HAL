@@ -68,7 +68,8 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.18.1")
+    // The native-runtime artifact is not needed: tests use the legacy SQLite mode (robolectric.properties).
+    testImplementation("org.robolectric:robolectric:4.18.1") { exclude(group = "org.robolectric", module = "nativeruntime-dist-compat") }
     testImplementation("androidx.test:core-ktx:1.7.0")
     testImplementation("androidx.room:room-testing:2.8.5")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
