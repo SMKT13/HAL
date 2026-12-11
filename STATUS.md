@@ -35,7 +35,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
-- Gemini against the real API: key accepted by Google but generation returned 503 (model overloaded) on 0.5.0, 2026-12-11; 0.5.1 retries 429/5xx with backoff and checks the key via model metadata.
+- Gemini against the real API: Save and test returned 503 (service unavailable) on 0.5.0, 2026-12-11; 0.5.1 retries 429/5xx with backoff and checks the key via model metadata.
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
 
 ## Open defects
