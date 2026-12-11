@@ -1,19 +1,62 @@
 package `in`.smkt.vimana
 
 import android.app.Application
+import `in`.smkt.vimana.core.upstox.UpstoxException
+import `in`.smkt.vimana.core.upstox.UpstoxParser
+import `in`.smkt.vimana.data.PortfolioRepository
+import `in`.smkt.vimana.data.TradePlanRepository
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.security.DatabaseKeyManager
+import `in`.smkt.vimana.data.security.SecretStore
 import `in`.smkt.vimana.data.settings.SettingsRepository
+import `in`.smkt.vimana.data.upstox.MarketDataRepository
+import `in`.smkt.vimana.data.upstox.RefreshResult
+import `in`.smkt.vimana.data.upstox.RefreshWorker
+import `in`.smkt.vimana.data.upstox.UpstoxClient
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Manual dependency container. The app is small enough that a DI framework would add
  * build complexity without practical benefit.
  */
-class AppContainer(app: Application) {
+class AppContainer(private val app: Application) {
     val database: VimanaDatabase by lazy { VimanaDatabase.open(app, DatabaseKeyManager(app).passphrase()) }
     val settings = SettingsRepository(app)
-    val portfolio by lazy { `in`.smkt.vimana.data.PortfolioRepository(database, settings) }
-    val plans by lazy { `in`.smkt.vimana.data.TradePlanRepository(database) }
+    val secrets = SecretStore(app)
+    val portfolio by lazy { PortfolioRepository(database, settings) }
+    val plans by lazy { TradePlanRepository(database) }
+    private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
+    val market by lazy { MarketDataRepository(database, upstox) }
+    private val refreshLock = Mutex()
+
+    fun hasUpstoxToken() = secrets.get(SecretStore.UPSTOX_TOKEN) != null
+
+    suspend fun refreshNow(includeSlow: Boolean = true): RefreshResult = refreshLock.withLock {
+        val r = market.refresh(includeSlow)
+        settings.recordRefresh(r.at.toEpochMilli(), r.errors.joinToString("; ").ifEmpty { null })
+        r
+    }
+
+    /** Verifies a token with a harmless read before saving it. Returns null on success or an error message. */
+    suspend fun connectUpstox(token: String): String? {
+        val clean = token.trim()
+        if (clean.length < 20) return "That does not look like an Upstox token."
+        val probe = UpstoxClient(token = { clean })
+        return try {
+            UpstoxParser.search(probe.get("/v2/instruments/search", mapOf("query" to "HAL", "exchanges" to "NSE", "segments" to "EQ", "records" to "1")))
+            secrets.put(SecretStore.UPSTOX_TOKEN, clean)
+            settings.setUpstoxConnected(true)
+            RefreshWorker.schedule(app)
+            null
+        } catch (e: UpstoxException) { e.message ?: "Upstox rejected the token" }
+    }
+
+    suspend fun disconnectUpstox() {
+        secrets.delete(SecretStore.UPSTOX_TOKEN)
+        settings.setUpstoxConnected(false)
+        RefreshWorker.cancel(app)
+    }
 }
 
 class VimanaApp : Application() {
@@ -23,5 +66,6 @@ class VimanaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        if (container.hasUpstoxToken()) RefreshWorker.schedule(this)
     }
 }

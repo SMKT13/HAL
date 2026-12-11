@@ -162,6 +162,9 @@ interface DerivativesDao {
     @Upsert
     suspend fun upsertChain(rows: List<OptionChainRowEntity>)
 
+    @Query("DELETE FROM option_chain WHERE asOfMillis < :beforeMillis")
+    suspend fun deleteChainsBefore(beforeMillis: Long)
+
     @Query("SELECT * FROM fundamentals ORDER BY metric, period DESC")
     fun observeFundamentals(): Flow<List<FundamentalEntity>>
 

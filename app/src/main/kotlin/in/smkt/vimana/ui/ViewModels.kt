@@ -32,6 +32,34 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setExternalAi(v: Boolean) = viewModelScope.launch { c.settings.setExternalAiEnabled(v) }
     fun setPortfolioConsent(v: Boolean) = viewModelScope.launch { c.settings.setAiPortfolioConsent(v) }
     fun setKeepHistory(v: Boolean) = viewModelScope.launch { c.settings.setKeepChatHistory(v) }
+
+    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val upstoxMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    fun connectUpstox(token: String) = viewModelScope.launch {
+        busy.value = true
+        upstoxMessage.value = "Checking token…"
+        val err = c.connectUpstox(token)
+        if (err != null) { upstoxMessage.value = err; busy.value = false; return@launch }
+        upstoxMessage.value = "Connected. Downloading market data…"
+        val r = c.refreshNow(includeSlow = true)
+        upstoxMessage.value = if (r.errors.isEmpty()) "Connected. Market data updated." else "Connected, with ${r.errors.size} issue(s); see status below."
+        busy.value = false
+    }
+
+    fun refresh() = viewModelScope.launch {
+        if (busy.value) return@launch
+        busy.value = true
+        upstoxMessage.value = "Refreshing…"
+        val r = c.refreshNow(includeSlow = true)
+        upstoxMessage.value = if (r.errors.isEmpty()) "Market data updated." else "Updated with ${r.errors.size} issue(s)."
+        busy.value = false
+    }
+
+    fun disconnectUpstox() = viewModelScope.launch {
+        c.disconnectUpstox()
+        upstoxMessage.value = "Token removed from this device."
+    }
 }
 
 class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
@@ -94,6 +122,14 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
 class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
     val range = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.core.analysis.ChartRange.M3)
     val style = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.ui.analysis.ChartStyle.CANDLE)
+
+    val refreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val connected = c.settings.settings.map { it.upstoxConnected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    fun refresh() = viewModelScope.launch {
+        if (refreshing.value) return@launch
+        refreshing.value = true
+        try { c.refreshNow(includeSlow = true) } finally { refreshing.value = false }
+    }
 
     private val db = c.database
     private val today = java.time.LocalDate.now(`in`.smkt.vimana.data.IST).toEpochDay()

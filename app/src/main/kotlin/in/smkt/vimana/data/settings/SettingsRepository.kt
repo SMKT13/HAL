@@ -19,6 +19,10 @@ data class AppSettings(
     /** Whether Gemini may be used at all (market-only questions). Off by default. */
     val externalAiEnabled: Boolean = false,
     val keepChatHistory: Boolean = true,
+    val lastRefreshMillis: Long? = null,
+    /** Errors from the last refresh, joined; null when it fully succeeded. */
+    val lastRefreshError: String? = null,
+    val upstoxConnected: Boolean = false,
 )
 
 private val Context.dataStore by preferencesDataStore("settings")
@@ -30,6 +34,9 @@ class SettingsRepository(private val context: Context) {
         val consent = booleanPreferencesKey("ai_portfolio_consent")
         val externalAi = booleanPreferencesKey("external_ai_enabled")
         val history = booleanPreferencesKey("keep_chat_history")
+        val lastRefresh = androidx.datastore.preferences.core.longPreferencesKey("last_refresh")
+        val lastError = stringPreferencesKey("last_refresh_error")
+        val connected = booleanPreferencesKey("upstox_connected")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -39,6 +46,9 @@ class SettingsRepository(private val context: Context) {
             aiPortfolioConsent = p[K.consent] ?: false,
             externalAiEnabled = p[K.externalAi] ?: false,
             keepChatHistory = p[K.history] ?: true,
+            lastRefreshMillis = p[K.lastRefresh],
+            lastRefreshError = p[K.lastError]?.takeIf { it.isNotEmpty() },
+            upstoxConnected = p[K.connected] ?: false,
         )
     }
 
@@ -49,5 +59,14 @@ class SettingsRepository(private val context: Context) {
         it[K.externalAi] = v
         if (!v) it[K.consent] = false
     }
+    suspend fun recordRefresh(atMillis: Long, error: String?) = context.dataStore.edit {
+        it[K.lastRefresh] = atMillis
+        it[K.lastError] = error ?: ""
+    }
+    suspend fun setUpstoxConnected(v: Boolean) = context.dataStore.edit {
+        it[K.connected] = v
+        if (!v) { it.remove(K.lastError); it.remove(K.lastRefresh) }
+    }
+
     suspend fun setKeepChatHistory(v: Boolean) = context.dataStore.edit { it[K.history] = v }
 }

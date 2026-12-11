@@ -13,6 +13,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -31,6 +33,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
     val vm: SettingsViewModel = viewModel(factory = factory)
     val s by vm.settings.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { UpstoxSection(vm, s) }
         item {
             SectionCard("Appearance") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -82,5 +85,50 @@ private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (
             Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+@Composable
+private fun UpstoxSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settings.AppSettings) {
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val msg by vm.upstoxMessage.collectAsStateWithLifecycle()
+    var token by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(java.time.ZoneId.of("Asia/Kolkata")) }
+    SectionCard("Upstox market data") {
+        Text(
+            "Uses a read-only Upstox Analytics token for quotes, charts, option chain, fundamentals and news. " +
+                "It cannot place orders or read your Upstox holdings. The token is encrypted with the Android Keystore and never leaves this device except to Upstox.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (!s.upstoxConnected) {
+            androidx.compose.material3.OutlinedTextField(
+                value = token, onValueChange = { token = it.trim() },
+                label = { Text("Analytics token") }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            androidx.compose.material3.Button(onClick = { vm.connectUpstox(token); token = "" }, enabled = !busy && token.length >= 20) {
+                Text("Save and test")
+            }
+        } else {
+            Text("Connected", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                "Last refresh: " + (s.lastRefreshMillis?.let { fmt.format(java.time.Instant.ofEpochMilli(it)) + " IST" } ?: "never"),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            s.lastRefreshError?.let {
+                Text("Issues: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            Text("Refreshes automatically every 15 minutes on weekdays, 9:00 to 15:45 IST.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(onClick = vm::refresh, enabled = !busy) { Text("Refresh now") }
+                androidx.compose.material3.OutlinedButton(onClick = vm::disconnectUpstox, enabled = !busy) { Text("Remove token") }
+            }
+        }
+        if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }

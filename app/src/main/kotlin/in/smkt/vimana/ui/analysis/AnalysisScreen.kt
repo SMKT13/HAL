@@ -64,8 +64,10 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
         return
     }
     val a = s.value
+    val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val connected by vm.connected.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { MarketOverview(a.quotes, onOpenSettings) }
+        item { MarketOverview(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
         item { ChartCard(a, style, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
         item { AssessmentCard(a) }
         item { TechnicalsCard(a) }
@@ -76,7 +78,10 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
 }
 
 @Composable
-private fun MarketOverview(quotes: Map<String, QuoteEntity>, onOpenSettings: () -> Unit) {
+private fun MarketOverview(
+    quotes: Map<String, QuoteEntity>, onOpenSettings: () -> Unit,
+    connected: Boolean, refreshing: Boolean, onRefresh: () -> Unit,
+) {
     val spot = quotes[MarketKeys.SPOT]
     val fut = quotes.values.filter { MarketKeys.isHalFuture(it.instrumentKey) }.minByOrNull { it.instrumentKey }
     val newest = quotes.values.maxByOrNull { it.asOfMillis }
@@ -87,8 +92,12 @@ private fun MarketOverview(quotes: Map<String, QuoteEntity>, onOpenSettings: () 
         QuoteRow("Nifty 50", quotes[MarketKeys.NIFTY_50])
         QuoteRow("India VIX", quotes[MarketKeys.INDIA_VIX])
         ValueRow("Volume (spot)", spot?.volume?.let { IndianFormat.compact(it) })
-        if (quotes.isEmpty()) {
-            Note("No market data has been received. Prices are never estimated: connect a data source to see live values.")
+        if (connected) {
+            if (refreshing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            TextButton(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
+        }
+        if (quotes.isEmpty() && !connected) {
+            Note("No market data has been received. Prices are never estimated: add your Upstox Analytics token in Settings to see live values.")
             TextButton(onClick = onOpenSettings) { Text("Open settings") }
         }
     }

@@ -1,0 +1,150 @@
+package `in`.smkt.vimana.data.upstox
+
+import `in`.smkt.vimana.core.market.Candle
+import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.market.InstrumentType
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.upstox.UpstoxException
+import `in`.smkt.vimana.core.upstox.UpstoxParser
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.db.AnnouncementEntity
+import `in`.smkt.vimana.data.db.CandleEntity
+import `in`.smkt.vimana.data.db.FundamentalEntity
+import `in`.smkt.vimana.data.db.OptionChainRowEntity
+import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.data.db.VimanaDatabase
+import `in`.smkt.vimana.data.db.instrument
+import java.security.MessageDigest
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+data class RefreshResult(val at: Instant, val errors: List<String>) {
+    val ok get() = errors.isEmpty()
+}
+
+/**
+ * Pulls market data from Upstox into the local database. Screens only ever read the database,
+ * so the app works offline with the last stored values and their timestamps.
+ */
+class MarketDataRepository(private val db: VimanaDatabase, private val client: UpstoxClient) {
+
+    data class Resolved(val equityKey: String, val isin: String?, val futures: List<UpstoxParser.SearchResult>)
+
+    suspend fun resolve(): Resolved {
+        val eq = UpstoxParser.search(client.get("/v2/instruments/search", mapOf("query" to "HAL", "exchanges" to "NSE", "segments" to "EQ", "records" to "10")))
+            .firstOrNull { it.tradingSymbol.equals(MarketKeys.UNDERLYING, true) && it.instrumentType.equals("EQ", true) }
+            ?: throw UpstoxException("Could not find HAL on NSE in Upstox instrument search")
+        val today = LocalDate.now(IST)
+        val futs = UpstoxParser.search(client.get("/v2/instruments/search", mapOf("query" to "HAL", "exchanges" to "NSE", "segments" to "FUT", "records" to "10")))
+            .filter { it.instrumentType == "FUT" && it.underlyingSymbol.equals(MarketKeys.UNDERLYING, true) && it.expiry != null && !it.expiry!!.isBefore(today) }
+            .sortedBy { it.expiry }
+        return Resolved(eq.instrumentKey, eq.isin, futs)
+    }
+
+    /** Full refresh. Each part is independent: one failing part is reported but does not stop the others. */
+    suspend fun refresh(includeSlow: Boolean = true): RefreshResult {
+        val errors = mutableListOf<String>()
+        val now = Instant.now()
+        val r = try { resolve() } catch (e: UpstoxException) { return RefreshResult(now, listOf(e.message ?: "Instrument lookup failed")) }
+        val futInstruments = r.futures.associate { it.instrumentKey to Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, it.expiry, lotSize = it.lotSize) }
+        val lotSize = r.futures.firstOrNull()?.lotSize ?: 1
+
+        suspend fun part(name: String, block: suspend () -> Unit) {
+            try { block() } catch (e: UpstoxException) { errors += "$name: ${e.message}" } catch (e: Exception) { errors += "$name: ${e.javaClass.simpleName}" }
+        }
+
+        part("Quotes") {
+            val keyMap = mapOf(r.equityKey to MarketKeys.SPOT, NIFTY to MarketKeys.NIFTY_50, VIX to MarketKeys.INDIA_VIX) +
+                futInstruments.mapValues { it.value.key }
+            val quotes = UpstoxParser.quotes(client.get("/v3/market-quote/quotes", mapOf("instrument_key" to keyMap.keys.joinToString(","))))
+            db.market().upsertQuotes(quotes.mapNotNull { q ->
+                val ours = keyMap[q.instrumentKey] ?: return@mapNotNull null
+                QuoteEntity(ours, q.lastPrice.value, q.previousClose?.value, q.volume, q.oi, q.previousOi, UpstoxParser.SOURCE, (q.timestamp ?: now).toEpochMilli())
+            })
+        }
+
+        part("Option chain") {
+            val held = db.transactions().all().filter { !it.voided }.map { it.instrument() }
+                .filter { it.underlying == MarketKeys.UNDERLYING && it.type.isOption }.mapNotNull { it.expiry }.toSet()
+            val expiries = (listOfNotNull(r.futures.firstOrNull()?.expiry) + held).filter { !it.isBefore(LocalDate.now(IST)) }.toSortedSet()
+            for (exp in expiries) {
+                val chain = UpstoxParser.optionChain(
+                    client.get("/v2/option/chain", mapOf("instrument_key" to r.equityKey, "expiry_date" to exp.toString())),
+                    MarketKeys.UNDERLYING, lotSize, now,
+                ) ?: continue
+                db.derivatives().upsertChain(chain.rows.map { row ->
+                    OptionChainRowEntity(MarketKeys.UNDERLYING, chain.expiry.toEpochDay(), now.toEpochMilli(), row.strike.value, chain.underlyingPrice.value, lotSize,
+                        row.callLtp?.value, row.callOi, row.callOiChange, row.callVolume, row.callIv,
+                        row.putLtp?.value, row.putOi, row.putOiChange, row.putVolume, row.putIv, UpstoxParser.SOURCE)
+                })
+                // Option positions are valued from the chain; strikes with no trade stay unpriced.
+                db.market().upsertQuotes(chain.rows.flatMap { row ->
+                    listOfNotNull(
+                        row.callLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.CALL, chain.expiry, row.strike).key, it.value, null, row.callVolume, row.callOi, row.callOi?.let { oi -> row.callOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) },
+                        row.putLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.PUT, chain.expiry, row.strike).key, it.value, null, row.putVolume, row.putOi, row.putOi?.let { oi -> row.putOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) },
+                    )
+                })
+            }
+            db.derivatives().deleteChainsBefore(now.minusSeconds(3 * 86400).toEpochMilli())
+        }
+
+        part("Intraday prices") {
+            val today = LocalDate.now(IST)
+            val hist = candles(r.equityKey, "minutes", 5, today.minusDays(7), today)
+            val live = UpstoxParser.candles(client.get("/v3/historical-candle/intraday/${enc(r.equityKey)}/minutes/5"))
+            store(MarketKeys.SPOT, "5m", (hist + live).distinctBy { it.time }, now)
+        }
+
+        if (includeSlow) {
+            part("Daily prices") {
+                val today = LocalDate.now(IST)
+                store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(800), today), now)
+                store(MarketKeys.SPOT, "30m", candles(r.equityKey, "minutes", 30, today.minusDays(14), today), now)
+                for ((key, inst) in futInstruments) store(inst.key, "1d", candles(key, "days", 1, today.minusDays(90), today), now)
+            }
+            part("Fundamentals") {
+                val isin = r.isin ?: throw UpstoxException("No ISIN for HAL")
+                val ratios = UpstoxParser.keyRatios(client.get("/v2/fundamentals/$isin/key-ratios"))
+                val income = UpstoxParser.incomeStatement(client.get("/v2/fundamentals/$isin/income-statement", mapOf("type" to "consolidated", "time_period" to "quarterly")))
+                db.derivatives().upsertFundamentals(
+                    ratios.map { FundamentalEntity(it.name, "Latest", it.value, if (it.name.startsWith("RO")) "%" else "×", UpstoxParser.SOURCE, now.toEpochMilli()) } +
+                        income.mapNotNull { s ->
+                            val label = when (s.category) { "revenue" -> "Revenue"; "operating_profit" -> "Operating profit"; "net_profit" -> "Net profit"; else -> return@mapNotNull null }
+                            FundamentalEntity("$label (₹ cr, quarterly)", period(s.period), s.value, "", UpstoxParser.SOURCE, now.toEpochMilli())
+                        }
+                )
+            }
+            part("News") {
+                val items = UpstoxParser.news(client.get("/v2/news", mapOf("category" to "instrument_keys", "instrument_keys" to r.equityKey, "page_size" to "30")))
+                db.announcements().insertNew(items.map {
+                    AnnouncementEntity(hash(it.heading), it.heading, it.summary, "Upstox News", 4, it.link, it.publishedMillis, false, now.toEpochMilli())
+                })
+            }
+        }
+        return RefreshResult(now, errors)
+    }
+
+    private suspend fun candles(key: String, unit: String, interval: Int, from: LocalDate, to: LocalDate): List<Candle> =
+        UpstoxParser.candles(client.get("/v3/historical-candle/${enc(key)}/$unit/$interval/$to/$from"))
+
+    private suspend fun store(key: String, interval: String, c: List<Candle>, now: Instant) {
+        if (c.isEmpty()) return
+        db.market().upsertCandles(c.map { CandleEntity(key, interval, it.time.toEpochMilli(), it.open, it.high, it.low, it.close, it.volume, it.openInterest, UpstoxParser.SOURCE, now.toEpochMilli()) })
+    }
+
+    companion object {
+        const val NIFTY = "NSE_INDEX|Nifty 50"
+        const val VIX = "NSE_INDEX|India VIX"
+        private fun enc(k: String) = java.net.URLEncoder.encode(k, "UTF-8").replace("+", "%20")
+        private val MON = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
+
+        /** "Mar 2026" -> "2026-03" so periods sort correctly; unknown formats are kept as-is. */
+        fun period(p: String): String = runCatching { YearMonth.parse(p.trim(), MON).toString() }.getOrDefault(p)
+
+        fun hash(s: String): String = MessageDigest.getInstance("SHA-256")
+            .digest(s.lowercase().filter(Char::isLetterOrDigit).toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+    }
+}
