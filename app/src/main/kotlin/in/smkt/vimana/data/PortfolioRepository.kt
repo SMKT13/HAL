@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.data
 
+import kotlinx.coroutines.flow.first
 import `in`.smkt.vimana.core.accounting.AccountingEngine
 import `in`.smkt.vimana.core.accounting.PortfolioSummary
 import `in`.smkt.vimana.core.accounting.Position
@@ -41,6 +42,10 @@ data class PortfolioState(
     val stress: StressTest.Result?,
     val finder: HedgeFinder.Result?,
     val recovery: List<Paise>,
+    /** Progress towards zero lifetime loss. */
+    val lossRecovery: `in`.smkt.vimana.core.accounting.LossRecovery,
+    /** Active manual P&L adjustments, newest first, so they can be corrected. */
+    val adjustments: List<`in`.smkt.vimana.data.db.RealisedAdjustmentEntity> = emptyList(),
     val expiredOpen: List<Position>,
     val rollovers: List<Rollover>,
     val today: LocalDate,
@@ -101,6 +106,8 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
                 HedgeFinder.suggest(legs.filter { it.instrument.type == InstrumentType.FUTURE || it.instrument.type == InstrumentType.EQUITY }, chain)
             },
             recovery = if (halLegs.isNotEmpty() && summary.lifetimeRealised.value < 0) recoveryPrices(halLegs, summary.lifetimeRealised) else emptyList(),
+            lossRecovery = `in`.smkt.vimana.core.accounting.LossRecovery.compute(summary, today),
+            adjustments = adjs.sortedByDescending { it.epochDay },
             expiredOpen = expired,
             rollovers = open.filter { it.instrument.type == InstrumentType.FUTURE && it !in expired }.mapNotNull { pos ->
                 val exp = pos.instrument.expiry!!
@@ -116,6 +123,29 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
     suspend fun add(t: Transaction): Long = db.transactions().insertWithAudit(t.toEntity("MANUAL", null, now()), now())
 
     suspend fun void(id: Long, reason: String): Boolean = db.transactions().voidWithAudit(id, reason, now())
+
+    /** Corrects a trade by voiding it and recording the corrected copy (audited). */
+    suspend fun edit(oldId: Long, t: Transaction, reason: String): Long {
+        val old = db.transactions().byId(oldId)
+        val e = t.toEntity(old?.source ?: "MANUAL", null, now()).copy(tradePlanId = old?.tradePlanId)
+        return db.transactions().replaceWithAudit(oldId, e, reason, now())
+    }
+
+    /** Removes an open position by voiding all of its trades (audited). */
+    suspend fun removePosition(instrumentKey: String, reason: String): Int =
+        db.transactions().voidInstrumentWithAudit(instrumentKey, reason, now())
+
+    /** Sets the carried-forward lifetime loss, replacing any earlier one (old entry voided, audited). */
+    suspend fun setCarriedForwardLoss(date: LocalDate, loss: Paise, note: String) {
+        require(loss.value > 0) { "Enter the loss as a positive amount" }
+        db.adjustments().observeActive().first().filter { `in`.smkt.vimana.core.accounting.LossRecovery.isCarriedForward(it.note) }.forEach { voidAdjustment(it.id, "Replaced by new carried-forward loss") }
+        addAdjustment(date, -loss, `in`.smkt.vimana.core.accounting.LossRecovery.CARRIED_FORWARD + if (note.isBlank()) "" else ": $note")
+    }
+
+    suspend fun voidAdjustment(id: Long, reason: String) {
+        if (db.adjustments().markVoided(id) == 1)
+            db.transactions().audit(AuditEntryEntity(atMillis = now(), entity = "adjustment", entityId = id, action = "VOID", detail = reason))
+    }
 
     suspend fun import(text: String): ImportOutcome {
         val parsed = CsvImport.parse(text)

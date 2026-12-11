@@ -93,6 +93,16 @@ class ScreenshotTest {
             ${LocalDate.now(zone).minusDays(5)},FUT,$expiry,,BUY,300,${"%.2f".format(candles[candles.size - 6].close)},150
             ${LocalDate.now(zone).minusDays(5)},PE,$expiry,4400,BUY,300,29.45,150
         """.trimIndent())
+        val m1 = LocalDate.now(zone).minusMonths(2).withDayOfMonth(5)
+        val m2 = LocalDate.now(zone).minusMonths(1).withDayOfMonth(6)
+        c.portfolio.setCarriedForwardLoss(m1.minusDays(4), `in`.smkt.vimana.core.money.Paise.of("185000"), "sample")
+        c.portfolio.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size,charges
+            $m1,FUT,$expiry,,BUY,150,4400,150,60
+            ${m1.plusDays(3)},FUT,$expiry,,SELL,150,4610,150,60
+            $m2,FUT,$expiry,,BUY,150,4700,150,60
+            ${m2.plusDays(2)},FUT,$expiry,,SELL,150,4660,150,60
+        """.trimIndent())
     }
 
     @After fun tearDown() { if (::db.isInitialized) db.close() }
@@ -100,6 +110,7 @@ class ScreenshotTest {
     @Test fun analysisDark() = render(ThemeMode.DARK, "analysis-dark")
     @Test fun analysisLight() = render(ThemeMode.LIGHT, "analysis-light")
     @Test fun analysisAmoled() = render(ThemeMode.AMOLED, "analysis-amoled")
+    @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
     @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Portfolio")
     @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask Vimana")

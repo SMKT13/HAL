@@ -30,6 +30,8 @@ data class PortfolioSummary(
     val investedPremium: Paise,
     val unpricedInstruments: List<String>,
     val issues: List<LedgerIssue>,
+    /** Every realised amount with its date: closed trades (net of charges) and adjustments. */
+    val realisedEvents: List<RealisedEvent> = emptyList(),
 ) {
     companion object {
         fun compute(
@@ -55,7 +57,9 @@ data class PortfolioSummary(
                 val prev = totalPnl(before, previousCloses)
                 if (now != null && prev != null) now - prev else null
             }
-            return PortfolioSummary(vals, openPnl, openCharges, todayPnl, ledger.lifetimeRealised, lifetimeNet, premium, unpriced, ledger.issues)
+            val events = ledger.matches.map { RealisedEvent(it.date, it.netPnl, null) } +
+                ledger.adjustments.map { RealisedEvent(it.date, it.amount, it.note) }
+            return PortfolioSummary(vals, openPnl, openCharges, todayPnl, ledger.lifetimeRealised, lifetimeNet, premium, unpriced, ledger.issues, events)
         }
 
         /** Trade realised P&L (net) + unrealised net; null if a needed price is missing. */

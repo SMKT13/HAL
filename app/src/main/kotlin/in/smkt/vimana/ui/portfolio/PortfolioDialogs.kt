@@ -48,23 +48,32 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit, numb
         keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default)
 
 @Composable
-fun TransactionDialog(onDismiss: () -> Unit, onSave: (TransactionDraft) -> List<String>) {
-    var date by rememberSaveable { mutableStateOf(LocalDate.now(IST).toString()) }
-    var type by rememberSaveable { mutableStateOf("FUT") }
-    var side by rememberSaveable { mutableStateOf("BUY") }
-    var expiry by rememberSaveable { mutableStateOf("") }
-    var strike by rememberSaveable { mutableStateOf("") }
-    var qty by rememberSaveable { mutableStateOf("") }
-    var price by rememberSaveable { mutableStateOf("") }
-    var charges by rememberSaveable { mutableStateOf("") }
-    var lot by rememberSaveable { mutableStateOf("") }
-    var notes by rememberSaveable { mutableStateOf("") }
+fun TransactionDialog(
+    onDismiss: () -> Unit,
+    onSave: (TransactionDraft, String) -> List<String>,
+    title: String = "Add transaction",
+    initial: TransactionDraft? = null,
+    reasonRequired: Boolean = false,
+    intro: String? = null,
+) {
+    var date by rememberSaveable { mutableStateOf(initial?.date ?: LocalDate.now(IST).toString()) }
+    var type by rememberSaveable { mutableStateOf(initial?.type ?: "FUT") }
+    var side by rememberSaveable { mutableStateOf(initial?.side ?: "BUY") }
+    var expiry by rememberSaveable { mutableStateOf(initial?.expiry ?: "") }
+    var strike by rememberSaveable { mutableStateOf(initial?.strike ?: "") }
+    var qty by rememberSaveable { mutableStateOf(initial?.quantity ?: "") }
+    var price by rememberSaveable { mutableStateOf(initial?.price ?: "") }
+    var charges by rememberSaveable { mutableStateOf(initial?.charges?.takeIf { it != "0" } ?: "") }
+    var lot by rememberSaveable { mutableStateOf(initial?.lotSize ?: "") }
+    var notes by rememberSaveable { mutableStateOf(initial?.notes ?: "") }
+    var reason by rememberSaveable { mutableStateOf("") }
     var errors by rememberSaveable { mutableStateOf(listOf<String>()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add transaction") },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                intro?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("FUT", "CE", "PE", "EQ").forEach { FilterChip(type == it, { type = it }, label = { Text(it) }) }
                 }
@@ -79,12 +88,13 @@ fun TransactionDialog(onDismiss: () -> Unit, onSave: (TransactionDraft) -> List<
                 Field("Brokerage and charges (total)", charges, { charges = it }, number = true)
                 if (type != "EQ") Field("Lot size", lot, { lot = it }, number = true)
                 Field("Notes", notes, { notes = it })
+                if (reasonRequired) Field("Reason for change (required)", reason, { reason = it })
                 errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                errors = onSave(TransactionDraft(date, type, MarketKeys.UNDERLYING, expiry, strike, side, qty, price, charges, lot, notes))
+                errors = onSave(TransactionDraft(date, type, MarketKeys.UNDERLYING, expiry, strike, side, qty, price, charges, lot, notes), reason.trim())
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
@@ -180,4 +190,75 @@ fun ExpiryPayoffChart(p: PortfolioState) {
             drawLine(c, Offset(x(i - 1), y(ys[i - 1])), Offset(x(i), y(ys[i])), 4f)
         }
     }
+}
+
+
+/** Prefill for a new trade in an existing position: same contract, [side] chosen by the caller. */
+fun draftFor(p: Position, side: String, qty: Int? = null) = TransactionDraft(
+    date = LocalDate.now(IST).toString(),
+    type = when (p.instrument.type) {
+        `in`.smkt.vimana.core.market.InstrumentType.FUTURE -> "FUT"
+        `in`.smkt.vimana.core.market.InstrumentType.CALL -> "CE"
+        `in`.smkt.vimana.core.market.InstrumentType.PUT -> "PE"
+        `in`.smkt.vimana.core.market.InstrumentType.EQUITY -> "EQ"
+    },
+    expiry = p.instrument.expiry?.toString() ?: "",
+    strike = p.instrument.strike?.let { IndianFormat.price(it).replace(",", "") } ?: "",
+    side = side, quantity = qty?.toString() ?: "", price = "", lotSize = p.instrument.lotSize.toString(),
+)
+
+/** Prefill for correcting a stored trade. */
+fun draftFor(t: TransactionEntity): TransactionDraft {
+    val i = t.instrument()
+    return draftFor(Position(i, emptyList(), Paise.ZERO, Paise.ZERO, LocalDate.ofEpochDay(t.tradeEpochDay)), t.side, t.quantity).copy(
+        date = LocalDate.ofEpochDay(t.tradeEpochDay).toString(),
+        price = IndianFormat.price(Paise(t.pricePaise)).replace(",", ""),
+        charges = IndianFormat.price(Paise(t.chargesPaise)).replace(",", ""),
+        notes = t.notes,
+    )
+}
+
+@Composable
+fun RemovePositionDialog(p: Position, trades: Int, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var reason by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Remove position?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${p.instrument.label}: voids its $trades trade(s). Use this for entries made by mistake. " +
+                    "To record that you actually exited, use Close instead, so the P&L counts.", style = MaterialTheme.typography.bodySmall)
+                Text("The trades stay in history and the audit log.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Field("Reason (required)", reason, { reason = it })
+            }
+        },
+        confirmButton = { TextButton(enabled = reason.isNotBlank(), onClick = { onConfirm(reason.trim()) }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun CarriedLossDialog(current: Paise?, onDismiss: () -> Unit, onSave: (LocalDate, Paise, String) -> Unit) {
+    var amount by rememberSaveable { mutableStateOf(current?.let { IndianFormat.price(it).replace(",", "") } ?: "") }
+    var date by rememberSaveable { mutableStateOf(LocalDate.now(IST).toString()) }
+    var note by rememberSaveable { mutableStateOf("") }
+    val a = runCatching { Paise.of(amount.removePrefix("-")) }.getOrNull()?.takeIf { it.value > 0 }
+    val d = TransactionDraft.parseDate(date)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (current == null) "Set lifetime loss" else "Update lifetime loss") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Your total net loss so far, after charges, that is not already entered as trades here. Vimana tracks everything you realise from this date towards getting it back to zero.",
+                    style = MaterialTheme.typography.bodySmall)
+                Field("Loss so far (₹, positive)", amount, { amount = it }, number = true)
+                Field("As of date (YYYY-MM-DD)", date, { date = it })
+                Field("Note (optional, e.g. broker P&L to Nov 2026)", note, { note = it })
+                if (current != null) Text("Saving replaces the earlier figure; the old one stays in the audit log.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(enabled = a != null && d != null, onClick = { onSave(d!!, a!!, note.trim()) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

@@ -1,5 +1,9 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +86,11 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     var adjusting by rememberSaveable { mutableStateOf(false) }
     var voiding by remember { mutableStateOf<TransactionEntity?>(null) }
     var settling by remember { mutableStateOf<Position?>(null) }
+    var acting by remember { mutableStateOf<Position?>(null) }
+    var prefill by remember { mutableStateOf<Pair<String, `in`.smkt.vimana.core.portfolio.TransactionDraft>?>(null) }
+    var editing by remember { mutableStateOf<TransactionEntity?>(null) }
+    var removing by remember { mutableStateOf<Position?>(null) }
+    var settingLoss by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) context.contentResolver.openInputStream(uri)?.use { vm.import(it.readBytes().decodeToString()) }
@@ -103,20 +112,47 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                     }
                 }
                 if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
-                item { PositionsCard(p) }
+                item { RecoveryCard(p.lossRecovery, onSet = { settingLoss = true }) }
+                item { PositionsCard(p, onOpen = { acting = it }) }
                 if (p.rollovers.isNotEmpty()) item { RolloverCard(p) }
                 if (p.hedge != null) item { HedgeCard(p) }
                 if (p.finder != null) item { HedgeFinderCard(p) }
                 if (p.stress != null) item { StressCard(p) }
                 item { PlansCard(plans, onNew = { planning = true }, onExit = { exiting = it }, onNote = { noting = it }) }
                 item { PerformanceCard(plans) }
-                item { HistoryCard(p.transactions, onVoid = { voiding = it }, onAdjust = { adjusting = true }) }
+                item { HistoryCard(p.transactions, onVoid = { voiding = it }, onEdit = { editing = it }, onAdjust = { adjusting = true }) }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 
-    if (adding) TransactionDialog(onDismiss = { adding = false }, onSave = { d -> vm.add(d).also { if (it.isEmpty()) adding = false } })
+    if (adding) TransactionDialog(onDismiss = { adding = false }, onSave = { d, _ -> vm.add(d).also { if (it.isEmpty()) adding = false } })
+    prefill?.let { (title, draft) ->
+        TransactionDialog(onDismiss = { prefill = null }, onSave = { d, _ -> vm.add(d).also { if (it.isEmpty()) prefill = null } },
+            title = title, initial = draft, intro = "Enter the price you traded at. Recorded as a new trade; earlier trades are unchanged.")
+    }
+    editing?.let { t ->
+        TransactionDialog(onDismiss = { editing = null }, onSave = { d, r -> vm.edit(t.id, d, r).also { if (it.isEmpty()) editing = null } },
+            title = "Edit trade", initial = draftFor(t), reasonRequired = true,
+            intro = "The original is voided and kept in history; the corrected trade replaces it in all P&L.")
+    }
+    val st = (state as? Loadable.Ready)?.value
+    acting?.let { pos ->
+        PositionSheet(
+            pos, trades = st?.transactions?.filter { it.instrumentKey == pos.instrument.key }.orEmpty(),
+            onDismiss = { acting = null },
+            onAddMore = { acting = null; prefill = "Add to position" to draftFor(pos, if (pos.isLong) "BUY" else "SELL") },
+            onClose = { acting = null; prefill = "Close position" to draftFor(pos, if (pos.isLong) "SELL" else "BUY", kotlin.math.abs(pos.netQty)) },
+            onEdit = { t -> acting = null; editing = t },
+            onRemove = { acting = null; removing = pos },
+        )
+    }
+    removing?.let { pos ->
+        val n = st?.transactions?.count { it.instrumentKey == pos.instrument.key } ?: 0
+        RemovePositionDialog(pos, n, onDismiss = { removing = null }, onConfirm = { r -> vm.removePosition(pos.instrument.key, r); removing = null })
+    }
+    if (settingLoss) CarriedLossDialog(st?.lossRecovery?.startingLoss?.takeIf { it.value > 0 }, onDismiss = { settingLoss = false },
+        onSave = { d, a, n -> vm.setCarriedLoss(d, a, n); settingLoss = false })
     voiding?.let { t -> VoidDialog(t, onDismiss = { voiding = null }, onConfirm = { reason -> vm.void(t.id, reason); voiding = null }) }
     settling?.let { pos -> SettleDialog(pos, onDismiss = { settling = null }, onConfirm = { price -> vm.settle(pos, price); settling = null }) }
     if (planning) PlanDialog(onDismiss = { planning = false }, onSave = { f -> vm.createPlan(f).also { if (it.isEmpty()) planning = false } })
@@ -161,15 +197,18 @@ private fun SummaryCard(p: PortfolioState) {
 }
 
 @Composable
-private fun PositionsCard(p: PortfolioState) {
+private fun PositionsCard(p: PortfolioState, onOpen: (Position) -> Unit) {
     SectionCard("Positions", trailing = p.summary.valuations.size.takeIf { it > 0 }?.let { "$it open" }) {
         if (p.summary.valuations.isEmpty()) { Note("No open positions."); return@SectionCard }
+        Note("Tap a position to add, close, edit or remove.")
         val colors = LocalVimanaColors.current
         p.summary.valuations.forEachIndexed { i, v ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val pos = v.position
             val lots = kotlin.math.abs(pos.netQty).toDouble() / pos.instrument.lotSize
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                .clickable(onClickLabel = "Manage position") { onOpen(pos) }
+                .padding(vertical = 6.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill(if (pos.isLong) "Long" else "Short", if (pos.isLong) colors.gain else colors.loss, if (pos.isLong) colors.gainSoft else colors.lossSoft)
@@ -290,7 +329,7 @@ private fun StressCard(p: PortfolioState) {
 }
 
 @Composable
-private fun HistoryCard(txns: List<TransactionEntity>, onVoid: (TransactionEntity) -> Unit, onAdjust: () -> Unit) {
+private fun HistoryCard(txns: List<TransactionEntity>, onVoid: (TransactionEntity) -> Unit, onEdit: (TransactionEntity) -> Unit, onAdjust: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     SectionCard("Trade history", trailing = "${txns.size} entries") {
         Row {
@@ -306,6 +345,7 @@ private fun HistoryCard(txns: List<TransactionEntity>, onVoid: (TransactionEntit
                     Text("${LocalDate.ofEpochDay(t.tradeEpochDay)} · charges ${rs(Paise(t.chargesPaise))} · ${t.source.lowercase()}${if (t.kind != "TRADE") " · expiry settlement" else ""}${if (t.notes.isNotBlank()) " · ${t.notes}" else ""}",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                TextButton(onClick = { onEdit(t) }) { Text("Edit") }
                 TextButton(onClick = { onVoid(t) }) { Text("Void") }
             }
         }
@@ -316,3 +356,94 @@ private fun HistoryCard(txns: List<TransactionEntity>, onVoid: (TransactionEntit
 @Composable
 internal fun Note(text: String) =
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PositionSheet(
+    pos: Position, trades: List<TransactionEntity>, onDismiss: () -> Unit,
+    onAddMore: () -> Unit, onClose: () -> Unit, onEdit: (TransactionEntity) -> Unit, onRemove: () -> Unit,
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(pos.instrument.label, style = MaterialTheme.typography.titleLarge)
+            Text("${if (pos.isLong) "Long" else "Short"} ${kotlin.math.abs(pos.netQty)} qty · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onAddMore, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Add more") }
+                OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Close / reduce") }
+            }
+            Text("Trades in this position", style = MaterialTheme.typography.titleSmall)
+            trades.forEach { t ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${t.side} ${t.quantity} @ ${px(Paise(t.pricePaise))}", style = MaterialTheme.typography.bodyMedium.merge(NumberStyle))
+                        Text("${LocalDate.ofEpochDay(t.tradeEpochDay)} · charges ${rs(Paise(t.chargesPaise))}", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { onEdit(t) }) { Text("Edit") }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            TextButton(onClick = onRemove) { Text("Remove position (entered by mistake)", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+@Composable
+private fun RecoveryCard(r: `in`.smkt.vimana.core.accounting.LossRecovery, onSet: () -> Unit) {
+    val colors = LocalVimanaColors.current
+    SectionCard("Loss recovery", trailing = r.startDate?.let { "since $it" }) {
+        if (r.startingLoss.value == 0L && r.remainingRealised.value == 0L) {
+            Note("Enter your lifetime loss so far and Vimana will track every rupee you recover until it reaches zero.")
+            Button(onClick = onSet, shape = MaterialTheme.shapes.medium) { Text("Set lifetime loss") }
+            return@SectionCard
+        }
+        if (r.goalReached) {
+            Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
+        } else {
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text("Still to recover", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(rs(r.remainingRealised) ?: "", style = MaterialTheme.typography.headlineSmall.merge(NumberStyle), color = colors.loss)
+            }
+        }
+        r.progress?.let { pr ->
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { pr.toFloat() }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(MaterialTheme.shapes.small),
+                color = colors.gain, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
+            )
+            Text("${"%.1f".format(pr * 100)}% recovered", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        StatGrid(buildList {
+            if (r.startingLoss.value > 0) add { m -> StatTile("Starting loss", rs(r.startingLoss), m) }
+            add { m -> StatTile("Recovered so far", IndianFormat.rupees(r.recoveredSoFar, showPaise = false, signed = true), m) }
+            add { m -> StatTile("If open trades closed now", r.remainingIncludingOpen?.let { if (it.value == 0L) "Zero left" else "${rs(it)} left" }, m) }
+            r.averageMonthly?.let { a -> add { m -> StatTile("Average per month", IndianFormat.rupees(a, showPaise = false, signed = true), m) } }
+        })
+        r.monthsAtAverage?.let { Note("At the recent monthly average, about $it month(s) to zero. This is arithmetic on your results, not a forecast.") }
+        if (r.averageMonthly != null && r.averageMonthly!!.value <= 0 && !r.goalReached) Note("Recent months are not reducing the loss yet.")
+        if (r.monthly.isNotEmpty()) MonthlyBars(r.monthly)
+        TextButton(onClick = onSet) { Text(if (r.startingLoss.value > 0) "Update lifetime loss" else "Set lifetime loss") }
+    }
+}
+
+@Composable
+private fun MonthlyBars(months: List<Pair<java.time.YearMonth, Paise>>) {
+    val colors = LocalVimanaColors.current
+    val max = months.maxOf { kotlin.math.abs(it.second.value) }.coerceAtLeast(1)
+    val fmt = java.time.format.DateTimeFormatter.ofPattern("MMM")
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Realised by month", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        months.forEach { (ym, v) ->
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(ym.format(fmt), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(36.dp))
+                Box(Modifier.weight(1f).height(10.dp)) {
+                    Box(Modifier.fillMaxWidth(kotlin.math.abs(v.value).toFloat() / max).height(10.dp)
+                        .background(if (v.value >= 0) colors.gain else colors.loss, MaterialTheme.shapes.extraSmall))
+                }
+                Text(IndianFormat.rupees(v, showPaise = false, signed = true), style = MaterialTheme.typography.labelMedium.merge(NumberStyle),
+                    color = pnlColor(v), modifier = Modifier.width(96.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            }
+        }
+    }
+}

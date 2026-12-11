@@ -70,4 +70,38 @@ class PortfolioRepositoryTest {
         repo.addAdjustment(LocalDate.now(), Paise.of("-43900"), "History")
         assertEquals(Paise.of("-43900"), repo.state.first().summary.lifetimeRealised)
     }
+
+    @Test fun editVoidsOriginalAndInsertsCorrection() = runTest {
+        repo.import(csv)
+        val fut = db.transactions().observeActive().first().first { it.instrumentType == "FUTURE" }
+        val corrected = `in`.smkt.vimana.ui.portfolio.draftFor(fut).copy(price = "4900").validate()
+            as `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok
+        repo.edit(fut.id, corrected.transaction, "wrong price")
+        val active = db.transactions().observeActive().first()
+        assertEquals(2, active.size)
+        assertEquals(490000L, active.first { it.instrumentType == "FUTURE" }.pricePaise)
+        val old = db.transactions().byId(fut.id)!!
+        assertTrue(old.voided)
+        assertEquals("Edited: wrong price", old.voidReason)
+    }
+
+    @Test fun removePositionVoidsAllItsTrades() = runTest {
+        repo.import(csv)
+        val key = "HAL:PUT:$expiry:440000"
+        assertEquals(1, repo.removePosition(key, "entered by mistake"))
+        val s = repo.state.first()
+        assertTrue(s.summary.valuations.none { it.position.instrument.key == key })
+        assertEquals(1, s.summary.valuations.size)
+    }
+
+    @Test fun carriedForwardLossIsTrackedAndReplaced() = runTest {
+        repo.setCarriedForwardLoss(LocalDate.now().minusDays(3), Paise.of("250000"), "to date")
+        var r = repo.state.first().lossRecovery
+        assertEquals(Paise.of("250000"), r.startingLoss)
+        assertEquals(Paise.of("250000"), r.remainingRealised)
+        repo.setCarriedForwardLoss(LocalDate.now().minusDays(3), Paise.of("200000"), "")
+        r = repo.state.first().lossRecovery
+        assertEquals(Paise.of("200000"), r.startingLoss)
+        assertEquals(1, db.adjustments().observeActive().first().size)
+    }
 }

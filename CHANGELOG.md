@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 (2026-12-11)
+- Tap a position to Add more, Close/reduce (prefilled opposite trade), Edit any of its trades, or Remove it.
+- Edit = original trade voided with the reason and a corrected copy recorded (audited). Remove = all its trades voided with a reason. Nothing is overwritten.
+- Trade history: Edit button next to Void.
+- Loss recovery card: set your lifetime loss so far; tracks still-to-recover, % recovered, recovered so far, remaining if open trades closed now, monthly realised bars, average per month and months to zero at that average.
+
 ## 0.11.0 (2026-12-11)
 - Redesign: cleaner cards, rounded shapes, larger numbers, consistent gain/loss colours.
 - New Light theme (Settings > Appearance). Dark stays the default; AMOLED unchanged. System bar icons follow the theme.

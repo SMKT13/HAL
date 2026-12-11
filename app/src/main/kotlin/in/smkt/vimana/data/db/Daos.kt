@@ -58,6 +58,36 @@ interface TransactionDao {
         if (changed) audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "VOID", detail = reason))
         return changed
     }
+
+    /**
+     * Correcting a trade: the original is voided (kept, with the reason) and the corrected copy
+     * inserted, in one database transaction. History stays visible; nothing is overwritten.
+     */
+    @Transaction
+    suspend fun replaceWithAudit(oldId: Long, replacement: TransactionEntity, reason: String, now: Long): Long {
+        require(reason.isNotBlank()) { "A reason is required to edit a transaction" }
+        check(markVoided(oldId, "Edited: $reason") == 1) { "Transaction $oldId is already voided" }
+        audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = oldId, action = "VOID", detail = "Edited: $reason"))
+        val id = insert(replacement)
+        audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "CREATE",
+            detail = "Replaces #$oldId: ${replacement.side} ${replacement.quantity} ${replacement.instrumentKey} @ ${replacement.pricePaise}p"))
+        return id
+    }
+
+    /** Removes a position by voiding every active trade in it, each with the reason. Returns the count. */
+    @Transaction
+    suspend fun voidInstrumentWithAudit(instrumentKey: String, reason: String, now: Long): Int {
+        require(reason.isNotBlank()) { "A reason is required to remove a position" }
+        var n = 0
+        activeIdsFor(instrumentKey).forEach { id -> if (voidWithAudit(id, "Position removed: $reason", now)) n++ }
+        return n
+    }
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun byId(id: Long): TransactionEntity?
+
+    @Query("SELECT id FROM transactions WHERE instrumentKey = :key AND voided = 0")
+    suspend fun activeIdsFor(key: String): List<Long>
 }
 
 @Dao
@@ -67,6 +97,9 @@ interface AdjustmentDao {
 
     @Insert
     suspend fun insert(a: RealisedAdjustmentEntity): Long
+
+    @Query("UPDATE realised_adjustments SET voided = 1 WHERE id = :id AND voided = 0")
+    suspend fun markVoided(id: Long): Int
 }
 
 @Dao

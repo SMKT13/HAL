@@ -160,6 +160,35 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
             }
         }
 
+    fun edit(oldId: Long, draft: `in`.smkt.vimana.core.portfolio.TransactionDraft, reason: String): List<String> {
+        if (reason.isBlank()) return listOf("Give a reason for the change; it is kept in the audit log")
+        return when (val r = draft.validate()) {
+            is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Invalid -> r.errors
+            is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok -> {
+                viewModelScope.launch {
+                    runCatching { c.portfolio.edit(oldId, r.transaction, reason) }
+                        .onSuccess { messages.send("Trade corrected. The original is kept in history as voided.") }
+                        .onFailure { messages.send(it.message ?: "Could not edit") }
+                }
+                emptyList()
+            }
+        }
+    }
+
+    fun removePosition(key: String, reason: String) = viewModelScope.launch {
+        val n = c.portfolio.removePosition(key, reason)
+        messages.send(if (n > 0) "Position removed ($n trade(s) voided, kept in history)" else "Nothing to remove")
+    }
+
+    fun setCarriedLoss(date: java.time.LocalDate, loss: `in`.smkt.vimana.core.money.Paise, note: String) = viewModelScope.launch {
+        runCatching { c.portfolio.setCarriedForwardLoss(date, loss, note) }
+            .onSuccess { messages.send("Lifetime loss saved") }.onFailure { messages.send(it.message ?: "Could not save") }
+    }
+
+    fun voidAdjustment(id: Long, reason: String) = viewModelScope.launch {
+        c.portfolio.voidAdjustment(id, reason); messages.send("Entry removed (kept in audit log)")
+    }
+
     fun void(id: Long, reason: String) = viewModelScope.launch {
         messages.send(if (c.portfolio.void(id, reason)) "Transaction voided" else "Already voided")
     }
