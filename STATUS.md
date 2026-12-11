@@ -31,11 +31,12 @@ Single authoritative status. Updated after each increment.
 
 ## Verified on device
 - 2026-12-11: 0.2.1 release APK installed on Poco X4 Pro (HyperOS) via File Manager. Launches without crashing, all tabs and Settings open, AMOLED theme switches. Opening Portfolio opens the SQLCipher database, so encryption + Keystore key work on device (owner-reported).
+- 2026-12-11: 0.5.1 Gemini key saved and Ask Vimana answers with Gemini (owner-reported).
 - 2026-12-11: 0.4.0 connected to the real Upstox API with the owner's Analytics token; refresh works (owner-reported).
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
-- Gemini against the real API: Save and test returned 503 (service unavailable) on 0.5.0, 2026-12-11; 0.5.1 retries 429/5xx with backoff and checks the key via model metadata.
+
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
 
 ## Open defects
