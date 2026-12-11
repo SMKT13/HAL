@@ -1,32 +1,37 @@
-# HAL Atlas: project status
+# Vimana: project status
+
+Renamed from HAL Atlas on 2026-12-11 at the owner's request (app name, package and logo).
 
 Single authoritative status. Updated after each increment.
 
 | Item | Value |
 |---|---|
-| Package | `in.smkt.halatlas` (standalone; unrelated to legacy `in.smkt.haldesk`) |
-| Version | 0.1.0 (versionCode 1) |
+| Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
+| Version | 0.2.0 (versionCode 2) |
+| Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 26 |
-| Database | Room v1, SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
+| Database | Room v2 (auto-migration 1→2 tested), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
 
 ## Stage progress
 | Stage | State |
 |---|---|
 | 1 Foundation | Done: project, build, encrypted DB, navigation (3 tabs), dark/AMOLED theme, settings |
-| 2 Analysis | Core calculations done (indicators, assessment, derivatives summary). UI and data feeds not started |
+| 2 Analysis | UI done (chart 1D–1Y candle/line + overlays, assessment, technicals, F&O + chain, fundamentals, news) reading stored data. Data feeds not started |
 | 3 Portfolio | Core done (accounting, hedge, payoff, stress, hedge finder, strategy compliance). Summary card wired. Entry/import UI not started |
-| 4 Ask Atlas | Not started |
+| 4 Ask Vimana | Not started |
 | 5 Upstox | Not started |
 | 6 QA | Not started |
 | 7 Release | Not started |
 
 ## Verified (commands actually run)
-- `./gradlew :core:test`: 72 tests, 0 failures (includes spec accounting fixture).
-- `./gradlew :app:testDebugUnitTest`: 3 Robolectric DB tests, 0 failures.
-- `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.halatlas`, label "HAL Atlas".
+- `./gradlew :core:test`: 80 tests, 0 failures (includes spec accounting fixture).
+- `./gradlew :app:testDebugUnitTest`: 4 Robolectric tests (DB + migration 1→2), 0 failures.
+- `./gradlew :app:assembleRelease`: signed release APK; `apksigner verify` passes (v2), certificate matches the keystore.
+- `./gradlew :app:assembleDebug`: succeeds; `aapt2` shows package `in.smkt.vimana`, label "Vimana".
 
 ## Not yet verified
 - App has not been launched on a device or emulator (build machine has no KVM).
+- Release build uses R8 minification; it has not been run on a device, so a crash from shrinking is still possible.
 - SQLCipher encryption is not exercised by JVM tests (native library); needs on-device test.
 
 ## Open defects
@@ -35,6 +40,6 @@ Single authoritative status. Updated after each increment.
 ## Outstanding requirements
 - Analysis UI: charts (candlestick/line, 1D–1Y, overlays), technicals, F&O, fundamentals, news.
 - Portfolio UI: transaction entry, CSV import, positions, hedge, hedge finder, stress, rollover, journal, performance.
-- Ask Atlas: context engine, Standard/Deep Research, Gemini (opt-in), consent, history.
+- Ask Vimana: context engine, Standard/Deep Research, Gemini (opt-in), consent, history.
 - Upstox read-only OAuth, quotes, candles, instruments, option chain, WebSocket, WorkManager refresh.
 - Backup/restore, Room migration tests, TalkBack and device testing, release signing and verification.

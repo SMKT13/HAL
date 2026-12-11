@@ -1,0 +1,149 @@
+package `in`.smkt.vimana.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TransactionDao {
+    @Query("SELECT * FROM transactions WHERE voided = 0 ORDER BY tradeEpochDay, id")
+    fun observeActive(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions ORDER BY tradeEpochDay, id")
+    suspend fun all(): List<TransactionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(t: TransactionEntity): Long
+
+    /** Inserts, skipping rows whose (source, externalRef) already exists. Returns new row ids (-1 for skipped). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnoringDuplicates(t: List<TransactionEntity>): List<Long>
+
+    @Query("UPDATE transactions SET voided = 1, voidReason = :reason WHERE id = :id AND voided = 0")
+    suspend fun markVoided(id: Long, reason: String): Int
+
+    @Insert
+    suspend fun audit(e: AuditEntryEntity): Long
+
+    @Transaction
+    suspend fun insertWithAudit(t: TransactionEntity, now: Long): Long {
+        val id = insert(t)
+        audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "CREATE", detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source}"))
+        return id
+    }
+
+    @Transaction
+    suspend fun voidWithAudit(id: Long, reason: String, now: Long): Boolean {
+        require(reason.isNotBlank()) { "A reason is required to void a transaction" }
+        val changed = markVoided(id, reason) == 1
+        if (changed) audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "VOID", detail = reason))
+        return changed
+    }
+}
+
+@Dao
+interface AdjustmentDao {
+    @Query("SELECT * FROM realised_adjustments WHERE voided = 0 ORDER BY epochDay, id")
+    fun observeActive(): Flow<List<RealisedAdjustmentEntity>>
+
+    @Insert
+    suspend fun insert(a: RealisedAdjustmentEntity): Long
+}
+
+@Dao
+interface TradePlanDao {
+    @Query("SELECT * FROM trade_plans ORDER BY entryTimeMillis DESC")
+    fun observeAll(): Flow<List<TradePlanEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(p: TradePlanEntity): Long
+}
+
+@Dao
+interface JournalDao {
+    @Query("SELECT * FROM journal_entries WHERE tradePlanId = :planId ORDER BY atMillis")
+    fun observeForPlan(planId: Long): Flow<List<JournalEntryEntity>>
+
+    @Insert
+    suspend fun insert(e: JournalEntryEntity): Long
+}
+
+@Dao
+interface AuditDao {
+    @Query("SELECT * FROM audit_log ORDER BY atMillis DESC, id DESC")
+    fun observeAll(): Flow<List<AuditEntryEntity>>
+}
+
+@Dao
+interface MarketDao {
+    @Query("SELECT * FROM quotes")
+    fun observeQuotes(): Flow<List<QuoteEntity>>
+
+    @Upsert
+    suspend fun upsertQuotes(q: List<QuoteEntity>)
+
+    @Query("SELECT * FROM candles WHERE instrumentKey = :key AND interval = :interval ORDER BY timeMillis")
+    fun observeCandles(key: String, interval: String): Flow<List<CandleEntity>>
+
+    @Upsert
+    suspend fun upsertCandles(c: List<CandleEntity>)
+}
+
+@Dao
+interface AnnouncementDao {
+    @Query("SELECT * FROM announcements ORDER BY priority, publishedAtMillis DESC LIMIT :limit")
+    fun observeTop(limit: Int): Flow<List<AnnouncementEntity>>
+
+    @Query("SELECT * FROM announcements WHERE saved = 1 ORDER BY publishedAtMillis DESC")
+    fun observeSaved(): Flow<List<AnnouncementEntity>>
+
+    /** New items only: an existing id keeps its saved flag. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNew(a: List<AnnouncementEntity>)
+
+    @Query("UPDATE announcements SET saved = :saved WHERE id = :id")
+    suspend fun setSaved(id: String, saved: Boolean)
+}
+
+@Dao
+interface ChatDao {
+    @Query("SELECT * FROM chat_messages WHERE conversationId = :conversationId ORDER BY atMillis, id")
+    fun observeConversation(conversationId: Long): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT DISTINCT conversationId FROM chat_messages ORDER BY conversationId DESC")
+    fun observeConversationIds(): Flow<List<Long>>
+
+    @Insert
+    suspend fun insert(m: ChatMessageEntity): Long
+
+    @Query("DELETE FROM chat_messages WHERE conversationId = :conversationId")
+    suspend fun deleteConversation(conversationId: Long)
+
+    @Query("DELETE FROM chat_messages")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface DerivativesDao {
+    /** Rows of the most recent snapshot for the nearest stored expiry on or after [todayEpochDay]. */
+    @Query("""
+        SELECT * FROM option_chain WHERE underlying = :underlying
+          AND expiryEpochDay = (SELECT MIN(expiryEpochDay) FROM option_chain WHERE underlying = :underlying AND expiryEpochDay >= :todayEpochDay)
+          AND asOfMillis = (SELECT MAX(asOfMillis) FROM option_chain WHERE underlying = :underlying
+                AND expiryEpochDay = (SELECT MIN(expiryEpochDay) FROM option_chain WHERE underlying = :underlying AND expiryEpochDay >= :todayEpochDay))
+        ORDER BY strikePaise""")
+    fun observeLatestChain(underlying: String, todayEpochDay: Long): Flow<List<OptionChainRowEntity>>
+
+    @Upsert
+    suspend fun upsertChain(rows: List<OptionChainRowEntity>)
+
+    @Query("SELECT * FROM fundamentals ORDER BY metric, period DESC")
+    fun observeFundamentals(): Flow<List<FundamentalEntity>>
+
+    @Upsert
+    suspend fun upsertFundamentals(f: List<FundamentalEntity>)
+}

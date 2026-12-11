@@ -8,17 +8,17 @@ plugins {
 }
 
 android {
-    namespace = "in.smkt.halatlas"
+    namespace = "in.smkt.vimana"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
-        applicationId = "in.smkt.halatlas"
+        applicationId = "in.smkt.vimana"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -27,13 +27,13 @@ android {
         rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
     }
     fun secret(key: String, env: String): String? = signingProps.getProperty(key) ?: System.getenv(env)
-    val releaseStore = secret("storeFile", "HALATLAS_STORE_FILE")
+    val releaseStore = secret("storeFile", "VIMANA_STORE_FILE")
     signingConfigs {
         if (releaseStore != null) create("release") {
             storeFile = file(releaseStore)
-            storePassword = secret("storePassword", "HALATLAS_STORE_PASSWORD")
-            keyAlias = secret("keyAlias", "HALATLAS_KEY_ALIAS")
-            keyPassword = secret("keyPassword", "HALATLAS_KEY_PASSWORD")
+            storePassword = secret("storePassword", "VIMANA_STORE_PASSWORD")
+            keyAlias = secret("keyAlias", "VIMANA_KEY_ALIAS")
+            keyPassword = secret("keyPassword", "VIMANA_KEY_PASSWORD")
         }
     }
 

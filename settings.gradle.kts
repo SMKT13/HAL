@@ -21,7 +21,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HAL-Atlas"
+rootProject.name = "Vimana"
 
 // :core is pure Kotlin/JVM (calculations, accounting, risk) and always builds.
 include(":core")

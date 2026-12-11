@@ -1,6 +1,6 @@
 <resources>
-    <style name="Theme.HalAtlas" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/atlas_background</item>
+    <style name="Theme.Vimana" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/vimana_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

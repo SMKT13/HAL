@@ -1,7 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Stylised "A" with a rising chart stroke. -->
-    <path android:fillColor="#FFE8EEF6" android:pathData="M54,30 L74,78 L66,78 L61.5,67 L46.5,67 L42,78 L34,78 Z M49,60 L59,60 L54,47.5 Z" />
+    <!-- Vimana: a delta-wing aircraft climbing, leaving a rising price trail. -->
     <path android:strokeColor="#FF4FC3F7" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M30,70 L44,58 L56,63 L78,40" />
+        android:pathData="M23,85 L29,79 L33,82 L39,73" />
+    <group android:pivotX="54" android:pivotY="54" android:rotation="45">
+        <path android:fillColor="#FFE8EEF6"
+            android:pathData="M54,28 L58,44 L76,66 L58,61 L58,72 L63,78 L54,76 L45,78 L50,72 L50,61 L32,66 L50,44 Z" />
+    </group>
 </vector>

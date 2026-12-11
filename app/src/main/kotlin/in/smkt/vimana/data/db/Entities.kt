@@ -1,0 +1,166 @@
+package `in`.smkt.vimana.data.db
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * Transactions are append-only. A wrong entry is voided (with a reason and an audit record),
+ * never edited or deleted, so history can always be reconstructed.
+ */
+@Entity(
+    tableName = "transactions",
+    indices = [Index("instrumentKey"), Index("tradeEpochDay"), Index(value = ["source", "externalRef"], unique = true)],
+)
+data class TransactionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val instrumentKey: String,
+    val underlying: String,
+    val instrumentType: String,
+    val expiryEpochDay: Long?,
+    val strikePaise: Long?,
+    val lotSize: Int,
+    val side: String,
+    val quantity: Int,
+    val pricePaise: Long,
+    val tradeEpochDay: Long,
+    val chargesPaise: Long,
+    val kind: String,
+    val notes: String,
+    val tradePlanId: Long?,
+    /** MANUAL, CSV or BROKER. */
+    val source: String,
+    /** Broker trade id or CSV row hash, used to prevent duplicate imports. Null for manual entries. */
+    val externalRef: String?,
+    val createdAtMillis: Long,
+    val voided: Boolean = false,
+    val voidReason: String? = null,
+)
+
+@Entity(tableName = "realised_adjustments")
+data class RealisedAdjustmentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val epochDay: Long,
+    val amountPaise: Long,
+    val note: String,
+    val createdAtMillis: Long,
+    val voided: Boolean = false,
+)
+
+/** Original plan values; never modified after creation. */
+@Entity(tableName = "trade_plans")
+data class TradePlanEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val strategyVersion: String,
+    val setup: String,
+    val direction: String,
+    val instrumentKey: String,
+    val entryPaise: Long,
+    val stopLossPaise: Long?,
+    val target1Paise: Long?,
+    val target2Paise: Long?,
+    val entryTimeMillis: Long,
+    val notes: String,
+    val createdAtMillis: Long,
+)
+
+@Entity(tableName = "journal_entries", indices = [Index("tradePlanId")])
+data class JournalEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val tradePlanId: Long?,
+    val atMillis: Long,
+    val text: String,
+)
+
+@Entity(tableName = "audit_log", indices = [Index("entity", "entityId")])
+data class AuditEntryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val atMillis: Long,
+    val entity: String,
+    val entityId: Long,
+    val action: String,
+    val detail: String,
+)
+
+@Entity(tableName = "candles", primaryKeys = ["instrumentKey", "interval", "timeMillis"])
+data class CandleEntity(
+    val instrumentKey: String,
+    val interval: String,
+    val timeMillis: Long,
+    val open: Double,
+    val high: Double,
+    val low: Double,
+    val close: Double,
+    val volume: Long,
+    val openInterest: Long?,
+    val source: String,
+    val fetchedAtMillis: Long,
+)
+
+@Entity(tableName = "quotes")
+data class QuoteEntity(
+    @PrimaryKey val instrumentKey: String,
+    val lastPaise: Long,
+    val previousClosePaise: Long?,
+    val volume: Long?,
+    val openInterest: Long?,
+    val previousOpenInterest: Long?,
+    val source: String,
+    val asOfMillis: Long,
+)
+
+@Entity(tableName = "announcements")
+data class AnnouncementEntity(
+    /** Stable hash of source + normalised title, so the same item from two feeds is stored once. */
+    @PrimaryKey val id: String,
+    val title: String,
+    val summary: String?,
+    val source: String,
+    /** 1 = official HAL, 2 = NSE/BSE, 3 = government/defence, 4 = financial news. */
+    val priority: Int,
+    val url: String?,
+    val publishedAtMillis: Long,
+    val saved: Boolean,
+    val fetchedAtMillis: Long,
+)
+
+@Entity(tableName = "chat_messages", indices = [Index("conversationId")])
+data class ChatMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val conversationId: Long,
+    /** USER or ASSISTANT. */
+    val role: String,
+    val text: String,
+    /** STANDARD or DEEP_RESEARCH. */
+    val mode: String,
+    /** Which provider produced the answer: LOCAL or GEMINI. */
+    val provider: String,
+    /** True if private portfolio data was sent to an external provider for this message. */
+    val sharedPortfolio: Boolean,
+    val atMillis: Long,
+)
+
+/** One strike of a stored option-chain snapshot. A snapshot is identified by (underlying, expiry, asOfMillis). */
+@Entity(tableName = "option_chain", primaryKeys = ["underlying", "expiryEpochDay", "asOfMillis", "strikePaise"])
+data class OptionChainRowEntity(
+    val underlying: String,
+    val expiryEpochDay: Long,
+    val asOfMillis: Long,
+    val strikePaise: Long,
+    val underlyingPaise: Long,
+    val lotSize: Int,
+    val callLtpPaise: Long?, val callOi: Long?, val callOiChange: Long?, val callVolume: Long?, val callIv: Double?,
+    val putLtpPaise: Long?, val putOi: Long?, val putOiChange: Long?, val putVolume: Long?, val putIv: Double?,
+    val source: String,
+)
+
+/** A reported fundamental value with its reporting period and source, e.g. ROE for FY2026. */
+@Entity(tableName = "fundamentals", primaryKeys = ["metric", "period"])
+data class FundamentalEntity(
+    val metric: String,
+    val period: String,
+    val value: Double,
+    val unit: String,
+    val source: String,
+    val asOfMillis: Long,
+)
