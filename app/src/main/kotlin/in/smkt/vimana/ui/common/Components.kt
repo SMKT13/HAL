@@ -40,7 +40,8 @@ fun SectionCard(title: String, modifier: Modifier = Modifier, trailing: String? 
 /** A label/value row. A null value is shown as "Unavailable", never as zero. */
 @Composable
 fun ValueRow(label: String, value: String?, valueColor: androidx.compose.ui.graphics.Color? = null) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // Merged so TalkBack reads "label, value" as one item.
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(
             value ?: "Unavailable",

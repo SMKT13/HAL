@@ -1,0 +1,115 @@
+package `in`.smkt.vimana
+
+import android.app.Application
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasScrollAction
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.data.db.VimanaDatabase
+import `in`.smkt.vimana.data.settings.ThemeMode
+import `in`.smkt.vimana.ui.VimanaUi
+import `in`.smkt.vimana.ui.theme.VimanaTheme
+import `in`.smkt.vimana.ui.vimanaViewModelFactory
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+
+/** Renders the real UI on an in-memory database and checks each screen plus basic accessibility. */
+@RunWith(RobolectricTestRunner::class)
+class ScreensTest {
+    @get:Rule val rule = createComposeRule()
+    private lateinit var db: VimanaDatabase
+    private lateinit var container: AppContainer
+    private val expiry = LocalDate.now().plusYears(1).withDayOfMonth(28)
+
+    @Before fun setUp() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
+        container = AppContainer(app) { db }
+        runBlocking {
+            container.portfolio.import("""
+                date,type,expiry,strike,side,quantity,price,lot_size
+                ${LocalDate.now()},FUT,$expiry,,BUY,300,4927.35,150
+                ${LocalDate.now()},PE,$expiry,4400,BUY,300,29.45,150
+            """.trimIndent())
+            db.market().upsertQuotes(listOf(
+                QuoteEntity("HAL:FUTURE:$expiry", 480520, null, null, null, null, "test", System.currentTimeMillis()),
+                QuoteEntity("HAL:PUT:$expiry:440000", 1000, null, null, null, null, "test", System.currentTimeMillis()),
+            ))
+        }
+        rule.setContent { VimanaTheme(ThemeMode.AMOLED) { VimanaUi(vimanaViewModelFactory(container)) } }
+    }
+    @After fun tearDown() = db.close()
+
+    private fun waitForText(t: String, substring: Boolean = true) =
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(t, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Every clickable element must have something for TalkBack to read. */
+    private fun assertClickablesLabelled() {
+        val unlabelled = mutableListOf<String>()
+        fun visit(n: SemanticsNode) {
+            val c = n.config
+            if (c.getOrNull(SemanticsActions.OnClick) != null) {
+                val text = c.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
+                val desc = c.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
+                val childText = n.children.joinToString { ch -> ch.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty() }
+                if (text.isBlank() && desc.isBlank() && childText.isBlank() && c.getOrNull(SemanticsProperties.EditableText) == null) unlabelled += n.toString()
+            }
+            n.children.forEach(::visit)
+        }
+        visit(rule.onRoot(useUnmergedTree = false).fetchSemanticsNode())
+        assertTrue("Unlabelled clickables: $unlabelled", unlabelled.isEmpty())
+    }
+
+    @Test fun analysisIsDefaultAndShowsUnavailableInsteadOfZero() {
+        waitForText("Market overview")
+        rule.onNodeWithText("Market overview").assertIsDisplayed()
+        assertTrue(rule.onAllNodesWithText("Unavailable").fetchSemanticsNodes().isNotEmpty())
+        assertClickablesLabelled()
+    }
+
+    @Test fun portfolioShowsFixturePnl() {
+        rule.onNodeWithText("Portfolio").performClick()
+        waitForText("42,480")
+        assertClickablesLabelled()
+    }
+
+    @Test fun askAnswersFromLocalData() {
+        rule.onNodeWithText("Ask Vimana").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("What is my open P&L?")
+        rule.onNodeWithText("Send").performClick()
+        waitForText("Answered on this device")
+        assertTrue(rule.onAllNodesWithText("42,480", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertClickablesLabelled()
+    }
+
+    @Test fun settingsHasDataSourcesAndBackup() {
+        rule.onNodeWithContentDescription("Settings").performClick()
+        waitForText("Upstox market data")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Backup and restore"))
+        rule.onNodeWithText("Backup and restore").assertIsDisplayed()
+        assertClickablesLabelled()
+    }
+}

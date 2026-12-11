@@ -1,1 +1,76 @@
-# HAL
+# Vimana
+
+Personal analysis and portfolio app for **Hindustan Aeronautics Ltd (HAL)** on NSE, for Android.
+Analytical and decision-support only: **Vimana never places, modifies or cancels orders.**
+
+Package `in.smkt.vimana` · minimum Android 7.0 (API 24) · signed release APKs.
+
+## What it does
+
+| Tab | Contents |
+|---|---|
+| **Analysis** (default) | Market overview (HAL spot, near futures, Nifty 50, India VIX), live prices while open, price chart 1D–1Y (candles or line, EMA20/50, SMA200, volume), daily Bullish/Neutral/Bearish assessment with facts kept separate from interpretation, technicals (RSI, MACD, EMAs, SMA200, volume, trend, support/resistance, momentum), F&O (basis, OI, PCR, IV, max pain, option chain), fundamentals, top news |
+| **Portfolio** | Summary, positions, transaction entry, CSV import (duplicate-safe), historical P&L, FIFO or weighted-average accounting, hedge analysis and payoff chart, hedge finder, stress test, rollover, recovery price, trade plans (SL/T1/T2) with compliance, journal, performance report |
+| **Ask Vimana** | Questions answered from data stored in the app; Standard and Deep Research modes; optional Gemini |
+
+Header: Notifications and Settings.
+
+## Getting started
+
+1. Install the APK: save it to **Downloads** first, then open it from the file manager (on Xiaomi/HyperOS phones installing straight from a chat app fails).
+2. **Settings → Upstox market data**: paste your Upstox **Analytics token** (read-only, valid one year) and tap **Save and test**.
+3. **Portfolio**: add trades by hand or import a CSV (format below). Add earlier realised P&L as a historical entry if you want lifetime figures.
+4. Optional: **Settings → Gemini**: paste an API key from Google AI Studio and turn on *Use Gemini for answers*.
+5. **Settings → Backup and restore**: create a backup after entering your history, and keep the password.
+
+## Data sources
+
+| Source | Used for | Notes |
+|---|---|---|
+| Upstox (Analytics token) | Quotes, live feed, candles, option chain, fundamentals, news | Primary. Read-only. Cannot read Upstox holdings or trades (Upstox requires a static IP for that). |
+| NSE official MCP (`mcp.nseindia.in`) | Delayed quotes and daily history | Backup only, when Upstox fails or no token is saved. Labelled "NSE (delayed)". Personal, informational use. |
+| Google Gemini | Ask Vimana answers | Optional. Off until you add a key and turn it on. |
+
+Every value shows its source and time. Missing data is shown as **Unavailable**, never estimated, and data older than 20 minutes is marked **stale**.
+
+Live prices stream only while the app is on screen, weekdays 09:00–15:45 IST. In the background the app refreshes every 15 minutes in those hours.
+
+## CSV import format
+
+```
+date,type,underlying,expiry,strike,side,quantity,price,charges,lot_size,notes,ref
+2026-12-01,FUT,HAL,2026-12-29,,BUY,300,4927.35,0,150,,
+2026-12-01,PE,HAL,2026-12-29,4400,BUY,300,29.45,0,150,,
+```
+
+Required columns: `date`, `type`, `side`, `quantity`, `price`; column order does not matter. `type` is FUT, CE, PE or EQ; `side` BUY or SELL; quantity in units (not lots). `underlying` defaults to HAL; `charges`, `notes` and `ref` are optional. Rows already imported are skipped, so re-importing the same file is safe.
+
+## Accounting rules
+
+- One accounting engine computes every P&L figure; screens and Ask Vimana only read its results.
+- Money is held in exact paise; no floating-point rounding in P&L.
+- Transactions are never edited or deleted silently: a wrong entry is *voided* with a reason and kept in the audit log.
+- Changing between FIFO and weighted average recalculates reports; stored transactions are unchanged.
+- Trades are never classified as intraday automatically.
+
+## Strategy (Original v1)
+
+Exit at stop-loss, T1 or T2. If T1 is reached and price falls back below T1 before T2, the exit is at T1. Each plan is evaluated as Compliant, Violation or Incomplete against the strategy version it was created under; a new version never applies retroactively.
+
+## Building
+
+Requirements: JDK 17+ and the Android SDK (compileSdk 37.2).
+
+```
+./gradlew :core:test :app:testDebugUnitTest   # all tests
+./gradlew :app:assembleDebug                   # debug APK
+./gradlew :app:assembleRelease                 # needs keystore.properties (not in git)
+```
+
+`keystore.properties` (or the `VIMANA_*` environment variables) points to the release keystore. Keep the keystore and its password safe: without them you cannot ship an update that installs over the existing app.
+
+Layout: `core/` is pure Kotlin (money, accounting, indicators, risk, strategy, Ask engine, parsers) with JVM tests; `app/` is the Android app (Compose, Room + SQLCipher, WorkManager, OkHttp).
+
+See [STATUS.md](STATUS.md) for verified checks, limitations and open work, [PRIVACY.md](PRIVACY.md) for data handling and [CHANGELOG.md](CHANGELOG.md) for versions.
+
+*Not investment advice.*

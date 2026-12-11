@@ -20,8 +20,11 @@ import kotlinx.coroutines.sync.withLock
  * Manual dependency container. The app is small enough that a DI framework would add
  * build complexity without practical benefit.
  */
-class AppContainer(private val app: Application) {
-    val database: VimanaDatabase by lazy { VimanaDatabase.open(app, DatabaseKeyManager(app).passphrase()) }
+class AppContainer(
+    private val app: Application,
+    openDatabase: () -> VimanaDatabase = { VimanaDatabase.open(app, DatabaseKeyManager(app).passphrase()) },
+) {
+    val database: VimanaDatabase by lazy(openDatabase)
     val settings = SettingsRepository(app)
     val secrets = SecretStore(app)
     val portfolio by lazy { PortfolioRepository(database, settings) }
