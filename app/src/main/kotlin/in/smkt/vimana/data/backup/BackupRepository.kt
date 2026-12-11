@@ -1,0 +1,139 @@
+package `in`.smkt.vimana.data.backup
+
+import android.content.ContentValues
+import android.database.Cursor
+import androidx.sqlite.db.SupportSQLiteDatabase
+import `in`.smkt.vimana.core.accounting.CostMethod
+import `in`.smkt.vimana.core.backup.BackupCrypto
+import `in`.smkt.vimana.core.backup.BackupException
+import `in`.smkt.vimana.data.db.VimanaDatabase
+import `in`.smkt.vimana.data.settings.SettingsRepository
+import `in`.smkt.vimana.data.settings.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** What a backup file holds, shown to the user before anything is replaced. */
+data class BackupPreview(val createdAtMillis: Long, val appVersion: String, val counts: Map<String, Int>)
+
+/**
+ * Backs up the user's own records (not market data, which can be downloaded again, and never
+ * the Upstox token or Gemini key). Restore replaces those records in one database transaction
+ * and adds an audit entry; it is only run after the user confirms the preview.
+ */
+class BackupRepository(private val db: VimanaDatabase, private val settings: SettingsRepository) {
+    companion object {
+        const val FORMAT = "vimana-backup"
+        const val FORMAT_VERSION = 1
+        /** Order matters for restore (parents first). */
+        val TABLES = listOf("transactions", "realised_adjustments", "trade_plans", "journal_entries", "audit_log", "announcements", "chat_messages")
+        val LABELS = mapOf(
+            "transactions" to "Transactions", "realised_adjustments" to "Historical P&L entries", "trade_plans" to "Trade plans",
+            "journal_entries" to "Journal notes", "audit_log" to "Audit entries", "announcements" to "News items", "chat_messages" to "Ask Vimana messages",
+        )
+    }
+
+    private val sql: SupportSQLiteDatabase get() = db.openHelper.writableDatabase
+
+    suspend fun export(password: CharArray, appVersion: String): ByteArray = withContext(Dispatchers.IO) {
+        val s = settings.settings.first()
+        val json = buildJsonObject {
+            put("format", FORMAT); put("formatVersion", FORMAT_VERSION); put("dbVersion", VimanaDatabase.VERSION)
+            put("createdAt", System.currentTimeMillis()); put("appVersion", appVersion)
+            put("settings", buildJsonObject { put("theme", s.theme.name); put("costMethod", s.costMethod.name) })
+            put("tables", buildJsonObject { TABLES.forEach { t -> put(t, dumpTable(t)) } })
+        }
+        BackupCrypto.encrypt(json.toString().toByteArray(Charsets.UTF_8), password)
+    }
+
+    private fun dumpTable(table: String): JsonObject {
+        sql.query("SELECT * FROM `$table`").use { c ->
+            val cols = c.columnNames.toList()
+            val rows = buildJsonArray {
+                while (c.moveToNext()) add(buildJsonArray { cols.indices.forEach { i -> add(cell(c, i)) } })
+            }
+            return buildJsonObject { put("columns", JsonArray(cols.map { JsonPrimitive(it) })); put("rows", rows) }
+        }
+    }
+
+    private fun cell(c: Cursor, i: Int) = when (c.getType(i)) {
+        Cursor.FIELD_TYPE_NULL -> JsonNull
+        Cursor.FIELD_TYPE_INTEGER -> JsonPrimitive(c.getLong(i))
+        Cursor.FIELD_TYPE_FLOAT -> JsonPrimitive(c.getDouble(i))
+        Cursor.FIELD_TYPE_BLOB -> buildJsonObject { put("b64", java.util.Base64.getEncoder().encodeToString(c.getBlob(i))) }
+        else -> JsonPrimitive(c.getString(i))
+    }
+
+    /** Decrypts and checks a backup without changing anything. */
+    suspend fun read(data: ByteArray, password: CharArray): Pair<BackupPreview, JsonObject> = withContext(Dispatchers.Default) {
+        val root = try { Json.parseToJsonElement(BackupCrypto.decrypt(data, password).toString(Charsets.UTF_8)).jsonObject } catch (e: BackupException) { throw e } catch (e: Exception) {
+            throw BackupException("The backup content is not readable")
+        }
+        if (root["format"]?.jsonPrimitive?.contentOrNull != FORMAT) throw BackupException("This is not a Vimana backup file")
+        val fv = root["formatVersion"]?.jsonPrimitive?.longOrNull ?: 0
+        val dbv = root["dbVersion"]?.jsonPrimitive?.longOrNull ?: 0
+        if (fv > FORMAT_VERSION || dbv > VimanaDatabase.VERSION) throw BackupException("This backup was made by a newer version of Vimana. Update the app first.")
+        val tables = root["tables"]?.jsonObject ?: throw BackupException("Backup has no data")
+        val counts = TABLES.associateWith { t -> (tables[t] as? JsonObject)?.get("rows")?.jsonArray?.size ?: 0 }
+        BackupPreview(root["createdAt"]?.jsonPrimitive?.longOrNull ?: 0, root["appVersion"]?.jsonPrimitive?.contentOrNull ?: "?", counts) to root
+    }
+
+    /** Replaces the user's records with the backup's. All or nothing. */
+    suspend fun restore(root: JsonObject) = withContext(Dispatchers.IO) {
+        val tables = root["tables"]!!.jsonObject
+        val w = sql
+        w.beginTransaction()
+        try {
+            TABLES.reversed().forEach { w.execSQL("DELETE FROM `$it`") }
+            TABLES.forEach { t ->
+                val tbl = tables[t] as? JsonObject ?: return@forEach
+                val existing = currentColumns(w, t)
+                val cols = tbl["columns"]!!.jsonArray.map { it.jsonPrimitive.content }
+                tbl["rows"]!!.jsonArray.forEach { row ->
+                    val cv = ContentValues()
+                    row.jsonArray.forEachIndexed { i, v -> if (cols[i] in existing) putValue(cv, cols[i], v) }
+                    w.insert(t, android.database.sqlite.SQLiteDatabase.CONFLICT_ABORT, cv)
+                }
+            }
+            val counts = TABLES.joinToString { t -> "${(tables[t] as? JsonObject)?.get("rows")?.jsonArray?.size ?: 0} $t" }
+            w.insert("audit_log", android.database.sqlite.SQLiteDatabase.CONFLICT_ABORT, ContentValues().apply {
+                put("atMillis", System.currentTimeMillis()); put("entity", "backup"); put("entityId", 0L); put("action", "RESTORE")
+                put("detail", "Restored backup created ${root["createdAt"]?.jsonPrimitive?.longOrNull} (app ${root["appVersion"]?.jsonPrimitive?.contentOrNull}): $counts")
+            })
+            w.setTransactionSuccessful()
+        } finally { w.endTransaction() }
+        (root["settings"] as? JsonObject)?.let { s ->
+            s["theme"]?.jsonPrimitive?.contentOrNull?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } }?.let { settings.setTheme(it) }
+            s["costMethod"]?.jsonPrimitive?.contentOrNull?.let { v -> CostMethod.entries.firstOrNull { it.name == v } }?.let { settings.setCostMethod(it) }
+        }
+        // Room observers watch these tables; tell them the data changed underneath.
+        db.invalidationTracker.refreshVersionsAsync()
+    }
+
+    private fun currentColumns(w: SupportSQLiteDatabase, table: String): Set<String> =
+        w.query("PRAGMA table_info(`$table`)").use { c -> buildSet { val n = c.getColumnIndexOrThrow("name"); while (c.moveToNext()) add(c.getString(n)) } }
+
+    private fun putValue(cv: ContentValues, col: String, v: kotlinx.serialization.json.JsonElement) {
+        when {
+            v is JsonNull -> cv.putNull(col)
+            v is JsonObject -> cv.put(col, java.util.Base64.getDecoder().decode(v["b64"]!!.jsonPrimitive.content))
+            v is JsonPrimitive && v.isString -> cv.put(col, v.content)
+            v is JsonPrimitive -> v.longOrNull?.let { cv.put(col, it) } ?: v.doubleOrNull?.let { cv.put(col, it) } ?: v.booleanOrNull?.let { cv.put(col, if (it) 1L else 0L) }
+        }
+    }
+}

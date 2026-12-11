@@ -26,6 +26,7 @@ class AppContainer(private val app: Application) {
     val secrets = SecretStore(app)
     val portfolio by lazy { PortfolioRepository(database, settings) }
     val plans by lazy { TradePlanRepository(database) }
+    val backup by lazy { `in`.smkt.vimana.data.backup.BackupRepository(database, settings) }
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
     val market by lazy { MarketDataRepository(database, upstox) }
     private val refreshLock = Mutex()
