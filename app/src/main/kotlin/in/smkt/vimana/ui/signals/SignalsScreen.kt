@@ -85,7 +85,7 @@ internal fun SignalsContent(
     ) {
         item {
             Text(
-                "Experimental, rule ${RuleVersion.V3_0.id}. Suggestions only: you place any order yourself. 1 lot of the nearest monthly " +
+                "Experimental, rule ${RuleVersion.V3_1.id}. Suggestions only: you place any order yourself. 1 lot of the nearest monthly " +
                     "future (longs only) and a bought at-the-money monthly CE or PE. Exit at the stop or Target 2; " +
                     "once Target 1 is passed it becomes the stop. Results lock when a trade ends.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -200,15 +200,7 @@ internal fun SignalCard(
     }
 }
 
-internal fun status(o: Outcome) = when (o) {
-    Outcome.Waiting -> "Waiting for entry"
-    is Outcome.Live -> "Live"
-    is Outcome.Closed -> o.reason.label
-    Outcome.Expired -> "Expired"
-    is Outcome.Invalidated -> "Invalidated"
-    is Outcome.Unscored -> "Unscored"
-    is Outcome.NotTaken -> "Not taken"
-}
+internal fun status(o: Outcome) = `in`.smkt.vimana.core.signals.TrackerState.of(o).label
 
 internal fun rs(v: Double) = IndianFormat.price(Paise.ofRupees(v))
 internal fun pct(v: Double) = "${(v * PERCENT).toInt()}%"

@@ -26,6 +26,22 @@ enum class ExitRule(val label: String) {
     T1_TRAIL_TO_T2("Stop, or T2; T1 becomes the stop once passed"),
 }
 
+/** What to do when one bar reaches both the stop and Target 2, so the order inside the bar is unknown. */
+enum class AmbiguityRule(val label: String) {
+    /** v3.0: assume the stop came first (the cautious reading). */
+    STOP_FIRST("Assume stop first"),
+    /** v3.1: mark the trade Ambiguous; it is locked but left out of win rate and P&L. */
+    MARK_AMBIGUOUS("Mark as ambiguous"),
+}
+
+/** How costs are deducted when a result is locked. */
+enum class CostRule(val label: String) {
+    /** v3.0: one flat amount per trade from Settings. */
+    FLAT_SETTING("Flat charges per trade from Settings"),
+    /** v3.1: NSE F&O charges at the trade day's rates, plus slippage per side, shown separately. */
+    CHARGES_AND_SLIPPAGE("NSE charges at the day's rates + slippage"),
+}
+
 /**
  * The rules a signal was issued under. Stored with every signal; a change creates a new [id] and never
  * re-scores signals issued under an older version.
@@ -41,6 +57,8 @@ data class RuleVersion(
     val minCompleteness: Double,
     val shortsEnabled: Boolean,
     val lots: Int,
+    val ambiguity: AmbiguityRule = AmbiguityRule.STOP_FIRST,
+    val costs: CostRule = CostRule.FLAT_SETTING,
 ) {
     companion object {
         @Suppress("MagicNumber")
@@ -53,6 +71,13 @@ data class RuleVersion(
             shortsEnabled = false,
             lots = 1,
         )
+
+        /** v3.0 plus: stop-and-T2-in-one-bar is Ambiguous; real NSE charges and slippage. Same entries and exits otherwise. */
+        val V3_1 = V3_0.copy(id = "v3.1", ambiguity = AmbiguityRule.MARK_AMBIGUOUS, costs = CostRule.CHARGES_AND_SLIPPAGE)
+
+        val ALL = listOf(V3_0, V3_1)
+
+        fun byId(id: String): RuleVersion = ALL.firstOrNull { it.id == id } ?: error("Unknown rule version $id")
     }
 }
 

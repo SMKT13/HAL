@@ -6,6 +6,13 @@
 - SAMPLE transaction source and "clear samples" (voids sample rows only, audited).
 - Slippage setting (ticks per side, default 1).
 - Backups now include price alerts, charge rates and the slippage setting.
+
+### Step 2 of 5: Trade Tracker audit engine
+- Rule v3.1 for new ideas (v3.0 results stay as locked): one bar reaching both the stop and Target 2 is **Ambiguous** (locked, left out of win rate and P&L) instead of assumed stop first. Entries and exits are otherwise identical.
+- NSE F&O charges calculator (brokerage, STT, exchange, SEBI, IPFT, stamp duty, GST) at the trade day's rates, every line with its formula; slippage per side. Gross, fees, slippage and net are stored separately.
+- MFE, MAE and T1-hit time recorded per idea; tracker states (Pending, Triggered, T1 hit, T2 hit, SL hit, Expiry exit, Expired untriggered, Ambiguous, No data).
+- Scorecard adds losses, gross, fees, slippage, ambiguous count and trigger rate.
+- Tests: hand-worked charge examples and hand-made candle sequences for every state.
 ## 0.21.1 (2026-12-12)
 - Fix: backups did not include the signal ledger, your signal trades or the charges-per-trade setting, so a restore on a new phone would lose the forward test. Now included (regression test).
 - Fix: a live (paper) signal was scored from the minute after the break even when the app only found it on a later refresh, counting fills you could not have taken. It now starts when found (regression test).

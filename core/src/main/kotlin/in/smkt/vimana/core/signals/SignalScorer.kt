@@ -1,5 +1,9 @@
 package `in`.smkt.vimana.core.signals
 
+import `in`.smkt.vimana.core.charges.ChargeBreakdown
+import `in`.smkt.vimana.core.charges.FeeRates
+import `in`.smkt.vimana.core.charges.FeeSegment
+import `in`.smkt.vimana.core.charges.FnoCharges
 import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.strategy.Direction
@@ -14,13 +18,50 @@ enum class ExitReason(val label: String) {
     TARGET2("Target 2"), STOP("Stop-loss"), TRAIL_T1("Trailed stop at T1"), EXPIRY("Contract expiry"), MANUAL("Your exit"),
 }
 
+/** Costs deducted from one closed trade. */
+data class TradeCosts(val fees: Paise, val slippage: Paise, val breakdown: ChargeBreakdown? = null) {
+    val total: Paise get() = fees + slippage
+
+    companion object { val NONE = TradeCosts(Paise.ZERO, Paise.ZERO) }
+}
+
+/** Works out the costs of a closed trade from its buy and sell prices (per unit) and quantity. */
+fun interface CostModel {
+    fun costs(buy: Paise, sell: Paise, units: Int, isOption: Boolean, day: LocalDate): TradeCosts
+
+    companion object {
+        /** v3.0: one flat amount, recorded as fees. */
+        fun flat(perTrade: Paise) = CostModel { _, _, _, _, _ -> TradeCosts(perTrade, Paise.ZERO) }
+
+        /**
+         * v3.1: NSE charges from the [schedule] row in force on the trade day, plus [slippageTicks] ticks per
+         * side. If no row is in force, charges are zero and the breakdown says so (never guessed).
+         */
+        fun nse(schedule: List<FeeRates>, slippageTicks: Int, tick: Paise) = CostModel { buy, sell, units, isOption, day ->
+            val seg = if (isOption) FeeSegment.OPT else FeeSegment.FUT
+            val fees = FeeRates.inForce(schedule, seg, day)?.let { FnoCharges.roundTrip(it, buy, sell, units) }
+            TradeCosts(fees?.total ?: Paise.ZERO, tick * (SIDES * slippageTicks * units).toLong(), fees)
+        }
+
+        private const val SIDES = 2
+    }
+}
+
+/** Price excursion after entry, per unit, both ≥ 0: MFE = best move in favour, MAE = worst move against. */
+data class Excursion(val mfe: Paise, val mae: Paise)
+
 /** Result of scoring one signal against 1-minute candles of its contract. */
 sealed interface Outcome {
     /** Still waiting for price to reach the entry zone; candles end before validity does. */
     data object Waiting : Outcome
 
     /** [entryPrice] is null for an option whose own bar at the entry minute is not stored yet. */
-    data class Live(val entryTime: Instant, val entryPrice: Paise?) : Outcome
+    data class Live(
+        val entryTime: Instant,
+        val entryPrice: Paise?,
+        val t1HitAt: Instant? = null,
+        val excursion: Excursion? = null,
+    ) : Outcome
 
     data class Closed(
         val entryTime: Instant,
@@ -33,7 +74,13 @@ sealed interface Outcome {
         /** Net result in units of the risk taken at the actual entry. */
         val r: Double,
         val completeness: Double,
+        val t1HitAt: Instant? = null,
+        val excursion: Excursion? = null,
+        val costs: TradeCosts = TradeCosts(gross - net, Paise.ZERO),
     ) : Outcome
+
+    /** One bar reached both the stop and Target 2, so the result cannot be known from 1-minute bars (v3.1). */
+    data class Ambiguous(val entryTime: Instant, val entryPrice: Paise, val time: Instant, val completeness: Double) : Outcome
 
     /** Validity ended without the entry zone being reached. */
     data object Expired : Outcome
@@ -49,9 +96,36 @@ sealed interface Outcome {
     val isFinal: Boolean get() = this !is Waiting && this !is Live
 }
 
+/** The Trade Tracker's state names for an [Outcome]. */
+enum class TrackerState(val label: String) {
+    PENDING("Pending"), TRIGGERED("Triggered"), T1_HIT("T1 hit"), T2_HIT("T2 hit"), SL_HIT("SL hit"),
+    EXPIRY_EXIT("Expiry exit"), EXPIRED_UNTRIGGERED("Expired untriggered"), AMBIGUOUS("Ambiguous"),
+    INVALIDATED("Invalidated"), NO_DATA("No data"), NOT_TAKEN("Not taken");
+
+    companion object {
+        /** A trade that trailed out at T1 is "T1 hit"; a stop before T1 is "SL hit". */
+        fun of(o: Outcome): TrackerState = when (o) {
+            Outcome.Waiting -> PENDING
+            is Outcome.Live -> if (o.t1HitAt != null) T1_HIT else TRIGGERED
+            is Outcome.Closed -> when (o.reason) {
+                ExitReason.TARGET2 -> T2_HIT
+                ExitReason.TRAIL_T1 -> T1_HIT
+                ExitReason.STOP -> SL_HIT
+                ExitReason.EXPIRY, ExitReason.MANUAL -> EXPIRY_EXIT
+            }
+            Outcome.Expired -> EXPIRED_UNTRIGGERED
+            is Outcome.Ambiguous -> AMBIGUOUS
+            is Outcome.Invalidated -> INVALIDATED
+            is Outcome.Unscored -> NO_DATA
+            is Outcome.NotTaken -> NOT_TAKEN
+        }
+    }
+}
+
 /**
  * Scores a signal under the rules it was issued with. Pure and deterministic, so the same inputs always
- * give the same result; replaying another [RuleVersion] means scoring a copy of the signal.
+ * give the same result; replaying another [RuleVersion] means scoring a copy of the signal. Uses only
+ * bars at or after the signal was issued, so there is no look-ahead.
  *
  * Fill rules:
  * - Entry is a limit at the far edge of the zone; a bar that opens inside or better fills at its open.
@@ -60,8 +134,11 @@ sealed interface Outcome {
  * - A stop fills at the worse of the stop and the bar's open, so gaps are counted.
  * - Targets count only when price trades at least one tick beyond them.
  * - Once Target 1 is passed, the stop moves to Target 1 from the next bar.
- * - Stop is checked before targets within a bar.
+ * - Stop is checked before targets within a bar; if one bar reaches both the stop and Target 2,
+ *   [RuleVersion.ambiguity] decides (v3.0 stop first, v3.1 Ambiguous).
  * - No end-of-day exit. A trade still open on the contract's expiry day closes at that day's last bar.
+ * - MFE and MAE are measured from the entry price over the bars the trade was open; the entry bar counts
+ *   only towards MAE (its high or low may have come before the fill).
  */
 object SignalScorer {
     val IST: ZoneId = ZoneId.of("Asia/Kolkata")
@@ -73,7 +150,10 @@ object SignalScorer {
      * are the option's own bars and give the fill prices: the option bar's close in the minute of the
      * event, or the next bar's open within [OPTION_GAP] if that minute has none; otherwise unscored.
      */
-    fun score(signal: Signal, candles: List<Candle>, costPerTrade: Paise = Paise.ZERO, optionBars: List<Candle> = emptyList()): Outcome {
+    fun score(
+        signal: Signal, candles: List<Candle>, costPerTrade: Paise = Paise.ZERO, optionBars: List<Candle> = emptyList(),
+        costModel: CostModel = CostModel.flat(costPerTrade),
+    ): Outcome {
         if (!signal.isOption && signal.side == Direction.SHORT && !signal.rules.shortsEnabled) {
             return Outcome.NotTaken("Short futures signals are off in ${signal.rules.id}")
         }
@@ -86,37 +166,54 @@ object SignalScorer {
         val expiry = signal.instrument.expiry
         val held = if (expiry == null) bars else bars.filter { date(it.time) <= expiry }
         val expired = expiry != null && bars.any { date(it.time) > expiry }
-        val raw = trade(signal, entryWindow, entryOver, held, expired, bars, costPerTrade)
-        return if (signal.isOption) toOption(signal, raw, optionBars.sortedBy { it.time }, costPerTrade) else raw
+        val raw = trade(signal, entryWindow, entryOver, held, expired, bars, costModel)
+        return if (signal.isOption) toOption(signal, raw, optionBars.filter { it.time >= signal.issuedAt }.sortedBy { it.time }, costModel) else raw
     }
 
-    @Suppress("ReturnCount")
-    private fun toOption(s: Signal, raw: Outcome, bars: List<Candle>, cost: Paise): Outcome {
-        fun at(t: Instant): Long? {
-            bars.firstOrNull { it.time == t }?.let { return rp(it.close) }
-            val next = bars.firstOrNull { it.time > t && !it.time.isAfter(t.plus(OPTION_GAP)) } ?: return null
-            return rp(next.open)
-        }
+    /** The option's price at [t]: that minute's close, or the next bar's open within [OPTION_GAP]; else null. */
+    private fun optionPrice(bars: List<Candle>, t: Instant): Long? {
+        bars.firstOrNull { it.time == t }?.let { return rp(it.close) }
+        return bars.firstOrNull { it.time > t && !it.time.isAfter(t.plus(OPTION_GAP)) }?.let { rp(it.open) }
+    }
+
+    private fun toOption(s: Signal, raw: Outcome, bars: List<Candle>, model: CostModel): Outcome {
+        fun at(t: Instant) = optionPrice(bars, t)
+        // A bought option gains when its premium rises, whichever way the future's levels point.
+        fun exc(from: Instant, entry: Long, to: Instant?) =
+            excursion(bars.filter { it.time >= from && (to == null || it.time <= to) }, entry, long = true, entryTime = from)
         return when (raw) {
-            is Outcome.Live -> Outcome.Live(raw.entryTime, at(raw.entryTime)?.let(::Paise))
+            is Outcome.Live -> {
+                val entry = at(raw.entryTime)
+                Outcome.Live(raw.entryTime, entry?.let(::Paise), raw.t1HitAt, entry?.let { exc(raw.entryTime, it, null) })
+            }
             is Outcome.Closed -> {
                 val entry = at(raw.entryTime)
                 val exit = at(raw.exitTime)
                 val completeness = minOf(raw.completeness, completeness(bars, s.issuedAt, raw.exitTime))
-                if (entry == null || exit == null || completeness < s.rules.minCompleteness) return Outcome.Unscored(completeness)
-                val gross = Paise((exit - entry) * s.units)
-                val net = gross - cost
-                val risk = entry * s.units
-                Outcome.Closed(raw.entryTime, Paise(entry), raw.exitTime, Paise(exit), raw.reason, gross, net,
-                    if (risk > 0) net.value.toDouble() / risk else 0.0, completeness)
+                if (entry == null || exit == null || completeness < s.rules.minCompleteness) Outcome.Unscored(completeness)
+                else optionClosed(s, raw, entry, exit, completeness, model, exc(raw.entryTime, entry, raw.exitTime))
+            }
+            is Outcome.Ambiguous -> {
+                val entry = at(raw.entryTime) ?: return Outcome.Unscored(raw.completeness)
+                raw.copy(entryPrice = Paise(entry))
             }
             else -> raw
         }
     }
 
+    @Suppress("LongParameterList")
+    private fun optionClosed(s: Signal, raw: Outcome.Closed, entry: Long, exit: Long, completeness: Double, model: CostModel, exc: Excursion): Outcome {
+        val gross = Paise((exit - entry) * s.units)
+        val costs = model.costs(Paise(entry), Paise(exit), s.units, isOption = true, day = date(raw.exitTime))
+        val net = gross - costs.total
+        val risk = entry * s.units
+        return Outcome.Closed(raw.entryTime, Paise(entry), raw.exitTime, Paise(exit), raw.reason, gross, net,
+            if (risk > 0) net.value.toDouble() / risk else 0.0, completeness, raw.t1HitAt, exc, costs)
+    }
+
     @Suppress("ReturnCount", "LongParameterList", "CyclomaticComplexMethod")
     private fun trade(
-        s: Signal, entryWindow: List<Candle>, entryOver: Boolean, held: List<Candle>, expired: Boolean, all: List<Candle>, cost: Paise,
+        s: Signal, entryWindow: List<Candle>, entryOver: Boolean, held: List<Candle>, expired: Boolean, all: List<Candle>, model: CostModel,
     ): Outcome {
         val long = s.levelSide == Direction.LONG
         var entryBar: Candle? = null
@@ -135,36 +232,59 @@ object SignalScorer {
         val tick = s.rules.tick.value
         fun beyond(c: Candle, level: Long) = if (long) rp(c.high) >= level + tick else rp(c.low) <= level - tick
         var stop = s.stop.value
-        var trailing = false
+        var t1At: Instant? = null
         val start = held.indexOf(entryBar)
         if (start < 0) return Outcome.NotTaken("Contract had expired")
+        val ctx = Ctx(s, entryBar.time, entry, all, model)
         for (i in start until held.size) {
             val c = held[i]
             val hitStop = if (long) rp(c.low) <= stop else rp(c.high) >= stop
+            val hitT2 = i != start && beyond(c, s.target2.value)
+            if (hitStop && hitT2 && s.rules.ambiguity == AmbiguityRule.MARK_AMBIGUOUS) {
+                return Outcome.Ambiguous(entryBar.time, Paise(entry), c.time, completeness(all, s.issuedAt, c.time))
+            }
             if (hitStop) {
                 val px = if (i == start) stop else if (long) minOf(stop, rp(c.open)) else maxOf(stop, rp(c.open))
-                return closed(s, entryBar.time, entry, c.time, px, if (trailing) ExitReason.TRAIL_T1 else ExitReason.STOP, all, cost)
+                return ctx.closed(held.subList(start, i + 1), c.time, px, if (t1At != null) ExitReason.TRAIL_T1 else ExitReason.STOP, t1At)
             }
             if (i == start) continue
-            if (beyond(c, s.target2.value)) return closed(s, entryBar.time, entry, c.time, s.target2.value, ExitReason.TARGET2, all, cost)
-            if (!trailing && beyond(c, s.target1.value)) { trailing = true; stop = s.target1.value }
+            if (hitT2) return ctx.closed(held.subList(start, i + 1), c.time, s.target2.value, ExitReason.TARGET2, t1At ?: c.time)
+            if (t1At == null && beyond(c, s.target1.value)) { t1At = c.time; stop = s.target1.value }
         }
-        if (!expired) return Outcome.Live(entryBar.time, Paise(entry))
+        val path = held.subList(start, held.size)
+        if (!expired) return Outcome.Live(entryBar.time, Paise(entry), t1At, excursion(path, entry, long, entryBar.time))
         val last = held.last()
-        return closed(s, entryBar.time, entry, last.time, rp(last.close), ExitReason.EXPIRY, all, cost)
+        return ctx.closed(path, last.time, rp(last.close), ExitReason.EXPIRY, t1At)
     }
 
-    private fun closed(
-        s: Signal, entryTime: Instant, entry: Long, exitTime: Instant, exit: Long, reason: ExitReason, all: List<Candle>, cost: Paise,
-    ): Outcome {
-        val completeness = completeness(all, s.issuedAt, exitTime)
-        if (completeness < s.rules.minCompleteness) return Outcome.Unscored(completeness)
-        val perUnit = if (s.levelSide == Direction.LONG) exit - entry else entry - exit
-        val gross = Paise(perUnit * s.units)
-        val net = gross - cost
-        val risk = kotlin.math.abs(entry - s.stop.value) * s.units
-        val r = if (risk > 0) net.value.toDouble() / risk else 0.0
-        return Outcome.Closed(entryTime, Paise(entry), exitTime, Paise(exit), reason, gross, net, r, completeness)
+    private class Ctx(val s: Signal, val entryTime: Instant, val entry: Long, val all: List<Candle>, val model: CostModel) {
+        fun closed(path: List<Candle>, exitTime: Instant, exit: Long, reason: ExitReason, t1At: Instant?): Outcome {
+            val completeness = completeness(all, s.issuedAt, exitTime)
+            if (completeness < s.rules.minCompleteness) return Outcome.Unscored(completeness)
+            val long = s.levelSide == Direction.LONG
+            val perUnit = if (long) exit - entry else entry - exit
+            val gross = Paise(perUnit * s.units)
+            val (buy, sell) = if (long) entry to exit else exit to entry
+            val costs = model.costs(Paise(buy), Paise(sell), s.units, s.isOption, date(exitTime))
+            val net = gross - costs.total
+            val risk = kotlin.math.abs(entry - s.stop.value) * s.units
+            val r = if (risk > 0) net.value.toDouble() / risk else 0.0
+            return Outcome.Closed(entryTime, Paise(entry), exitTime, Paise(exit), reason, gross, net, r, completeness, t1At,
+                excursion(path, entry, long, entryTime), costs)
+        }
+    }
+
+    /** MFE/MAE per unit over [path]; the bar at [entryTime] counts only towards MAE. */
+    fun excursion(path: List<Candle>, entry: Long, long: Boolean, entryTime: Instant): Excursion {
+        var mfe = 0L
+        var mae = 0L
+        for (c in path) {
+            val fav = if (long) rp(c.high) - entry else entry - rp(c.low)
+            val adv = if (long) entry - rp(c.low) else rp(c.high) - entry
+            if (c.time != entryTime) mfe = maxOf(mfe, fav)
+            mae = maxOf(mae, adv)
+        }
+        return Excursion(Paise(mfe), Paise(mae))
     }
 
     /**

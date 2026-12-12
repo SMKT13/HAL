@@ -4,7 +4,13 @@ import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.charges.FeeRates
 import `in`.smkt.vimana.core.signals.Briefing
+import `in`.smkt.vimana.core.signals.CostModel
+import `in`.smkt.vimana.core.signals.CostRule
+import `in`.smkt.vimana.core.signals.Excursion
+import `in`.smkt.vimana.core.signals.TradeCosts
+import `in`.smkt.vimana.data.settings.DEFAULT_SLIPPAGE_TICKS
 import `in`.smkt.vimana.core.signals.Outcome
 import `in`.smkt.vimana.core.signals.PreMarketPlan
 import `in`.smkt.vimana.core.signals.RuleVersion
@@ -53,8 +59,11 @@ class SignalRepository(
     private val db: VimanaDatabase,
     private val cost: suspend () -> Long,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) },
+    /** Costs for rule v3.1 signals: NSE charges at the day's rates plus slippage. */
+    private val nseCosts: suspend () -> CostModel = { CostModel.nse(FeeRates.DEFAULTS, DEFAULT_SLIPPAGE_TICKS, RuleVersion.V3_1.tick) },
 ) {
-    private val rules = RuleVersion.V3_0
+    /** Rules for new signals. Signals already stored keep the rules they were issued under. */
+    private val rules = RuleVersion.V3_1
 
     private val base: Flow<SignalsState> = combine(
         db.signals().observeAll(), db.market().observeAllCandles("1d"), db.market().observeQuotes(), db.market().observeLotSize(MarketKeys.UNDERLYING),
@@ -181,29 +190,45 @@ class SignalRepository(
         val open = rows.filter { it.lockedAtMillis == null }
         if (open.isEmpty()) return
         val c = cost()
+        val flat = CostModel.flat(Paise(c))
+        val nse = nseCosts()
         val keys = open.flatMap { listOfNotNull(it.instrumentKey(), it.toSignal().levelsOn?.key) }.distinct()
         val bars = keys.associateWith { k -> db.market().candles(k, "1m").map { it.toCore() } }
         val locked = rows.filter { it.lockedAtMillis != null }.associate { it.id to it.toOutcome() }
         val resolved = SignalLedger.resolve(rows.map { it.toSignal() }, locked) { s ->
             val levels = s.levelsOn ?: s.instrument
-            SignalScorer.score(s, bars[levels.key].orEmpty(), Paise(c), if (s.isOption) bars[s.instrument.key].orEmpty() else emptyList())
+            SignalScorer.score(s, bars[levels.key].orEmpty(), optionBars = if (s.isOption) bars[s.instrument.key].orEmpty() else emptyList(),
+                costModel = if (s.rules.costs == CostRule.CHARGES_AND_SLIPPAGE) nse else flat)
         }
         val now = System.currentTimeMillis()
         val byId = rows.associateBy { it.id }
         for (r in resolved) {
             val row = byId.getValue(r.signal.id)
             if (row.lockedAtMillis != null) continue
-            when (val o = r.outcome) {
-                Outcome.Waiting -> db.signals().progress(row.id, "WAITING", null, null)
-                is Outcome.Live -> db.signals().progress(row.id, "LIVE", o.entryTime.toEpochMilli(), o.entryPrice?.value)
-                is Outcome.Closed -> db.signals().lock(row.id, "CLOSED", o.entryTime.toEpochMilli(), o.entryPrice.value, o.exitTime.toEpochMilli(),
-                    o.exitPrice.value, o.reason.name, o.gross.value, o.net.value, c, o.r, o.completeness, null, now)
-                Outcome.Expired -> lockPlain(row.id, "EXPIRED", "Entry zone not reached in time", now)
-                is Outcome.Invalidated -> lockPlain(row.id, "INVALIDATED", "Opened beyond the stop before entry", now)
-                is Outcome.Unscored -> db.signals().lock(row.id, "UNSCORED", null, null, null, null, null, null, null, null, null, o.completeness,
-                    "Only ${(o.completeness * PERCENT).toInt()}% of 1-minute bars present", now)
-                is Outcome.NotTaken -> lockPlain(row.id, "NOT_TAKEN", o.why, now)
+            persist(row.id, r.outcome, now)
+        }
+    }
+
+    private suspend fun persist(id: Long, outcome: Outcome, now: Long) {
+        when (val o = outcome) {
+            Outcome.Waiting -> db.signals().progress(id, "WAITING", null, null)
+            is Outcome.Live -> {
+                db.signals().details(id, o.t1HitAt?.toEpochMilli(), o.excursion?.mfe?.value, o.excursion?.mae?.value, null, null)
+                db.signals().progress(id, "LIVE", o.entryTime.toEpochMilli(), o.entryPrice?.value)
             }
+            is Outcome.Closed -> {
+                db.signals().details(id, o.t1HitAt?.toEpochMilli(), o.excursion?.mfe?.value, o.excursion?.mae?.value,
+                    o.costs.fees.value, o.costs.slippage.value)
+                db.signals().lock(id, "CLOSED", o.entryTime.toEpochMilli(), o.entryPrice.value, o.exitTime.toEpochMilli(),
+                    o.exitPrice.value, o.reason.name, o.gross.value, o.net.value, o.costs.total.value, o.r, o.completeness, null, now)
+            }
+            is Outcome.Ambiguous -> db.signals().lock(id, "AMBIGUOUS", o.entryTime.toEpochMilli(), o.entryPrice.value, o.time.toEpochMilli(),
+                null, null, null, null, null, null, o.completeness, "Stop and Target 2 in the same minute: result unknown", now)
+            Outcome.Expired -> lockPlain(id, "EXPIRED", "Entry zone not reached in time", now)
+            is Outcome.Invalidated -> lockPlain(id, "INVALIDATED", "Opened beyond the stop before entry", now)
+            is Outcome.Unscored -> db.signals().lock(id, "UNSCORED", null, null, null, null, null, null, null, null, null, o.completeness,
+                "Only ${(o.completeness * PERCENT).toInt()}% of 1-minute bars present", now)
+            is Outcome.NotTaken -> lockPlain(id, "NOT_TAKEN", o.why, now)
         }
     }
 
@@ -255,15 +280,25 @@ internal fun SignalEntity.instrument() = Instrument(underlying, InstrumentType.v
 internal fun SignalEntity.toSignal() = Signal(
     id, instrument(), Direction.valueOf(side), Paise(entryLowPaise), Paise(entryHighPaise), Paise(stopPaise), Paise(target1Paise), Paise(target2Paise),
     Validity.valueOf(validity), SignalSource.valueOf(source), Instant.ofEpochMilli(issuedAtMillis),
-    if (ruleVersion == RuleVersion.V3_0.id) RuleVersion.V3_0 else error("Unknown rule version $ruleVersion"), regime, reason,
+    RuleVersion.byId(ruleVersion), regime, reason,
     levelsOn = levelSide?.let { Instrument(underlying, InstrumentType.FUTURE, expiryEpochDay?.let(LocalDate::ofEpochDay), lotSize = lotSize) },
     levelSide = levelSide?.let(Direction::valueOf) ?: Direction.valueOf(side),
 )
 
+private fun SignalEntity.excursion() = if (mfePaise != null && maePaise != null) Excursion(Paise(mfePaise), Paise(maePaise)) else null
+
+/** Rows locked before v7 have only the total; it is shown as fees. */
+private fun SignalEntity.storedCosts() = when {
+    feesPaise != null -> TradeCosts(Paise(feesPaise), Paise(slippagePaise ?: 0))
+    else -> TradeCosts(Paise(costPaise ?: ((grossPaise ?: 0) - (netPaise ?: 0))), Paise.ZERO)
+}
+
 internal fun SignalEntity.toOutcome(): Outcome = when (status) {
-    "LIVE" -> Outcome.Live(Instant.ofEpochMilli(entryTimeMillis!!), entryPaise?.let(::Paise))
+    "LIVE" -> Outcome.Live(Instant.ofEpochMilli(entryTimeMillis!!), entryPaise?.let(::Paise), t1HitAtMillis?.let(Instant::ofEpochMilli), excursion())
     "CLOSED" -> Outcome.Closed(Instant.ofEpochMilli(entryTimeMillis!!), Paise(entryPaise!!), Instant.ofEpochMilli(exitTimeMillis!!), Paise(exitPaise!!),
-        `in`.smkt.vimana.core.signals.ExitReason.valueOf(exitReason!!), Paise(grossPaise!!), Paise(netPaise!!), r ?: 0.0, completeness ?: 0.0)
+        `in`.smkt.vimana.core.signals.ExitReason.valueOf(exitReason!!), Paise(grossPaise!!), Paise(netPaise!!), r ?: 0.0, completeness ?: 0.0,
+        t1HitAtMillis?.let(Instant::ofEpochMilli), excursion(), storedCosts())
+    "AMBIGUOUS" -> Outcome.Ambiguous(Instant.ofEpochMilli(entryTimeMillis!!), Paise(entryPaise!!), Instant.ofEpochMilli(exitTimeMillis!!), completeness ?: 0.0)
     "EXPIRED" -> Outcome.Expired
     "INVALIDATED" -> Outcome.Invalidated(Instant.ofEpochMilli(issuedAtMillis))
     "UNSCORED" -> Outcome.Unscored(completeness ?: 0.0)

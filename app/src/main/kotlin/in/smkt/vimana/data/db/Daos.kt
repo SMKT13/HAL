@@ -291,6 +291,13 @@ interface SignalDao {
     @Query("UPDATE signals SET status = :status, entryTimeMillis = :entryTime, entryPaise = :entry WHERE id = :id AND lockedAtMillis IS NULL")
     suspend fun progress(id: Long, status: String, entryTime: Long?, entry: Long?): Int
 
+    /** Audit details (v7): T1 time, excursions and the split of costs. Only while the row is unlocked; set before [lock]. */
+    @Query(
+        "UPDATE signals SET t1HitAtMillis = :t1, mfePaise = :mfe, maePaise = :mae, feesPaise = :fees, slippagePaise = :slippage " +
+            "WHERE id = :id AND lockedAtMillis IS NULL",
+    )
+    suspend fun details(id: Long, t1: Long?, mfe: Long?, mae: Long?, fees: Long?, slippage: Long?): Int
+
     /** Locks the final result. Only the first lock succeeds; a locked result can never be re-scored. */
     @Query(
         "UPDATE signals SET status = :status, entryTimeMillis = :entryTime, entryPaise = :entry, exitTimeMillis = :exitTime, " +

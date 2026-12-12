@@ -36,6 +36,7 @@ object SignalLedger {
     /** How long a signal occupies its underlying; null when it never did. Wrapped so "open-ended" can be null. */
     private fun activeUntil(s: Signal, o: Outcome): Holder? = when (o) {
         is Outcome.Closed -> Holder(o.exitTime)
+        is Outcome.Ambiguous -> Holder(o.time)
         is Outcome.Waiting, is Outcome.Live -> Holder(null)
         is Outcome.Expired, is Outcome.Invalidated, is Outcome.Unscored, is Outcome.NotTaken -> null
     }.takeIf { s.source != SignalSource.POST_MARKET_DRAFT }
@@ -57,7 +58,18 @@ data class Scorecard(
     val maxDrawdown: Paise,
     val unscored: Int,
     val notTaken: Int,
+    val losses: Int = 0,
+    val gross: Paise = Paise.ZERO,
+    val fees: Paise = Paise.ZERO,
+    val slippage: Paise = Paise.ZERO,
+    /** Left out of win rate and P&L because one bar reached both stop and Target 2. */
+    val ambiguous: Int = 0,
+    /** Ideas whose entry was reached, out of ideas that either triggered or expired untriggered. */
+    val triggered: Int = 0,
+    val expiredUntriggered: Int = 0,
 ) {
+    val triggerRate: Double? get() = (triggered + expiredUntriggered).takeIf { it > 0 }?.let { triggered.toDouble() / it }
+
     companion object {
         private const val Z = 1.96
 
@@ -84,6 +96,13 @@ data class Scorecard(
                 maxDrawdown = Paise(dd),
                 unscored = items.count { it.outcome is Outcome.Unscored },
                 notTaken = items.count { it.outcome is Outcome.NotTaken },
+                losses = closed.count { it.net.value < 0 },
+                gross = Paise(closed.sumOf { it.gross.value }),
+                fees = Paise(closed.sumOf { it.costs.fees.value }),
+                slippage = Paise(closed.sumOf { it.costs.slippage.value }),
+                ambiguous = items.count { it.outcome is Outcome.Ambiguous },
+                triggered = items.count { it.outcome is Outcome.Closed || it.outcome is Outcome.Live || it.outcome is Outcome.Ambiguous },
+                expiredUntriggered = items.count { it.outcome is Outcome.Expired },
             )
         }
 

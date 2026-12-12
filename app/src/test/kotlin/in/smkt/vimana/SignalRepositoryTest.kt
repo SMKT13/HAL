@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import `in`.smkt.vimana.data.toOutcome
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -65,7 +67,7 @@ class SignalRepositoryTest {
         repo.update(); repo.update()
         val rows = db.signals().all()
         assertEquals(listOf("FUTURE", "CALL"), rows.map { it.instrumentType })
-        assertEquals("v3.0", rows[0].ruleVersion)
+        assertEquals("v3.1", rows[0].ruleVersion)
         assertEquals(510000L, rows[1].strikePaise) // at the money vs previous close 5080
 
         now = day.atTime(LocalTime.of(15, 40)).atZone(`in`.smkt.vimana.data.IST)
@@ -73,6 +75,10 @@ class SignalRepositoryTest {
         repo.update()
         val f = db.signals().all().first { it.instrumentType == "FUTURE" }
         assertEquals("CLOSED", f.status); assertNotNull(f.lockedAtMillis); assertEquals("STOP", f.exitReason)
+        // v3.1: NSE charges and slippage stored separately; cost = fees + slippage; net = gross − cost.
+        assertTrue(f.feesPaise!! > 0); assertEquals(1_500L, f.slippagePaise) // 1 tick × 2 sides × 150
+        assertEquals(f.feesPaise!! + f.slippagePaise!!, f.costPaise); assertEquals(f.grossPaise!! - f.costPaise!!, f.netPaise)
+        assertNotNull(f.maePaise); assertNotNull(f.mfePaise)
 
         // New bars that would change the result must not re-score a locked signal.
         session(5030.0, 30, 5030.0, 5300.0, 5030.0, 5290.0)
@@ -144,5 +150,31 @@ class SignalRepositoryTest {
         db.market().upsertCandles(listOf(c(fut.key, "1m", ms(day.minusDays(1), 10, 0), 5000.0, 5000.0, 5000.0, 5000.0)))
         repo.update()
         assertEquals(0, db.signals().all().size)
+    }
+
+    private fun manual(rule: String) = `in`.smkt.vimana.data.db.SignalEntity(ruleVersion = rule, source = "PRE_MARKET", validity = "INTRADAY",
+        underlying = "HAL", instrumentType = "FUTURE", expiryEpochDay = expiry.toEpochDay(), strikePaise = null, lotSize = 150, side = "LONG",
+        entryLowPaise = 500000, entryHighPaise = 501000, stopPaise = 495000, target1Paise = 506000, target2Paise = 510000,
+        issuedAtMillis = ms(day, 8, 45), tradeEpochDay = day.toEpochDay(), regime = null, reason = "test")
+
+    @Test fun stopAndTargetTwoInOneMinuteIsLockedAsAmbiguous() = runTest {
+        val id = db.signals().insert(manual("v3.1"))
+        now = day.atTime(LocalTime.of(15, 40)).atZone(`in`.smkt.vimana.data.IST)
+        session(5005.0, 30, 5005.0, 5110.0, 4940.0, 5000.0)
+        repo.update()
+        val s = db.signals().all().single { it.id == id }
+        assertEquals("AMBIGUOUS", s.status); assertNotNull(s.lockedAtMillis); assertEquals(null, s.netPaise)
+        assertEquals(`in`.smkt.vimana.core.signals.Outcome.Ambiguous::class, s.toOutcome()::class)
+    }
+
+    @Test fun olderV30SignalsKeepTheirRulesAndFlatCost() = runTest {
+        val flat = SignalRepository(db, cost = { 25_000L }, clock = { now })
+        val id = db.signals().insert(manual("v3.0"))
+        now = day.atTime(LocalTime.of(15, 40)).atZone(`in`.smkt.vimana.data.IST)
+        session(5005.0, 30, 5005.0, 5110.0, 4940.0, 5000.0) // v3.0 reads this as stop first
+        flat.update()
+        val s = db.signals().all().single { it.id == id }
+        assertEquals("v3.0", s.ruleVersion); assertEquals("CLOSED", s.status); assertEquals("STOP", s.exitReason)
+        assertEquals(25_000L, s.feesPaise); assertEquals(0L, s.slippagePaise); assertEquals(25_000L, s.costPaise)
     }
 }
