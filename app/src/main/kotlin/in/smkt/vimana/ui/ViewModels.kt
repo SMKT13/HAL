@@ -270,6 +270,25 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setCost(paise: Long) = viewModelScope.launch { c.settings.setSignalCost(paise) }
 
+    /** Market status and briefing windows, re-read every 30 seconds. */
+    val calendar: StateFlow<`in`.smkt.vimana.core.market.CalendarView?> = kotlinx.coroutines.flow.combine(
+        kotlinx.coroutines.flow.flow { while (true) { emit(Unit); kotlinx.coroutines.delay(CALENDAR_TICK_MS) } },
+        c.settings.settings.map { it.holidays },
+    ) { _, h -> `in`.smkt.vimana.core.market.MarketCalendar.view(java.time.ZonedDateTime.now(`in`.smkt.vimana.data.IST), h) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val finding = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Live idea on demand: refreshes, then looks once for a setup. Paper only. */
+    fun findLive() = viewModelScope.launch {
+        if (finding.value) return@launch
+        finding.value = true
+        try {
+            c.refreshNow(includeSlow = false)
+            message.value = c.signals.findLive()
+        } finally { finding.value = false }
+    }
+
     val replay = kotlinx.coroutines.flow.MutableStateFlow<`in`.smkt.vimana.core.signals.ReplayResult?>(null)
     val replaying = kotlinx.coroutines.flow.MutableStateFlow(false)
 
@@ -317,6 +336,8 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
         } finally { busy.value = false }
     }
 }
+
+private const val CALENDAR_TICK_MS = 30_000L
 
 class PlanViewModel(private val c: AppContainer) : ViewModel() {
     val report: StateFlow<Loadable<`in`.smkt.vimana.core.planning.PlanningReport>> = c.planning.report

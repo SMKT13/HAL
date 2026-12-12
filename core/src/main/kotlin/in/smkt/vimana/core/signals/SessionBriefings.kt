@@ -68,13 +68,13 @@ object SessionBriefings {
     @Suppress("LongParameterList")
     fun postMarket(
         bars: List<Candle>, day: LocalDate, contract: `in`.smkt.vimana.core.market.Instrument, spotDaily: List<Candle>,
-        strikes: List<`in`.smkt.vimana.core.money.Paise>, now: Instant,
+        strikes: List<`in`.smkt.vimana.core.money.Paise>, now: Instant, rules: RuleVersion = RuleVersion.V3_0,
     ): PostMarketBriefing? {
         val today = bars.filter { it.time.atZone(SignalScorer.IST).toLocalDate() == day }.sortedBy { it.time }
         if (today.isEmpty()) return null
         val bar = Candle(today.first().time, today.first().open, today.maxOf { it.high }, today.minOf { it.low }, today.last().close, today.sumOf { it.volume })
         val spot = spotDaily.filter { it.time.atZone(SignalScorer.IST).toLocalDate() <= day }
         return PostMarketBriefing(day, bar.open, bar.high, bar.low, bar.close, Levels.from(bar),
-            PreMarketPlan.build(0, contract, listOf(bar), spot, now, strikes = strikes))
+            PreMarketPlan.build(0, contract, listOf(bar), spot, now, rules = rules, strikes = strikes))
     }
 }

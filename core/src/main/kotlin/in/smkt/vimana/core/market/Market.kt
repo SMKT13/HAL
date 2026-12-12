@@ -115,6 +115,9 @@ object MarketKeys {
     val SPOT = Instrument(UNDERLYING, InstrumentType.EQUITY).key
     const val NIFTY_50 = "INDEX:NIFTY 50"
     const val INDIA_VIX = "INDEX:INDIA VIX"
+    /** Listed defence peers shown in briefings. */
+    val PEERS = listOf("BEL", "BDL", "MAZDOCK", "SOLARINDS", "COCHINSHIP")
+    fun peerKey(symbol: String) = Instrument(symbol, InstrumentType.EQUITY).key
     fun isHalFuture(key: String) = key.startsWith("$UNDERLYING:${InstrumentType.FUTURE.name}:")
 
     /** Expiry date encoded in a HAL futures key, or null for any other key. */

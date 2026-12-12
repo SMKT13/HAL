@@ -59,8 +59,10 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
         is Loadable.Ready -> {
             val replay by vm.replay.collectAsState()
             val replaying by vm.replaying.collectAsState()
+            val calendar by vm.calendar.collectAsState()
+            val finding by vm.finding.collectAsState()
             SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost,
-                TakeActions(vm::recordTake, vm::removeTake), ReplayUi(replay, replaying, vm::runReplay))
+                TakeActions(vm::recordTake, vm::removeTake), ReplayUi(replay, replaying, vm::runReplay), BriefingUi(calendar, finding, vm::findLive))
         }
     }
 }
@@ -76,7 +78,7 @@ internal class TakeActions(
 @Composable
 internal fun SignalsContent(
     s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, onCost: (Long) -> Unit, takes: TakeActions,
-    replay: ReplayUi,
+    replay: ReplayUi, briefing: BriefingUi = BriefingUi(null, false) {},
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -97,8 +99,10 @@ internal fun SignalsContent(
                 msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f)) }
             }
         }
+        item { CalendarCard(briefing) }
         s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
         item { BriefingCard(s.briefing, s.contract?.label) }
+        item { InputsCard(s.inputs, briefing.calendar?.status == `in`.smkt.vimana.core.market.DayStatus.OPEN) }
         val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()
         s.ledger.filter { it.signal.issuedAt.atZone(IST).toLocalDate() == latestDay }.forEach { x ->
             item(key = "card-${x.signal.id}") {
@@ -108,12 +112,14 @@ internal fun SignalsContent(
         }
         val pre = s.ledger.filter { it.signal.source == `in`.smkt.vimana.core.signals.SignalSource.PRE_MARKET }
         val live = s.ledger.filter { it.signal.source == `in`.smkt.vimana.core.signals.SignalSource.LIVE }
+        val postIdeas = s.ledger.filter { it.signal.source == `in`.smkt.vimana.core.signals.SignalSource.POST_MARKET_DRAFT }
         item { ScorecardCard("Futures scorecard", pre.filter { !it.signal.isOption }, costPaise, s.events) }
         item { ScorecardCard("Options scorecard", pre.filter { it.signal.isOption }, costPaise, s.events) }
         item {
             val scored = live.count { it.outcome is Outcome.Closed }
             ScorecardCard("Live (paper) scorecard · $scored of ${`in`.smkt.vimana.core.signals.LiveRule.PAPER_UNTIL} scored", live, costPaise, s.events)
         }
+        item { ScorecardCard("Post-market scorecard", postIdeas, costPaise, s.events) }
         item { YourScorecard(s) }
         item { ReplayCard(replay) }
         item { CostCard(costPaise, onCost) }
@@ -159,7 +165,7 @@ internal fun SignalCard(
     }
     val s = x.signal
     val riskPerLot = s.riskAtStop
-    val title = (if (s.isOption) "Option" else "Futures") + if (s.source == `in`.smkt.vimana.core.signals.SignalSource.LIVE) " (paper)" else ""
+    val title = (if (s.isOption) "Option" else "Futures") + " · " + s.source.label
     SectionCard("$title signal · ${s.issuedAt.atZone(IST).format(DAY)}", trailing = status(x.outcome)) {
         if (s.isOption) {
             ValueRow("Contract", "Buy ${s.instrument.label} · lot ${s.instrument.lotSize}")
@@ -185,6 +191,7 @@ internal fun SignalCard(
             is Outcome.Closed -> {
                 ValueRow("Filled", "${IndianFormat.price(o.entryPrice)} at ${o.entryTime.atZone(IST).format(TIME)}")
                 ValueRow("Exit", "${IndianFormat.price(o.exitPrice)} · ${o.reason.label} · ${o.exitTime.atZone(IST).format(TIME)}")
+                if (s.rules.costs == `in`.smkt.vimana.core.signals.CostRule.CHARGES_AND_SLIPPAGE) CostRows(o)
                 ValueRow("Result", IndianFormat.rupees(o.net, showPaise = false, signed = true), pnlColor(o.net))
                 ValueRow("Data check", "${(o.completeness * PERCENT).toInt()}% of 1-minute bars · ${s.rules.id}")
             }
@@ -206,3 +213,12 @@ internal fun rs(v: Double) = IndianFormat.price(Paise.ofRupees(v))
 internal fun pct(v: Double) = "${(v * PERCENT).toInt()}%"
 internal fun rr(reward: Long, risk: Long) = if (risk > 0) String.format(java.util.Locale.ROOT, "%.1fR", reward.toDouble() / risk) else "—"
 
+
+/** Gross, charges, slippage and excursions of a v3.1 result. */
+@Composable
+private fun CostRows(o: Outcome.Closed) {
+    ValueRow("Gross", IndianFormat.rupees(o.gross, signed = true))
+    ValueRow("Charges", "−${IndianFormat.rupees(o.costs.fees)}")
+    ValueRow("Slippage", "−${IndianFormat.rupees(o.costs.slippage)}")
+    o.excursion?.let { ValueRow("MFE / MAE per unit", "${IndianFormat.price(it.mfe)} / ${IndianFormat.price(it.mae)}") }
+}

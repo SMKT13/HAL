@@ -1,0 +1,54 @@
+package `in`.smkt.vimana.core.market
+
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+
+class MarketCalendarTest {
+    private val ist = ZoneId.of("Asia/Kolkata")
+    private fun at(d: LocalDate, h: Int, m: Int) = d.atTime(LocalTime.of(h, m)).atZone(ist)
+    private val thu = LocalDate.of(2026, 12, 10)
+    private val holidays = mapOf(LocalDate.of(2026, 12, 25) to "Christmas")
+
+    @Test fun windowsAndCautions() {
+        assertEquals(BriefingWindow.PRE_MARKET, MarketCalendar.view(at(thu, 8, 20), holidays).window)
+        assertEquals(Caution.WHIPSAW, MarketCalendar.view(at(thu, 9, 20), holidays).caution)
+        assertEquals(BriefingWindow.LIVE_OPEN, MarketCalendar.view(at(thu, 9, 30), holidays).window)
+        assertNull(MarketCalendar.view(at(thu, 9, 45), holidays).window) // windows end exclusive
+        assertEquals(Caution.CHOP, MarketCalendar.view(at(thu, 12, 30), holidays).caution)
+        assertEquals(BriefingWindow.LIVE_MIDDAY, MarketCalendar.view(at(thu, 14, 0), holidays).window)
+        assertEquals(BriefingWindow.POST_MARKET, MarketCalendar.view(at(thu, 16, 0), holidays).window)
+    }
+
+    @Test fun statusByTime() {
+        assertEquals(DayStatus.CLOSED, MarketCalendar.view(at(thu, 8, 59), holidays).status)
+        assertEquals(DayStatus.PRE_OPEN, MarketCalendar.view(at(thu, 9, 5), holidays).status)
+        assertEquals(DayStatus.OPEN, MarketCalendar.view(at(thu, 15, 29), holidays).status)
+        assertEquals(DayStatus.CLOSED, MarketCalendar.view(at(thu, 15, 30), holidays).status)
+    }
+
+    @Test fun holidayHasNoWindowsAndNextWindowSkipsIt() {
+        val xmas = LocalDate.of(2026, 12, 25) // Friday
+        val v = MarketCalendar.view(at(xmas, 9, 35), holidays)
+        assertEquals(DayStatus.HOLIDAY, v.status); assertEquals("Christmas", v.holidayName); assertNull(v.window)
+        // Thursday evening: Friday is a holiday, Sat/Sun weekend, so next is Monday's pre-market.
+        val n = MarketCalendar.view(at(LocalDate.of(2026, 12, 24), 17, 0), holidays)
+        assertEquals(BriefingWindow.PRE_MARKET, n.nextWindow); assertEquals(at(LocalDate.of(2026, 12, 28), 8, 15), n.nextWindowAt)
+    }
+
+    @Test fun withoutHolidayListOnlyWeekendsAreKnown() {
+        val v = MarketCalendar.view(at(LocalDate.of(2026, 12, 25), 10, 0), null)
+        assertEquals(DayStatus.OPEN, v.status); assertFalse(v.holidaysKnown)
+        assertEquals(DayStatus.WEEKEND, MarketCalendar.view(at(LocalDate.of(2026, 12, 12), 10, 0), null).status)
+    }
+
+    @Test fun nextWindowLaterToday() {
+        val n = MarketCalendar.view(at(thu, 10, 0), holidays)
+        assertEquals(BriefingWindow.LIVE_MIDDAY, n.nextWindow); assertEquals(at(thu, 13, 30), n.nextWindowAt)
+        assertEquals(LocalDate.of(2026, 12, 28), MarketCalendar.nextTradingDay(LocalDate.of(2026, 12, 24), holidays))
+    }
+}

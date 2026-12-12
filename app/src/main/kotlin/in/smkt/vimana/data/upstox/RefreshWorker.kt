@@ -29,12 +29,14 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 
     companion object {
         private const val NAME = "market-refresh"
-        private val WORK_FROM: LocalTime = LocalTime.parse("08:30")
+        private val WORK_FROM: LocalTime = LocalTime.parse("08:15")
+        /** End of the post-market briefing window. */
+        private val WORK_TO: LocalTime = LocalTime.parse("16:30")
 
         /** Background refresh window: from 08:30 so the pre-market signal can be issued, until 15:45. */
         fun isWorkWindow(t: ZonedDateTime): Boolean =
             t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY &&
-                !t.toLocalTime().isBefore(WORK_FROM) && !t.toLocalTime().isAfter(LocalTime.of(15, 45))
+                !t.toLocalTime().isBefore(WORK_FROM) && !t.toLocalTime().isAfter(WORK_TO)
 
         fun isMarketWindow(t: ZonedDateTime): Boolean =
             t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY &&

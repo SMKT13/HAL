@@ -5,6 +5,8 @@ import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.charges.FeeRates
+import `in`.smkt.vimana.core.market.MarketCalendar
+import kotlinx.coroutines.flow.first
 import `in`.smkt.vimana.core.signals.Briefing
 import `in`.smkt.vimana.core.signals.CostModel
 import `in`.smkt.vimana.core.signals.CostRule
@@ -26,6 +28,7 @@ import `in`.smkt.vimana.data.db.SignalTakeEntity
 import `in`.smkt.vimana.core.signals.YourTrades
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.db.toCore
+import `in`.smkt.vimana.data.db.toChain
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -49,18 +52,23 @@ data class SignalsState(
     /** Possible event days from stored HAL news (results, orders, board meetings, dividends). */
     val events: Map<LocalDate, List<String>> = emptyMap(),
     val post: `in`.smkt.vimana.core.signals.PostMarketBriefing? = null,
+    /** Everything the briefings look at, each with its formula and time. */
+    val inputs: `in`.smkt.vimana.core.signals.BriefingInputs? = null,
 )
 
 /**
  * The v3 signal ledger. Issues at most one pre-market signal per day, scores open signals against
  * stored one-minute bars, and locks each result once. It never places an order.
  */
+@Suppress("TooManyFunctions") // one entry point per briefing mode plus scoring and persistence
 class SignalRepository(
     private val db: VimanaDatabase,
     private val cost: suspend () -> Long,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) },
     /** Costs for rule v3.1 signals: NSE charges at the day's rates plus slippage. */
     private val nseCosts: suspend () -> CostModel = { CostModel.nse(FeeRates.DEFAULTS, DEFAULT_SLIPPAGE_TICKS, RuleVersion.V3_1.tick) },
+    /** NSE F&O trading holidays; null until known (then only weekends are skipped). */
+    private val holidays: Flow<Map<LocalDate, String>?> = flowOf(null),
 ) {
     /** Rules for new signals. Signals already stored keep the rules they were issued under. */
     private val rules = RuleVersion.V3_1
@@ -109,12 +117,24 @@ class SignalRepository(
         `in`.smkt.vimana.core.signals.EventDays.from(items.map { date(Instant.ofEpochMilli(it.publishedAtMillis)) to it.title })
     }
 
-    val state: Flow<SignalsState> = combine(base, db.signalTakes().observeActive(), sessions, events) { st, takes, (live, post), ev ->
+    private val inputsFlow: Flow<`in`.smkt.vimana.core.signals.BriefingInputs> = combine(
+        db.market().observeQuotes(), db.market().observeCandles(MarketKeys.SPOT, "1d"),
+        db.derivatives().observeLatestChain(MarketKeys.UNDERLYING, clock().toLocalDate().toEpochDay()), db.transactions().observeActive(),
+    ) { quotes, spotDaily, chain, txns -> buildInputs(quotes, spotDaily, chain, txns) }
+
+    val state: Flow<SignalsState> = combine(base, db.signalTakes().observeActive(), sessions, events, inputsFlow) { st, takes, (live, post), ev, inp ->
         val bySignal = st.ledger.associateBy { it.signal.id }
         val yours = takes.associate { t -> t.signalId to t.toCore() }
         st.copy(takes = yours, yours = yours.mapNotNull { (id, t) -> bySignal[id]?.let { ScoredSignal(it.signal, YourTrades.outcome(it.signal, t)) } },
-            live = live, post = post, events = ev)
+            live = live, post = post, events = ev, inputs = inp)
     }
+
+    private suspend fun currentInputs() = buildInputs(db.market().observeQuotes().first(), db.market().candles(MarketKeys.SPOT, "1d"),
+        db.derivatives().observeLatestChain(MarketKeys.UNDERLYING, clock().toLocalDate().toEpochDay()).first(), db.transactions().all().filter { !it.voided })
+
+    /** Adds the inputs summary to an idea's rationale. */
+    private fun Signal.withInputs(inp: `in`.smkt.vimana.core.signals.BriefingInputs) =
+        inp.rationale().takeIf { it.isNotEmpty() }?.let { copy(reason = "$reason Inputs: $it.") } ?: this
 
     /**
      * Replays rule v3.0 on stored history of the nearest future (futures only). Read-only: nothing is
@@ -138,20 +158,39 @@ class SignalRepository(
 
     suspend fun removeTake(signalId: Long) = db.signalTakes().remove(signalId, System.currentTimeMillis())
 
-    /** Called after each market refresh: issue today's pre-market signal if due, then score open ones. */
+    /** Called after each market refresh: issue today's pre-market and post-market ideas if due, then score open ones. */
     suspend fun update() {
         issueToday()
-        issueLive()
+        issuePost()
         score()
     }
 
-    /** Live (paper) rule: at most one per day per kind, and only while no signal of that kind is still active. */
-    private suspend fun issueLive() {
+    private suspend fun tradingDay(d: LocalDate) = MarketCalendar.isTradingDay(d, holidays.first())
+
+    /**
+     * Live (paper) rule, on demand: looks once for an opening-range break now. At most one live idea per
+     * day per kind, and only while no live idea of that kind is still active. Returns what happened.
+     */
+    suspend fun findLive(): String {
         val now = clock()
         val t = now.toLocalTime()
-        val due = now.dayOfWeek < java.time.DayOfWeek.SATURDAY && t.isAfter(LIVE_FROM) && t.isBefore(LIVE_TO)
         val today = now.toLocalDate()
-        val lot = if (due) db.market().latestLotSize(MarketKeys.UNDERLYING) else null
+        suspend fun liveCount() = db.signals().all().count { it.source == SignalSource.LIVE.name }
+        return when {
+            !tradingDay(today) -> "The market is closed today."
+            !t.isAfter(LIVE_FROM) || !t.isBefore(LIVE_TO) -> "Live ideas can be looked for between 09:31 and 14:30."
+            else -> {
+                val before = liveCount()
+                issueLive(now)
+                score()
+                if (liveCount() > before) "Live idea added." else "No live setup right now."
+            }
+        }
+    }
+
+    private suspend fun issueLive(now: ZonedDateTime) {
+        val today = now.toLocalDate()
+        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING)
         val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
         suspend fun prior(key: String) = db.market().candles(key, "1d").map { it.toCore() }.filter { date(it.time) < today }
         val strikes = db.derivatives().latestStrikes(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay()).map(::Paise)
@@ -160,11 +199,12 @@ class SignalRepository(
         if (!dailyIsCurrent(daily, minute, today)) return
         val plan = PreMarketPlan.build(0, contract, daily, prior(MarketKeys.SPOT), now.toInstant(), rules)
         val r = `in`.smkt.vimana.core.signals.LiveRule.find(contract, minute, today, plan.bias, plan.regime, strikes, 0, rules)
-        val active = db.signals().all().filter { it.lockedAtMillis == null }
+        val active = db.signals().all().filter { it.lockedAtMillis == null && it.source == SignalSource.LIVE.name }
         val futBusy = active.any { it.levelSide == null }
         val optBusy = active.any { it.levelSide != null }
+        val inp = currentInputs()
         // Scoring starts when the app actually found the break, never earlier: fills before that could not have been taken.
-        fun found(s: Signal) = s.copy(issuedAt = maxOf(s.issuedAt, now.toInstant()))
+        fun found(s: Signal) = s.copy(issuedAt = maxOf(s.issuedAt, now.toInstant())).withInputs(inp)
         r.future?.takeIf { !futBusy }?.let { db.signals().insert(found(it).toEntity(today, late = false)) }
         r.option?.takeIf { !optBusy }?.let { db.signals().insert(found(it).toEntity(today, late = false)) }
     }
@@ -172,8 +212,8 @@ class SignalRepository(
     private suspend fun issueToday() {
         val now = clock()
         val t = now.toLocalTime()
-        val due = now.dayOfWeek < java.time.DayOfWeek.SATURDAY && !t.isBefore(ISSUE_FROM) && t.isBefore(rules.entryCutoff)
         val today = now.toLocalDate()
+        val due = tradingDay(today) && !t.isBefore(ISSUE_FROM) && t.isBefore(rules.entryCutoff)
         val lot = if (due) db.market().latestLotSize(MarketKeys.UNDERLYING) else null
         val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
         suspend fun prior(key: String) = db.market().candles(key, "1d").map { it.toCore() }.filter { date(it.time) < today }
@@ -181,8 +221,30 @@ class SignalRepository(
         val daily = prior(contract.key)
         if (!dailyIsCurrent(daily, db.market().candles(contract.key, "1m").map { it.toCore() }, today)) return
         val b = PreMarketPlan.build(0, contract, daily, prior(MarketKeys.SPOT), now.toInstant(), rules, strikes)
-        val late = t.isAfter(PRE_MARKET_END)
-        listOfNotNull(b.signal, b.optionSignal).forEach { db.signals().insert(it.toEntity(today, late)) }
+        val late = !t.isBefore(PRE_MARKET_END)
+        val inp = currentInputs()
+        listOfNotNull(b.signal, b.optionSignal).forEach { db.signals().insert(it.withInputs(inp).toEntity(today, late)) }
+    }
+
+    /**
+     * Post-market ideas (v3.1): after 15:40 on a trading day, the day's bars give levels for the next
+     * session. Saved and tracked like the others, tagged Post-market; scoring starts from the next session.
+     */
+    private suspend fun issuePost() {
+        val now = clock()
+        val today = now.toLocalDate()
+        val due = tradingDay(today) && !now.toLocalTime().isBefore(POST_FROM)
+        val lot = if (due) db.market().latestLotSize(MarketKeys.UNDERLYING) else null
+        val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
+        val strikes = db.derivatives().latestStrikes(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay()).map(::Paise)
+        val post = `in`.smkt.vimana.core.signals.SessionBriefings.postMarket(
+            db.market().candles(contract.key, "1m").map { it.toCore() }, today, contract,
+            db.market().candles(MarketKeys.SPOT, "1d").map { it.toCore() }, strikes, now.toInstant(), rules,
+        ) ?: return
+        val inp = currentInputs()
+        listOfNotNull(post.draft.signal, post.draft.optionSignal).forEach {
+            db.signals().insert(it.copy(source = SignalSource.POST_MARKET_DRAFT).withInputs(inp).toEntity(today, late = false))
+        }
     }
 
     private suspend fun score() {
@@ -236,9 +298,9 @@ class SignalRepository(
         db.signals().lock(id, status, null, null, null, null, null, null, null, null, null, null, note, now)
 
     companion object {
-        private val ISSUE_FROM: LocalTime = LocalTime.of(8, 30)
-        private val PRE_MARKET_END: LocalTime = LocalTime.of(9, 15)
-        private val POST_FROM: LocalTime = LocalTime.of(15, 30)
+        private val ISSUE_FROM: LocalTime = `in`.smkt.vimana.core.market.BriefingWindow.PRE_MARKET.from
+        private val PRE_MARKET_END: LocalTime = `in`.smkt.vimana.core.market.BriefingWindow.PRE_MARKET.to
+        private val POST_FROM: LocalTime = `in`.smkt.vimana.core.market.BriefingWindow.POST_MARKET.from
         private const val EVENT_NEWS_LIMIT = 500
         private val LIVE_FROM: LocalTime = LocalTime.of(9, 30)
         private val LIVE_TO: LocalTime = LocalTime.of(14, 31)
@@ -312,10 +374,40 @@ private fun Signal.toEntity(day: LocalDate, late: Boolean) = SignalEntity(
     lotSize = instrument.lotSize, side = side.name, entryLowPaise = entryLow.value, entryHighPaise = entryHigh.value, stopPaise = stop.value,
     target1Paise = target1.value, target2Paise = target2.value, issuedAtMillis = issuedAt.toEpochMilli(), tradeEpochDay = day.toEpochDay(),
     levelSide = if (isOption) levelSide.name else null,
-    regime = regime, reason = if (late) "Issued after 09:15 (app was not refreshed pre-market). $reason" else reason,
+    regime = regime, reason = if (late) "Issued after 08:55 (app was not refreshed in the pre-market window). $reason" else reason,
 )
 
 private fun SignalTakeEntity.toCore() = `in`.smkt.vimana.core.signals.YourTrade(
     signalId, Instant.ofEpochMilli(entryTimeMillis), Paise(entryPaise), quantity,
     exitTimeMillis?.let(Instant::ofEpochMilli), exitPaise?.let(::Paise), Paise(chargesPaise),
 )
+
+
+/** Briefing inputs from stored data only. Sample trades are not counted as open positions. */
+internal fun buildInputs(
+    quotes: List<`in`.smkt.vimana.data.db.QuoteEntity>,
+    spotDaily: List<`in`.smkt.vimana.data.db.CandleEntity>,
+    chainRows: List<`in`.smkt.vimana.data.db.OptionChainRowEntity>,
+    txns: List<`in`.smkt.vimana.data.db.TransactionEntity>,
+): `in`.smkt.vimana.core.signals.BriefingInputs {
+    val q = quotes.associateBy { it.instrumentKey }
+    fun change(k: String) = q[k]?.let { e -> e.previousClosePaise?.takeIf { it != 0L }?.let { (e.lastPaise - it) * PCT / it } }
+    val spot = q[MarketKeys.SPOT]
+    val fut = MarketKeys.nearestFuture(quotes, LocalDate.now(IST)) { it.instrumentKey }
+    val deriv = chainRows.toChain()?.let {
+        `in`.smkt.vimana.core.analysis.DerivativesSummary.of(it, spot?.let { s -> Paise(s.lastPaise) }, fut?.let { f -> Paise(f.lastPaise) },
+            fut?.previousClosePaise?.let(::Paise), fut?.openInterest, fut?.previousOpenInterest)
+    }
+    val peerQuotes = MarketKeys.PEERS.associateWith { change(MarketKeys.peerKey(it)) }
+    val peerAsOf = MarketKeys.PEERS.mapNotNull { q[MarketKeys.peerKey(it)]?.asOfMillis }.maxOrNull()?.let(Instant::ofEpochMilli)
+    val open = txns.filter { !it.voided && it.source != "SAMPLE" }.groupBy { it.instrumentKey }.mapNotNull { (k, rows) ->
+        rows.sumOf { if (it.side == "BUY") it.quantity else -it.quantity }.takeIf { it != 0 }?.let { "$k ${if (it > 0) "+" else ""}$it" }
+    }
+    return `in`.smkt.vimana.core.signals.BriefingInputs.build(
+        spotDaily.map { it.toCore() }, spot?.asOfMillis?.let(Instant::ofEpochMilli),
+        change(MarketKeys.NIFTY_50), q[MarketKeys.NIFTY_50]?.asOfMillis?.let(Instant::ofEpochMilli),
+        peerQuotes, peerAsOf, deriv, open,
+    )
+}
+
+private const val PCT = 100.0

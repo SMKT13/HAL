@@ -69,6 +69,19 @@ object UpstoxParser {
         return u
     }
 
+    /**
+     * NSE F&O trading holidays from /v2/market/holidays: TRADING_HOLIDAY entries whose closed exchanges
+     * include NFO (or NSE when NFO is not listed). Settlement holidays and special timings are not closures.
+     */
+    fun holidays(body: String): Map<LocalDate, String> = (root(body)["data"] as? JsonArray).orEmpty().mapNotNull { e ->
+        val o = e as? JsonObject ?: return@mapNotNull null
+        if (o.s("holiday_type") != "TRADING_HOLIDAY") return@mapNotNull null
+        val closed = (o["closed_exchanges"] as? JsonArray).orEmpty().mapNotNull { it.str() }
+        if ("NFO" !in closed && "NSE" !in closed) return@mapNotNull null
+        val d = o.s("date")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: return@mapNotNull null
+        d to (o.s("description") ?: "Holiday")
+    }.toMap()
+
     fun search(body: String): List<SearchResult> = root(body)["data"]!!.jsonArray.map { it.jsonObject }.mapNotNull { o ->
         val key = o.s("instrument_key") ?: return@mapNotNull null
         SearchResult(

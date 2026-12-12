@@ -40,6 +40,8 @@ class MarketDataRepositoryTest {
             "NSE_EQ:HAL":{"instrument_token":"NSE_EQ|INE066F01020","last_price":4805.2,"prev_close_price":4790.5,"volume":1000,"timestamp":"2026-12-11T10:15:00.000+05:30"},
             "NSE_FO:HAL FUT":{"instrument_token":"NSE_FO|12345","last_price":4830.0,"prev_close_price":4800,"volume":50,"oi":9000,"previous_oi":8000},
             "NSE_INDEX:Nifty 50":{"instrument_token":"NSE_INDEX|Nifty 50","last_price":26000.5,"prev_close_price":25900}}}"""
+        path == "/v2/market/holidays" -> 200 to """{"status":"success","data":[
+            {"date":"2026-12-25","description":"Christmas","holiday_type":"TRADING_HOLIDAY","closed_exchanges":["NSE","NFO"],"open_exchanges":[]}]}"""
         path.startsWith("/v2/news") -> 403 to """{"status":"error","errors":[{"errorCode":"UDAPI1","message":"Not permitted"}]}"""
         path.startsWith("/v2/option/chain") -> 200 to """{"status":"success","data":[
             {"expiry":"$expiry","strike_price":4400,"underlying_spot_price":4805.2,
@@ -77,6 +79,15 @@ class MarketDataRepositoryTest {
         assertTrue("VIX missing from response must not be invented", MarketKeys.INDIA_VIX !in quotes)
         assertTrue("news failure reported: ${r.errors}", r.errors.any { it.startsWith("News") })
         assertTrue("other parts still succeeded: ${r.errors}", r.errors.none { it.startsWith("Quotes") || it.startsWith("Option chain") })
+    }
+
+    @Test fun holidaysAreFetchedAndPeersThatCannotBeFoundAreSkipped() = runTest {
+        var got: Map<LocalDate, String>? = null
+        val r = MarketDataRepository(db, UpstoxClient(token = { "test-token-abcdefghijklmnopqrstuvwxyz" }, baseUrl = "http://127.0.0.1:${server.address.port}")) { got = it }
+            .refresh(includeSlow = true)
+        assertEquals(mapOf(LocalDate.of(2026, 12, 25) to "Christmas"), got)
+        assertTrue("peer search found only HAL, so no peer quotes are invented", db.market().observeQuotes().first().none { it.instrumentKey.startsWith("BEL") })
+        assertTrue(r.errors.none { it.startsWith("Peers") || it.startsWith("Holidays") })
     }
 
     @Test fun onlyReadOnlyGetsWithBearerToken() = runTest {

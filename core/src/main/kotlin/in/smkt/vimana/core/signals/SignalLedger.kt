@@ -20,7 +20,9 @@ object SignalLedger {
     ): List<ScoredSignal> {
         val busyUntil = mutableMapOf<String, Instant?>() // null = still active with no end yet
         return signals.sortedWith(compareBy({ it.issuedAt }, { it.id })).map { s ->
-            val u = s.instrument.underlying.uppercase() + if (s.isOption) ":OPT" else ":FUT"
+            // v3.0: one active idea per underlying and kind. v3.1: per mode as well, so Pre, Live and Post can be compared.
+            val u = s.instrument.underlying.uppercase() + (if (s.isOption) ":OPT" else ":FUT") +
+                if (s.rules == RuleVersion.V3_0) "" else ":${s.source.name}"
             val kept = locked[s.id]?.takeIf { it.isFinal }
             val blocked = u in busyUntil && busyUntil[u].let { it == null || it > s.issuedAt }
             val outcome = when {
@@ -39,7 +41,7 @@ object SignalLedger {
         is Outcome.Ambiguous -> Holder(o.time)
         is Outcome.Waiting, is Outcome.Live -> Holder(null)
         is Outcome.Expired, is Outcome.Invalidated, is Outcome.Unscored, is Outcome.NotTaken -> null
-    }.takeIf { s.source != SignalSource.POST_MARKET_DRAFT }
+    }.takeIf { s.source != SignalSource.POST_MARKET_DRAFT || s.rules != RuleVersion.V3_0 }
 
     private data class Holder(val value: Instant?)
 }

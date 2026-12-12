@@ -37,13 +37,13 @@ class AppContainer(
     val askPrefill = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val backup by lazy { `in`.smkt.vimana.data.backup.BackupRepository(database, settings) }
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
-    val market by lazy { MarketDataRepository(database, upstox) }
+    val market by lazy { MarketDataRepository(database, upstox) { settings.setHolidays(it) } }
     val charges by lazy { `in`.smkt.vimana.data.ChargesRepository(database) }
     val signals by lazy {
         `in`.smkt.vimana.data.SignalRepository(database, { settings.settings.first().signalCostPaise }, nseCosts = {
             `in`.smkt.vimana.core.signals.CostModel.nse(charges.schedule(), settings.settings.first().slippageTicks,
                 `in`.smkt.vimana.core.signals.RuleVersion.V3_1.tick)
-        })
+        }, holidays = settings.settings.map { it.holidays })
     }
     private val refreshLock = Mutex()
     @Volatile private var lastLiveAlertCheck = 0L

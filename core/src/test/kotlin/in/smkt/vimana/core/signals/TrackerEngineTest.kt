@@ -125,4 +125,12 @@ class TrackerEngineTest {
         val c = session(5005.0, bar(30, 5005.0, 5100.05, 5005.0, 5090.0))
         assertEquals(SignalScorer.score(idea(), c, costModel = nse), SignalScorer.score(idea(), c.shuffled(java.util.Random(7)), costModel = nse))
     }
+
+    @Test fun v31ModesAreTrackedIndependentlyButV30KeepsOneActiveIdea() {
+        fun sig(id: Long, src: SignalSource, rules: RuleVersion) = idea(rules).copy(id = id, source = src, issuedAt = at(day, 8, 45).plusSeconds(id))
+        val v31 = SignalLedger.resolve(listOf(sig(1, SignalSource.PRE_MARKET, RuleVersion.V3_1), sig(2, SignalSource.LIVE, RuleVersion.V3_1)), emptyMap()) { Outcome.Waiting }
+        assertEquals(listOf(Outcome.Waiting, Outcome.Waiting), v31.map { it.outcome })
+        val v30 = SignalLedger.resolve(listOf(sig(1, SignalSource.PRE_MARKET, RuleVersion.V3_0), sig(2, SignalSource.LIVE, RuleVersion.V3_0)), emptyMap()) { Outcome.Waiting }
+        assertIs<Outcome.NotTaken>(v30[1].outcome)
+    }
 }

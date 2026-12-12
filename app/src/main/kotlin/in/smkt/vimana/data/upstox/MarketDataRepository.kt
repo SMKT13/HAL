@@ -36,7 +36,14 @@ data class RefreshResult(
  * Pulls market data from Upstox into the local database. Screens only ever read the database,
  * so the app works offline with the last stored values and their timestamps.
  */
-class MarketDataRepository(private val db: VimanaDatabase, private val client: UpstoxClient) {
+class MarketDataRepository(
+    private val db: VimanaDatabase,
+    private val client: UpstoxClient,
+    /** Receives NSE F&O trading holidays when they are fetched. */
+    private val onHolidays: suspend (Map<LocalDate, String>) -> Unit = {},
+) {
+    /** Upstox keys of the defence peers, found once by instrument search. */
+    private val peerKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     data class Resolved(val equityKey: String, val isin: String?, val futures: List<UpstoxParser.SearchResult>)
 
@@ -74,6 +81,22 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
                 val ours = keyMap[q.instrumentKey] ?: return@mapNotNull null
                 QuoteEntity(ours, q.lastPrice.value, q.previousClose?.value, q.volume, q.oi, q.previousOi, UpstoxParser.SOURCE, (q.timestamp ?: now).toEpochMilli())
             })
+        }
+
+        part("Peers") {
+            for (sym in MarketKeys.PEERS) {
+                if (peerKeys.containsKey(sym)) continue
+                UpstoxParser.search(client.get("/v2/instruments/search", mapOf("query" to sym, "exchanges" to "NSE", "segments" to "EQ", "records" to "10")))
+                    .firstOrNull { it.tradingSymbol.equals(sym, true) && it.instrumentType.equals("EQ", true) }?.let { peerKeys[sym] = it.instrumentKey }
+            }
+            val keyMap = peerKeys.entries.associate { (sym, k) -> k to MarketKeys.peerKey(sym) }
+            if (keyMap.isNotEmpty()) {
+                val quotes = UpstoxParser.quotes(client.get("/v3/market-quote/quotes", mapOf("instrument_key" to keyMap.keys.joinToString(","))))
+                db.market().upsertQuotes(quotes.mapNotNull { q ->
+                    val ours = keyMap[q.instrumentKey] ?: return@mapNotNull null
+                    QuoteEntity(ours, q.lastPrice.value, q.previousClose?.value, q.volume, q.oi, q.previousOi, UpstoxParser.SOURCE, (q.timestamp ?: now).toEpochMilli())
+                })
+            }
         }
 
         val optionKeys = mutableMapOf<String, String>()
@@ -136,6 +159,11 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
             store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
         }
 
+        part("NIFTY daily") {
+            val today = LocalDate.now(IST)
+            store(MarketKeys.NIFTY_50, "1d", candles(NIFTY, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
+        }
+
         if (includeSlow) {
             part("Daily prices") {
                 val today = LocalDate.now(IST)
@@ -157,6 +185,10 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
                     if (k > 0 && db.market().countCandles(inst.key, "1m", fromMs, toMs) > MIN_STORED_BARS) continue
                     store(inst.key, "1m", candles(near.instrumentKey, "minutes", 1, from, to), now)
                 }
+            }
+            part("Holidays") {
+                val h = UpstoxParser.holidays(client.get("/v2/market/holidays"))
+                if (h.isNotEmpty()) onHolidays(h)
             }
             part("Fundamentals") {
                 val isin = r.isin ?: throw UpstoxException("No ISIN for HAL")

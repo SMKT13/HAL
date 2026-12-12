@@ -10,7 +10,8 @@ import java.time.LocalTime
 enum class SignalSource(val label: String) {
     PRE_MARKET("Pre-market"),
     LIVE("Live (paper)"),
-    POST_MARKET_DRAFT("Post-market draft"),
+    /** Made after the close for the next session. Tracked like the others from rule v3.1 (name kept for stored rows). */
+    POST_MARKET_DRAFT("Post-market"),
 }
 
 /** How long the entry order stays valid. Once filled, a trade is held until it exits (see [ExitRule]). */

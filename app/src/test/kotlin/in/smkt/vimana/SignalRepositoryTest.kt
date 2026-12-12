@@ -115,16 +115,54 @@ class SignalRepositoryTest {
         assertEquals(0, db.signalTakes().active(id).size)
     }
 
-    @Test fun liveSignalWaitsWhileThePreMarketSignalIsActive() = runTest {
+    @Test fun liveIdeasAreOnDemandAndTrackedSeparatelyFromPreMarket() = runTest {
         seed(); repo.update()
         now = day.atTime(LocalTime.of(10, 0)).atZone(`in`.smkt.vimana.data.IST)
-        // Opening range 5020–5040, then a close at 5060 above it: a live break, but pre-market signals are still active.
+        // Opening range 5020–5040, then a close at 5060 above it: a live break while the pre-market ideas are still active.
         db.market().upsertCandles((0 until 45).map { i ->
             val t = ms(day, 9, 15) + 60_000L * i
             if (i < 15) c(fut.key, "1m", t, 5030.0, 5040.0, 5020.0, 5030.0) else c(fut.key, "1m", t, 5060.0, 5060.0, 5060.0, 5060.0)
         })
         repo.update()
-        assertEquals(0, db.signals().all().count { it.source == "LIVE" })
+        assertEquals("background refresh never adds live ideas", 0, db.signals().all().count { it.source == "LIVE" })
+        assertEquals("Live idea added.", repo.findLive())
+        assertEquals(2, db.signals().all().count { it.source == "LIVE" && it.ruleVersion == "v3.1" })
+        assertEquals("one per day per kind", "No live setup right now.", repo.findLive())
+    }
+
+    @Test fun findLiveRefusesOutsideHoursAndOnHolidays() = runTest {
+        seed()
+        now = day.atTime(LocalTime.of(15, 0)).atZone(`in`.smkt.vimana.data.IST)
+        assertTrue(repo.findLive().startsWith("Live ideas can be looked for"))
+        val closed = SignalRepository(db, cost = { 0L }, clock = { now }, holidays = kotlinx.coroutines.flow.flowOf(mapOf(day to "Test holiday")))
+        now = day.atTime(LocalTime.of(10, 0)).atZone(`in`.smkt.vimana.data.IST)
+        assertEquals("The market is closed today.", closed.findLive())
+    }
+
+    @Test fun noPreMarketIdeaOnAnExchangeHoliday() = runTest {
+        seed()
+        SignalRepository(db, cost = { 0L }, clock = { now }, holidays = kotlinx.coroutines.flow.flowOf(mapOf(day to "Test holiday"))).update()
+        assertEquals(0, db.signals().all().size)
+    }
+
+    @Test fun ideaRationaleIncludesTheInputsUsed() = runTest {
+        seed()
+        db.market().upsertQuotes(listOf(QuoteEntity(MarketKeys.NIFTY_50, 2_610_000, 2_600_000, null, null, null, "test", 0)))
+        repo.update()
+        val r = db.signals().all().first { it.instrumentType == "FUTURE" }.reason
+        assertTrue(r, r.contains("Inputs: NIFTY +0.38%"))
+    }
+
+    @Test fun postMarketIdeasAreTrackedForTheNextSession() = runTest {
+        seed()
+        session(5030.0, 30, 5030.0, 5030.0, 4950.0, 4952.0)
+        now = day.atTime(LocalTime.of(15, 45)).atZone(`in`.smkt.vimana.data.IST)
+        repo.update(); repo.update()
+        val post = db.signals().all().filter { it.source == "POST_MARKET_DRAFT" }
+        assertTrue("post-market idea saved", post.isNotEmpty())
+        assertEquals("issued once per day", post.size, post.distinctBy { it.instrumentType }.size)
+        post.forEach { assertEquals("v3.1", it.ruleVersion); assertEquals(now.toInstant().toEpochMilli(), it.issuedAtMillis) }
+        assertEquals("nothing to score until the next session", setOf("WAITING"), post.map { it.status }.toSet())
     }
 
     @Test fun liveSignalStartsWhenFoundNotAtTheEarlierBreakBar() = runTest {
@@ -136,7 +174,7 @@ class SignalRepositoryTest {
             val t = ms(day, 9, 15) + 60_000L * i
             if (i < 15) c(fut.key, "1m", t, 5030.0, 5040.0, 5020.0, 5030.0) else c(fut.key, "1m", t, 5060.0, 5060.0, 5060.0, 5060.0)
         })
-        repo.update()
+        repo.findLive()
         val live = db.signals().all().filter { it.source == "LIVE" }
         assertEquals(listOf("FUTURE", "CALL"), live.map { it.instrumentType })
         live.forEach { assertEquals(now.toInstant().toEpochMilli(), it.issuedAtMillis) } // break was at 09:30, found at 10:00
@@ -176,5 +214,16 @@ class SignalRepositoryTest {
         val s = db.signals().all().single { it.id == id }
         assertEquals("v3.0", s.ruleVersion); assertEquals("CLOSED", s.status); assertEquals("STOP", s.exitReason)
         assertEquals(25_000L, s.feesPaise); assertEquals(0L, s.slippagePaise); assertEquals(25_000L, s.costPaise)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class BriefingInputsRepoTest {
+    @Test fun sampleTradesAreNotCountedAsOpenPositions() {
+        fun t(src: String, side: String, q: Int) = `in`.smkt.vimana.data.db.TransactionEntity(instrumentKey = "HAL:FUTURE:2026-12-29", underlying = "HAL",
+            instrumentType = "FUTURE", expiryEpochDay = 1, strikePaise = null, lotSize = 150, side = side, quantity = q, pricePaise = 1, tradeEpochDay = 1,
+            chargesPaise = 0, kind = "TRADE", notes = "", tradePlanId = null, source = src, externalRef = null, createdAtMillis = 0)
+        val inp = `in`.smkt.vimana.data.buildInputs(emptyList(), emptyList(), emptyList(), listOf(t("SAMPLE", "BUY", 150), t("MANUAL", "BUY", 300)))
+        assertEquals("HAL:FUTURE:2026-12-29 +300", inp.items.single { it.label == "Your open positions" }.value)
     }
 }

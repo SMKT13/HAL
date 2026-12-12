@@ -1,7 +1,18 @@
 # Changelog
 
 
-## Unreleased (Briefings, Trade Tracker, F&O Positions: step 1 of 5)
+## 0.22.0 (2026-12-12): Briefings, Trade Tracker, F&O Positions, steps 1–3 of 5
+
+### Step 3 of 5: Briefings
+- Market card: open, pre-open, closed, weekend or exchange holiday (NSE F&O holidays from Upstox), the current briefing window (Pre-market 08:15–08:55, Live 09:30–09:45 and 13:30–14:15, Post-market 15:40–16:30), whipsaw (09:15–09:25) and chop (12:00–13:15) warnings, and the next best window.
+- Briefing inputs card: SMA 20/50, RSI 14, ATR 14 on 3 months of daily bars, classic pivots, NIFTY 50, defence peers (BEL, BDL, MAZDOCK, SOLARINDS, COCHINSHIP), PCR, max pain, ATM IV, top CE/PE OI strikes, OI change, futures basis and your open positions. Tap a row for its formula and time; missing values say Unavailable; live inputs older than 15 minutes in market hours are marked stale.
+- Each idea's rationale now records the inputs it saw.
+- Live ideas are on demand ("Find live idea"), still paper until 30 are scored. Background refresh no longer adds them.
+- Post-market ideas are saved and tracked (tagged Post-market), valid for the next session, with their own scorecard.
+- From v3.1, Pre-market, Live and Post-market ideas are tracked independently (one active idea per mode and kind) so the modes can be compared; v3.0 ideas keep the old one-at-a-time rule.
+- Background refresh runs 08:15–16:30 on weekdays.
+
+## Step 1 of 5: data model and storage
 - Database v7 (additive migration): signal audit columns (T1 hit time, MFE, MAE, fees, slippage); `price_alerts` (linked to a position leg, edits void and replace, orphan flag, all audited); `fee_schedule` (dated NSE F&O rates, seeded with STT before and after 1 Apr 2026 and ₹20 per order brokerage).
 - SAMPLE transaction source and "clear samples" (voids sample rows only, audited).
 - Slippage setting (ticks per side, default 1).
