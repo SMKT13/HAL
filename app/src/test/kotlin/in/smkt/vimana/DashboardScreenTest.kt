@@ -1,0 +1,59 @@
+package `in`.smkt.vimana
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import `in`.smkt.vimana.core.signals.DashboardFilter
+import `in`.smkt.vimana.core.signals.Period
+import `in`.smkt.vimana.ui.signals.CompareCard
+import `in`.smkt.vimana.ui.signals.DashboardCard
+import `in`.smkt.vimana.ui.signals.DashboardUi
+import `in`.smkt.vimana.ui.signals.LabCard
+import `in`.smkt.vimana.ui.signals.LabUi
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+import kotlin.test.assertEquals
+
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(qualifiers = "w411dp-h2400dp")
+class DashboardScreenTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Test fun dashboardShowsFormulaOnTapAndChangesFilter() {
+        var picked: DashboardFilter? = null
+        rule.setContent {
+            MaterialTheme { DashboardCard(emptyList(), DashboardUi(DashboardFilter(), { picked = it }, LocalDate.of(2026, 12, 12)), emptyMap()) }
+        }
+        rule.onNodeWithText("Win rate").performClick()
+        rule.onNodeWithText("Wins ÷ closed = 0 ÷ 0", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Live (paper)").performClick()
+        assertEquals(`in`.smkt.vimana.core.signals.SignalSource.LIVE, picked?.source)
+    }
+
+    @Test fun compareAndLabLabels() {
+        var ran: Period? = null
+        rule.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    CompareCard(emptyList(), DashboardUi(DashboardFilter(), {}, LocalDate.of(2026, 12, 12)))
+                    LabCard(LabUi(null, false) { ran = it })
+                }
+            }
+        }
+        rule.onNodeWithText("Pre vs Live vs Post").assertIsDisplayed()
+        rule.onNodeWithText("1Y").performScrollTo().performClick()
+        rule.onNodeWithText("Spot proxy", substring = true).assertExists()
+        rule.onNodeWithText("Run 1Y").performScrollTo().performClick()
+        assertEquals(Period.Y1, ran)
+    }
+}

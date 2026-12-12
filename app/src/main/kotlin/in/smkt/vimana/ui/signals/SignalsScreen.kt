@@ -57,17 +57,17 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
     when (val s = state) {
         Loadable.Loading -> LoadingSkeleton()
         is Loadable.Ready -> {
-            val replay by vm.replay.collectAsState()
-            val replaying by vm.replaying.collectAsState()
+            val lab by vm.lab.collectAsState()
+            val labRunning by vm.labRunning.collectAsState()
+            val filter by vm.filter.collectAsState()
             val calendar by vm.calendar.collectAsState()
             val finding by vm.finding.collectAsState()
             SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost,
-                TakeActions(vm::recordTake, vm::removeTake), ReplayUi(replay, replaying, vm::runReplay), BriefingUi(calendar, finding, vm::findLive))
+                TakeActions(vm::recordTake, vm::removeTake), LabUi(lab, labRunning, vm::runLab), BriefingUi(calendar, finding, vm::findLive),
+                DashboardUi(filter, vm::setFilter))
         }
     }
 }
-
-internal class ReplayUi(val result: `in`.smkt.vimana.core.signals.ReplayResult?, val running: Boolean, val run: () -> Unit)
 
 internal class TakeActions(
     val record: (`in`.smkt.vimana.core.signals.Signal, String, String, String, String) -> Unit,
@@ -78,7 +78,7 @@ internal class TakeActions(
 @Composable
 internal fun SignalsContent(
     s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, onCost: (Long) -> Unit, takes: TakeActions,
-    replay: ReplayUi, briefing: BriefingUi = BriefingUi(null, false) {},
+    lab: LabUi, briefing: BriefingUi = BriefingUi(null, false) {}, dashboard: DashboardUi = DashboardUi(`in`.smkt.vimana.core.signals.DashboardFilter(), {}),
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -110,18 +110,10 @@ internal fun SignalsContent(
                     s.events[x.signal.issuedAt.atZone(IST).toLocalDate()])
             }
         }
-        val pre = s.ledger.filter { it.signal.source == `in`.smkt.vimana.core.signals.SignalSource.PRE_MARKET }
-        val live = s.ledger.filter { it.signal.source == `in`.smkt.vimana.core.signals.SignalSource.LIVE }
-        val postIdeas = s.ledger.filter { it.signal.source == `in`.smkt.vimana.core.signals.SignalSource.POST_MARKET_DRAFT }
-        item { ScorecardCard("Futures scorecard", pre.filter { !it.signal.isOption }, costPaise, s.events) }
-        item { ScorecardCard("Options scorecard", pre.filter { it.signal.isOption }, costPaise, s.events) }
-        item {
-            val scored = live.count { it.outcome is Outcome.Closed }
-            ScorecardCard("Live (paper) scorecard · $scored of ${`in`.smkt.vimana.core.signals.LiveRule.PAPER_UNTIL} scored", live, costPaise, s.events)
-        }
-        item { ScorecardCard("Post-market scorecard", postIdeas, costPaise, s.events) }
+        item { DashboardCard(s.ledger, dashboard, s.events) }
+        item { CompareCard(s.ledger, dashboard) }
         item { YourScorecard(s) }
-        item { ReplayCard(replay) }
+        item { LabCard(lab) }
         item { CostCard(costPaise, onCost) }
         if (s.ledger.isNotEmpty()) {
             item { Text("Ledger", style = MaterialTheme.typography.titleMedium) }

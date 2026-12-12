@@ -301,18 +301,25 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
         } finally { finding.value = false }
     }
 
-    val replay = kotlinx.coroutines.flow.MutableStateFlow<`in`.smkt.vimana.core.signals.ReplayResult?>(null)
-    val replaying = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Dashboard filters (not saved; reset when the app restarts). */
+    val filter = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.core.signals.DashboardFilter())
 
-    /** Runs the replay on stored history. Read-only. */
-    fun runReplay() = viewModelScope.launch {
-        if (replaying.value) return@launch
-        replaying.value = true
+    fun setFilter(f: `in`.smkt.vimana.core.signals.DashboardFilter) { filter.value = f }
+
+    val lab = kotlinx.coroutines.flow.MutableStateFlow<`in`.smkt.vimana.core.signals.LabResult?>(null)
+    val labRunning = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Backtest lab on stored history. 180D and 1Y first load HAL cash one-minute history (spot proxy). Read-only. */
+    fun runLab(period: `in`.smkt.vimana.core.signals.Period) = viewModelScope.launch {
+        if (labRunning.value) return@launch
+        labRunning.value = true
         try {
             c.refreshNow(includeSlow = true)
-            replay.value = c.signals.replay()
-            if (replay.value == null) message.value = "Replay needs the HAL future and its option chain. Refresh on the Analysis tab first."
-        } finally { replaying.value = false }
+            val proxy = period == `in`.smkt.vimana.core.signals.Period.D180 || period == `in`.smkt.vimana.core.signals.Period.Y1
+            val err = if (proxy && c.hasUpstoxToken()) c.market.loadSpotProxy() else null
+            lab.value = c.signals.lab(period)
+            message.value = err ?: if (lab.value == null) "The lab needs the HAL future and its option chain. Refresh on the Analysis tab first." else null
+        } finally { labRunning.value = false }
     }
 
     /**

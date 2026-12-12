@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.data
 
+import `in`.smkt.vimana.core.signals.BacktestLab
+import `in`.smkt.vimana.core.signals.LabResult
+import `in`.smkt.vimana.core.signals.Period
 import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketKeys
@@ -137,16 +140,17 @@ class SignalRepository(
         inp.rationale().takeIf { it.isNotEmpty() }?.let { copy(reason = "$reason Inputs: $it.") } ?: this
 
     /**
-     * Replays rule v3.0 on stored history of the nearest future (futures only). Read-only: nothing is
-     * written to the forward-test ledger. Null when there is no contract or lot size yet.
+     * Backtest lab: the current rule (with NSE charges and slippage) over [period] of stored history.
+     * Read-only: nothing is written to the forward-test ledger. Null when there is no contract or lot size yet.
      */
-    suspend fun replay(): `in`.smkt.vimana.core.signals.ReplayResult? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    suspend fun lab(period: Period): LabResult? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val today = clock().toLocalDate()
         val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return@withContext null
         val contract = nearestContract(db.market().allQuoteKeys(), today, lot) ?: return@withContext null
         suspend fun bars(key: String, interval: String) = db.market().candles(key, interval).map { it.toCore() }
-        `in`.smkt.vimana.core.signals.Replay.run(contract, bars(contract.key, "1d"), bars(MarketKeys.SPOT, "1d"), bars(contract.key, "1m"), today,
-            rules, Paise(cost()))
+        val proxy = period == Period.D180 || period == Period.Y1
+        BacktestLab.run(period, contract, bars(contract.key, "1d"), bars(contract.key, "1m"), bars(MarketKeys.SPOT, "1d"),
+            if (proxy) bars(MarketKeys.SPOT, "1m") else emptyList(), today, rules, nseCosts())
     }
 
     /** "Took it": records or replaces your trade on a signal. Throws IllegalArgumentException on invalid input. */

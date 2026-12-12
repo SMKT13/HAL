@@ -106,31 +106,6 @@ internal fun NumField(label: String, value: String, decimal: Boolean = true, onC
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number))
 
 @Composable
-internal fun ScorecardCard(title: String, items: List<ScoredSignal>, costPaise: Long, events: Map<java.time.LocalDate, List<String>> = emptyMap()) {
-    val sc = Scorecard.of(items)
-    SectionCard(title, trailing = if (costPaise > 0) "after charges" else "before charges") {
-        if (sc.trades == 0) {
-            Text("No closed signals yet. The forward test needs at least 60 sessions, including a falling month, before the numbers mean anything.",
-                style = MaterialTheme.typography.bodySmall)
-        } else {
-            ValueRow("Closed trades", "${sc.trades} (too few to judge before 60 sessions)")
-            ValueRow("Win rate", sc.winRate?.let { "${pct(it)} (95% range ${pct(sc.winRateLow!!)}–${pct(sc.winRateHigh!!)})" })
-            ValueRow("Net", IndianFormat.rupees(sc.net, showPaise = false, signed = true), pnlColor(sc.net))
-            ValueRow("Profit factor", sc.profitFactor?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
-            ValueRow("Average R", sc.averageR?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
-            ValueRow("Max drawdown", IndianFormat.rupees(Paise(-sc.maxDrawdown.value), showPaise = false))
-        }
-        ValueRow("Unscored / not taken", "${sc.unscored} / ${sc.notTaken}")
-        val onEvents = items.filter { it.outcome is Outcome.Closed && it.signal.issuedAt.atZone(IST).toLocalDate() in events }
-        if (onEvents.isNotEmpty()) {
-            val ev = Scorecard.of(onEvents)
-            ValueRow("On possible event days", "${ev.trades} · ${IndianFormat.rupees(ev.net, showPaise = false, signed = true)}", pnlColor(ev.net))
-        }
-        RegimeRows(items)
-    }
-}
-
-@Composable
 internal fun CostCard(costPaise: Long, onCost: (Long) -> Unit) {
     var text by rememberSaveable(costPaise) { mutableStateOf(if (costPaise > 0) (costPaise / PERCENT).toString() else "") }
     SectionCard("Charges per trade") {
@@ -201,30 +176,5 @@ internal fun RegimeRows(items: List<ScoredSignal>) {
     groups.forEach { (regime, sc) ->
         val pf = sc.profitFactor?.let { String.format(java.util.Locale.ROOT, "PF %.2f", it) } ?: "PF —"
         ValueRow(regime, "${sc.trades} · ${IndianFormat.rupees(sc.net, showPaise = false, signed = true)} · $pf", pnlColor(sc.net))
-    }
-}
-
-@Composable
-internal fun ReplayCard(ui: ReplayUi) {
-    SectionCard("Replay on past data", trailing = "futures only") {
-        Text("Runs rule v3.0 day by day on stored history of the current HAL future, using only data available before each morning. " +
-            "It is a replay, not the forward test, and is never added to the ledger. Past option prices are not stored, so options are not replayed.",
-            style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = ui.run, enabled = !ui.running) { Text(if (ui.running) "Loading data and replaying…" else "Run replay") }
-        val r = ui.result ?: return@SectionCard
-        val sc = Scorecard.of(r.items)
-        val from = r.from
-        val to = r.to
-        ValueRow("Period", if (from == null || to == null) null else "${from.format(DAY)} – ${to.format(DAY)}")
-        ValueRow("Sessions / no-trade days", "${r.sessions} / ${r.noTradeDays}")
-        ValueRow("Closed trades", sc.trades.toString())
-        ValueRow("Win rate", sc.winRate?.let { "${pct(it)} (95% range ${pct(sc.winRateLow!!)}–${pct(sc.winRateHigh!!)})" })
-        ValueRow("Net", IndianFormat.rupees(sc.net, showPaise = false, signed = true), pnlColor(sc.net))
-        ValueRow("Profit factor", sc.profitFactor?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
-        ValueRow("Average R", sc.averageR?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
-        ValueRow("Max drawdown", IndianFormat.rupees(Paise(-sc.maxDrawdown.value), showPaise = false))
-        ValueRow("Still open / unscored / not taken",
-            "${r.items.count { it.outcome is Outcome.Live || it.outcome is Outcome.Waiting }} / ${sc.unscored} / ${sc.notTaken}")
-        RegimeRows(r.items)
     }
 }

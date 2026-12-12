@@ -400,6 +400,10 @@ private fun FundamentalsCard(a: AnalysisState) {
         }
         val src = a.fundamentals.maxBy { it.asOfMillis }
         Note("Source: ${src.source}, updated ${TIME.format(Instant.ofEpochMilli(src.asOfMillis))}.")
+        val latestQuarter = a.fundamentals.mapNotNull { runCatching { java.time.YearMonth.parse(it.period) }.getOrNull() }.maxOrNull()
+        `in`.smkt.vimana.core.market.FinancialsFreshness.warning(latestQuarter, java.time.LocalDate.now(`in`.smkt.vimana.data.IST))?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 

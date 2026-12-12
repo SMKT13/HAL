@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.24.0 (2026-12-12): Briefings, Trade Tracker, F&O Positions, step 5 of 5
+
+### Step 5 of 5: Dashboards and backtest lab
+- Tracker dashboard on the Signals tab, with filters for mode (Pre-market, Live, Post-market), kind (futures or options), period (30D, 90D, 180D, 1Y, All) and rule version. It shows net P&L, win : loss, win rate with its 95% range, average R, profit factor, max drawdown, trigger rate, and ambiguous / not taken / no data. Tap any row to see its formula and inputs.
+- Pre vs Live vs Post table compares the three modes side by side, using the same kind, period and rule filters.
+- These two replace the four separate scorecards. Results by regime and on possible event days are now shown inside the dashboard.
+- Backtest lab: 30D and 90D replay today's rule on stored one-minute bars of the HAL future. 180D and 1Y use a clearly labelled spot proxy: HAL share prices stand in for the future, with no futures premium or rollover. The first 1Y run downloads about 13 months of one-minute share history. The lab includes NSE charges and slippage, warns when the data is shorter than the window, and never writes to the ledger.
+- Fundamentals: a stale warning appears when the latest stored quarter is older than the latest quarter whose results were due (45 days after quarter end, or 60 for March).
+
 ## 0.23.0 (2026-12-12): Briefings, Trade Tracker, F&O Positions, step 4 of 5
 
 ### Step 4 of 5: F&O Positions

@@ -214,6 +214,27 @@ class MarketDataRepository(
 
     private fun nearest(r: Resolved) = r.futures.firstOrNull() ?: throw UpstoxException("No HAL future found")
 
+    /**
+     * One-minute bars of HAL cash shares for the backtest lab's spot proxy (180D, 1Y), fetched a month
+     * at a time; months already stored are skipped. Returns the error, or null when done.
+     */
+    suspend fun loadSpotProxy(months: Int = SPOT_PROXY_MONTHS): String? = try {
+        val r = resolve()
+        val now = Instant.now()
+        val today = LocalDate.now(IST)
+        for (k in 0 until months) {
+            val to = today.minusDays(k * REPLAY_CHUNK_DAYS)
+            val from = to.minusDays(REPLAY_CHUNK_DAYS - 1)
+            val fromMs = from.atStartOfDay(IST).toInstant().toEpochMilli()
+            val toMs = to.atStartOfDay(IST).toInstant().toEpochMilli()
+            if (k > 0 && db.market().countCandles(MarketKeys.SPOT, "1m", fromMs, toMs) > MIN_STORED_BARS) continue
+            store(MarketKeys.SPOT, "1m", candles(r.equityKey, "minutes", 1, from, to), now)
+        }
+        null
+    } catch (e: UpstoxException) {
+        e.message ?: "Could not load HAL history"
+    }
+
     private suspend fun candles(key: String, unit: String, interval: Int, from: LocalDate, to: LocalDate): List<Candle> =
         UpstoxParser.candles(client.get("/v3/historical-candle/${enc(key)}/$unit/$interval/$to/$from"))
 
@@ -228,6 +249,7 @@ class MarketDataRepository(
         private const val SIGNAL_SPOT_DAYS = 60L
         private const val REPLAY_MONTHS = 3
         private const val REPLAY_CHUNK_DAYS = 30L
+        private const val SPOT_PROXY_MONTHS = 13
         /** A month chunk with more bars than this (about 10 sessions) counts as already stored. */
         private const val MIN_STORED_BARS = 3_500
         const val VIX = "NSE_INDEX|India VIX"
