@@ -7,6 +7,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
@@ -45,7 +46,7 @@ class ScreenshotTest {
 
     private fun enabled() = System.getProperty("vimana.screenshots") == "true"
 
-    private fun render(theme: ThemeMode, name: String, tab: String? = null) {
+    private fun render(theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null) {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
         db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
@@ -54,6 +55,10 @@ class ScreenshotTest {
         rule.setContent { VimanaTheme(theme) { VimanaUi(vimanaViewModelFactory(container)) } }
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Hindustan Aeronautics").fetchSemanticsNodes().isNotEmpty() }
         if (tab != null) { rule.onNodeWithText(tab).performClick(); rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle() }
+        if (scrollTo != null) {
+            rule.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText(scrollTo))
+            rule.waitForIdle()
+        }
         rule.mainClock.advanceTimeBy(1000)
         val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         val out = File("build/screenshots").apply { mkdirs() }
@@ -113,5 +118,9 @@ class ScreenshotTest {
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
     @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Portfolio")
-    @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask Vimana")
+    @Test fun planDark() = render(ThemeMode.DARK, "plan-dark", "Plan")
+    @Test fun planLight() = render(ThemeMode.LIGHT, "plan-light", "Plan")
+    @Test fun planZonesDark() = render(ThemeMode.DARK, "plan-zones-dark", "Plan", scrollTo = "Price zones")
+    @Test fun planSizeDark() = render(ThemeMode.DARK, "plan-size-dark", "Plan", scrollTo = "Explain with Ask Vimana")
+    @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask")
 }

@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.13.1 (versionCode 18) |
+| Version | 0.14.0 (versionCode 19) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v4 (auto-migrations 1→2→3→4, tested from v1), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -21,9 +21,11 @@ Single authoritative status. Updated after each increment.
 | 4 Ask Vimana | Done: on-device engine answering from stored data via the shared engines (prices, technicals, assessment, F&O, fundamentals, news, portfolio, hedge, stress, recovery, plans); Standard and Deep Research modes; optional Gemini (key encrypted on device, model configurable, default gemini-3.8-flash) with per-question consent before any portfolio data is sent, Deep Research uses Google Search grounding with cited sources; falls back to the local answer if Gemini fails; history in the encrypted DB (or cleared when history is off) |
 | 5 Upstox | REST done with a read-only Analytics token entered in Settings (Keystore-encrypted): instrument lookup, quotes (spot, futures, Nifty, VIX), 5m/30m/daily candles, option chain (nearest + held expiries), fundamentals, news. Manual refresh plus WorkManager every 15 min, weekdays 09:00–15:45 IST. Backup source (0.7.0, owner's choice): NSE's official MCP servers (mcp.nseindia.in, no login) supply delayed HAL/Nifty/VIX quotes and daily history only when Upstox has no token or its quotes/daily part fails; labelled "NSE (delayed)", never overwrite newer data. Live streaming (0.8.0): Upstox Market Data Feed V3 over WebSocket in ltpc mode for HAL spot, two nearest futures, Nifty and VIX while the app is on screen during 09:00–15:45 IST; hand-written protobuf decoder for MarketDataFeed.proto; ticks batched into quotes once a second as "Upstox live"; reconnects with backoff, stops on 401/403 |
 | 6 QA | Backup/restore done (0.6.0): password-protected file (PBKDF2-SHA256 310k → AES-256-GCM, header authenticated) of transactions, historical P&L, plans, journal, audit log, news, Ask history and theme/cost method; never tokens or keys; restore previews counts, needs confirmation, is all-or-nothing and audited. 0.9.0: lint clean, accessibility pass (labelled controls, chart descriptions, merged label/value rows, headings), Robolectric Compose screen tests. Real TalkBack and other devices untested (no emulator) |
+| Plan tab (0.14.0) | Done: fourth tab approved by the owner on 2026-12-12. `core/planning/PlanningEngine` (recovery gap and pace, monthly loss cap guard, rule-based action items, price zones, loss at stop); settings for cap and target month (DataStore, in backups); Explain hands a question to Ask without sending |
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-12, 0.14.0: `:core:test` 147 passed (14 new planning tests); `:app:testDebugUnitTest` 54 passed (10 screenshot tests skipped unless `-Pscreenshots=true`), including a Plan screen test (rule check shown, cap off by default, Explain only prefills Ask); `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, `apksigner` v2+v3 verified, cert SHA-256 unchanged, zipalign OK.
 - 2026-12-11, 0.13.1: `:core:test` 133 passed; `:app:testDebugUnitTest` 49 passed (6 screenshot tests skipped unless `-Pscreenshots=true`); `:app:lintRelease` 0 errors; `detekt` passes against `config/detekt/baseline.xml`; release APK signed with the existing key, `apksigner` v2+v3 verified, cert SHA-256 unchanged, zipalign OK.
 - CI: `.github/workflows/ci.yml` runs the same tests, lint, detekt and builds (unsigned release) on every push and PR. First green run: https://github.com/SMKT13/HAL/actions/runs/48812191868 (commit fc82d85, 0.13.0).
 - Earlier: `./gradlew :core:test`: 116 tests, 0 failures (includes spec accounting fixture).
@@ -40,6 +42,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
+- Plan tab on the phone (0.14.0), including with real positions and plans.
 - 0.13.0 install over 0.12.0 on the phone (database v3→v4 migration is covered by the automated migration test).
 - Position removal, trade edit and lifetime loss flows on the phone.
 - Live streaming against the real Upstox feed with the Analytics token (protocol from Upstox docs and proto file; tested against a mock server).

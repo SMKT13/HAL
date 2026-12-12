@@ -55,7 +55,11 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         val json = buildJsonObject {
             put("format", FORMAT); put("formatVersion", FORMAT_VERSION); put("dbVersion", VimanaDatabase.VERSION)
             put("createdAt", System.currentTimeMillis()); put("appVersion", appVersion)
-            put("settings", buildJsonObject { put("theme", s.theme.name); put("costMethod", s.costMethod.name) })
+            put("settings", buildJsonObject {
+                put("theme", s.theme.name); put("costMethod", s.costMethod.name)
+                s.monthlyLossCapPaise?.let { put("monthlyLossCapPaise", it) }
+                s.recoveryTargetEpochDay?.let { put("recoveryTargetEpochDay", it) }
+            })
             put("tables", buildJsonObject { TABLES.forEach { t -> put(t, dumpTable(t)) } })
         }
         BackupCrypto.encrypt(json.toString().toByteArray(Charsets.UTF_8), password)
@@ -117,10 +121,7 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
             })
             w.setTransactionSuccessful()
         } finally { w.endTransaction() }
-        (root["settings"] as? JsonObject)?.let { s ->
-            s["theme"]?.jsonPrimitive?.contentOrNull?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } }?.let { settings.setTheme(it) }
-            s["costMethod"]?.jsonPrimitive?.contentOrNull?.let { v -> CostMethod.entries.firstOrNull { it.name == v } }?.let { settings.setCostMethod(it) }
-        }
+        (root["settings"] as? JsonObject)?.let { restoreSettings(it) }
         // Room observers watch these tables; tell them the data changed underneath.
         db.invalidationTracker.refreshVersionsAsync()
     }
@@ -135,5 +136,13 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
             v is JsonPrimitive && v.isString -> cv.put(col, v.content)
             v is JsonPrimitive -> v.longOrNull?.let { cv.put(col, it) } ?: v.doubleOrNull?.let { cv.put(col, it) } ?: v.booleanOrNull?.let { cv.put(col, if (it) 1L else 0L) }
         }
+    }
+
+    private suspend fun restoreSettings(s: JsonObject) {
+        fun str(k: String) = s[k]?.jsonPrimitive?.contentOrNull
+        str("theme")?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } }?.let { settings.setTheme(it) }
+        str("costMethod")?.let { v -> CostMethod.entries.firstOrNull { it.name == v } }?.let { settings.setCostMethod(it) }
+        str("monthlyLossCapPaise")?.toLongOrNull()?.let { settings.setMonthlyLossCap(it) }
+        str("recoveryTargetEpochDay")?.toLongOrNull()?.let { settings.setRecoveryTarget(it) }
     }
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0 (2026-12-12): Plan tab
+- New **Plan** tab between Portfolio and Ask (added with the owner's approval). Analysis and the owner's rules from stored data; never advice, never orders.
+- Recovery gap: still to recover (booked), open P&L, remaining if open trades closed now, average per month, and the monthly amount needed for an optional target month (simple division, labelled as not a forecast).
+- Today: market session, booked this month, optional monthly loss cap in rupees (off by default) with a "Stop trading this month" banner once reached.
+- Action items: futures or short options with no stop-loss plan, uncovered short options, a position added to at a worse price while losing, plan price within 2% of its stop or target, expiry within 3 days, unpriced positions, stale HAL price.
+- Price zones from stored support/resistance and the highest stored high, each restating the owner's rules; shows why when levels are missing.
+- Size check: loss per lot and in total if the stop is hit, plus put premium paid; margin is not counted as spent.
+- "Explain with Ask Vimana" puts a question in Ask's input box; nothing is sent until Send, and Ask's portfolio consent still applies.
+- Loss cap and target month are included in backups. Bottom tab label "Ask Vimana" shortened to "Ask" to fit four tabs.
+
 ## 0.13.1 (2026-12-11): second review
 - Plan alerts ignore prices from before the plan's entry (an old stored price could raise a false stop-loss alert).
 - Plan alerts are no longer pruned after 90 days, so a long-open plan can't repeat an alert.

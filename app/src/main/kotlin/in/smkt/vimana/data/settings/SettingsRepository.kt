@@ -27,6 +27,10 @@ data class AppSettings(
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     /** Phone notifications for trade-plan exit alerts. */
     val phoneAlerts: Boolean = true,
+    /** Optional monthly realised-loss cap in paise for the Plan tab; null = off (default). */
+    val monthlyLossCapPaise: Long? = null,
+    /** Optional date (epoch day) by which the owner wants the loss recovered. */
+    val recoveryTargetEpochDay: Long? = null,
 )
 
 const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
@@ -46,6 +50,8 @@ class SettingsRepository(private val context: Context) {
         val gemini = booleanPreferencesKey("gemini_connected")
         val geminiModel = stringPreferencesKey("gemini_model")
         val phoneAlerts = booleanPreferencesKey("phone_alerts")
+        val lossCap = androidx.datastore.preferences.core.longPreferencesKey("monthly_loss_cap_paise")
+        val target = androidx.datastore.preferences.core.longPreferencesKey("recovery_target_epoch_day")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -61,6 +67,8 @@ class SettingsRepository(private val context: Context) {
             geminiConnected = p[K.gemini] ?: false,
             geminiModel = p[K.geminiModel]?.takeIf { it.isNotBlank() } ?: DEFAULT_GEMINI_MODEL,
             phoneAlerts = p[K.phoneAlerts] ?: true,
+            monthlyLossCapPaise = p[K.lossCap]?.takeIf { it > 0 },
+            recoveryTargetEpochDay = p[K.target],
         )
     }
 
@@ -74,6 +82,13 @@ class SettingsRepository(private val context: Context) {
     suspend fun recordRefresh(atMillis: Long, error: String?) = context.dataStore.edit {
         it[K.lastRefresh] = atMillis
         it[K.lastError] = error ?: ""
+    }
+    /** Null or a non-positive amount turns the cap off. */
+    suspend fun setMonthlyLossCap(paise: Long?) = context.dataStore.edit {
+        if (paise == null || paise <= 0) it.remove(K.lossCap) else it[K.lossCap] = paise
+    }
+    suspend fun setRecoveryTarget(epochDay: Long?) = context.dataStore.edit {
+        if (epochDay == null) it.remove(K.target) else it[K.target] = epochDay
     }
     suspend fun setPhoneAlerts(v: Boolean) = context.dataStore.edit { it[K.phoneAlerts] = v }
 

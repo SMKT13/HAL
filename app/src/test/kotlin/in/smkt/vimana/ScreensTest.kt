@@ -97,12 +97,30 @@ class ScreensTest {
     }
 
     @Test fun askAnswersFromLocalData() {
-        rule.onNodeWithText("Ask Vimana").performClick()
+        rule.onNodeWithText("Ask").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("What is my open P&L?")
         rule.onNodeWithContentDescription("Send").performClick()
         waitForText("Answered on this device")
         assertTrue(rule.onAllNodesWithText("42,480", substring = true).fetchSemanticsNodes().isNotEmpty())
         assertClickablesLabelled()
+    }
+
+    @Test fun planShowsRuleChecksAndHandsQuestionToAskWithoutSending() {
+        rule.onNodeWithText("Plan").performClick()
+        waitForText("Recovery gap")
+        // The fixture has open positions and no trade plans, so each is flagged.
+        assertClickablesLabelled()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Monthly loss cap"))
+        rule.onNodeWithText("Off").assertIsDisplayed() // monthly cap is off by default
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("has no stop-loss plan", substring = true))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Explain with Ask Vimana"))
+        rule.onNodeWithText("Explain with Ask Vimana").performClick()
+        waitForText("Explain my Plan tab")
+        // Prefilled only: no answer appears until the owner presses Send.
+        assertTrue(rule.onAllNodesWithText("Answered on this device", substring = true).fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithContentDescription("Send").performClick()
+        // Sending also lets Ask finish loading before the database closes; allow for a slow CI machine.
+        rule.waitUntil(30_000) { rule.onAllNodesWithText("Answered on this device", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun settingsHasDataSourcesAndBackup() {

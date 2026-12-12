@@ -34,11 +34,12 @@ import `in`.smkt.vimana.ui.notifications.NotificationsScreen
 import `in`.smkt.vimana.ui.portfolio.PortfolioScreen
 import `in`.smkt.vimana.ui.settings.SettingsScreen
 
-/** The three primary destinations. Do not add more without approval. */
+/** The primary destinations. Plan was added with the owner's approval (2026-12-12); do not add more without approval. */
 enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int) {
     ANALYSIS("analysis", "Analysis", R.drawable.ic_analysis),
     PORTFOLIO("portfolio", "Portfolio", R.drawable.ic_portfolio),
-    ASK("ask", "Ask Vimana", R.drawable.ic_ask),
+    PLAN("plan", "Plan", R.drawable.ic_plan),
+    ASK("ask", "Ask", R.drawable.ic_ask),
 }
 
 private const val SETTINGS = "settings"
@@ -112,6 +113,15 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         ) {
             composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory) }
+            composable(Tab.PLAN.route) {
+                `in`.smkt.vimana.ui.plan.PlanScreen(factory, onExplain = {
+                    nav.navigate(Tab.ASK.route) {
+                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                })
+            }
             composable(Tab.ASK.route) { AskScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(SETTINGS) { SettingsScreen(factory) }
             composable(NOTIFICATIONS) { NotificationsScreen(factory) }

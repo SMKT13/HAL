@@ -256,6 +256,19 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
     fun setSaved(id: String, saved: Boolean) = viewModelScope.launch { db.announcements().setSaved(id, saved) }
 }
 
+class PlanViewModel(private val c: AppContainer) : ViewModel() {
+    val report: StateFlow<Loadable<`in`.smkt.vimana.core.planning.PlanningReport>> = c.planning.report
+        .map<`in`.smkt.vimana.core.planning.PlanningReport, Loadable<`in`.smkt.vimana.core.planning.PlanningReport>> { Loadable.Ready(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
+    val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    fun setMonthlyLossCap(paise: Long?) = viewModelScope.launch { c.settings.setMonthlyLossCap(paise) }
+    fun setRecoveryTarget(date: java.time.LocalDate?) = viewModelScope.launch { c.settings.setRecoveryTarget(date?.toEpochDay()) }
+
+    /** Puts a question in Ask's input box. Nothing is sent until the owner presses Send there. */
+    fun prefillAsk(question: String) { c.askPrefill.value = question }
+}
+
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AskViewModel(private val c: AppContainer) : ViewModel() {
     data class Pending(val question: String, val mode: `in`.smkt.vimana.core.ask.AskMode, val topics: List<`in`.smkt.vimana.core.ask.Topic>)
@@ -264,6 +277,9 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
     val mode = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.core.ask.AskMode.STANDARD)
     val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
     val pending = kotlinx.coroutines.flow.MutableStateFlow<Pending?>(null)
+    /** Question handed over from the Plan tab, shown in the input box; take it once. */
+    val prefill: StateFlow<String?> = c.askPrefill
+    fun consumePrefill() { c.askPrefill.value = null }
     private val conversationId = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
 
     private val analysis = `in`.smkt.vimana.ui.analysis.analysisStateFlow(c.database, kotlinx.coroutines.flow.flowOf(`in`.smkt.vimana.core.analysis.ChartRange.M3))
@@ -327,4 +343,5 @@ fun vimanaViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewMod
     initializer { SettingsViewModel(c) }
     initializer { PortfolioViewModel(c) }
     initializer { AnalysisViewModel(c) }
+    initializer { PlanViewModel(c) }
 }

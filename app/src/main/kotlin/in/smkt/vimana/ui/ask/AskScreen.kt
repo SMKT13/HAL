@@ -77,6 +77,8 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
     val pending by vm.pending.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
+    val prefill by vm.prefill.collectAsStateWithLifecycle()
+    LaunchedEffect(prefill) { prefill?.let { input = it; vm.consumePrefill() } }
     val list = rememberLazyListState()
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.size - 1) }
 

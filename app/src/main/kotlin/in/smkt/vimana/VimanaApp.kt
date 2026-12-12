@@ -32,6 +32,9 @@ class AppContainer(
     val secrets = SecretStore(app)
     val portfolio by lazy { PortfolioRepository(database, settings) }
     val plans by lazy { TradePlanRepository(database, settings.settings.map { it.costMethod }.distinctUntilChanged()) }
+    val planning by lazy { `in`.smkt.vimana.data.PlanningRepository(database, portfolio.state, plans.state, settings.settings) }
+    /** A question handed from the Plan tab to Ask; Ask shows it in the input box, never sends it. */
+    val askPrefill = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val backup by lazy { `in`.smkt.vimana.data.backup.BackupRepository(database, settings) }
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
     val market by lazy { MarketDataRepository(database, upstox) }

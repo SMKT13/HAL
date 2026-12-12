@@ -11,6 +11,7 @@ Package `in.smkt.vimana` · minimum Android 7.0 (API 24) · signed release APKs.
 |---|---|
 | **Analysis** (default) | Market overview (HAL spot, near futures, Nifty 50, India VIX), live prices while open, price chart 1D–1Y (candles or line, EMA20/50, SMA200, volume), daily Bullish/Neutral/Bearish assessment with facts kept separate from interpretation, technicals (RSI, MACD, EMAs, SMA200, volume, trend, support/resistance, momentum), F&O (basis, OI, PCR, IV, max pain, option chain), fundamentals, top news |
 | **Portfolio** | Summary, positions, transaction entry, CSV import (duplicate-safe), historical P&L, FIFO or weighted-average accounting, hedge analysis and payoff chart, hedge finder, stress test, rollover, recovery price, trade plans (SL/T1/T2) with compliance, journal, performance report |
+| **Plan** | Recovery gap and the pace needed for an optional target month, optional monthly loss cap (off by default), action items from your positions, plans and rules (no stop plan, uncovered short options, adding to a loser, near stop/target, expiry, stale prices), price zones from stored support/resistance restating your rules, and a size check (loss if the stop is hit, plus put premium). Analysis only: nothing is traded |
 | **Ask Vimana** | Questions answered from data stored in the app; Standard and Deep Research modes; optional Gemini |
 
 Header: Notifications and Settings.
