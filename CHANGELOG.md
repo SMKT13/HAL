@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.1 (2026-12-12)
+- Fix: backups did not include the signal ledger, your signal trades or the charges-per-trade setting, so a restore on a new phone would lose the forward test. Now included (regression test).
+- Fix: a live (paper) signal was scored from the minute after the break even when the app only found it on a later refresh, counting fills you could not have taken. It now starts when found (regression test).
+- Fix: if the previous session's daily bar was missing while its minute bars were stored, levels came from the wrong day. No signal is issued then, and replay skips such days (regression test).
+
 ## 0.21.0 (2026-12-12)
 - Signals tab: live (paper) suggestions with a frozen rule. After the 09:15–09:30 opening range, the first one-minute close beyond it (before 14:30) that agrees with VWAP and is not against the pre-market bias. No signal on Volatile days. Up: 1 lot future + ATM CE; down: ATM PE only. Stop at the other side of the range, targets 1R and 2R. At most one per day per kind, and only when no signal of that kind is active. Own "Live (paper)" scorecard counting toward 30 scored.
 - Possible event days (HAL news about results, orders, board meetings, dividends) are flagged on signal cards and in scorecards.

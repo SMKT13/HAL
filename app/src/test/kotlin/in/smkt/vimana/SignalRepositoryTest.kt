@@ -120,4 +120,29 @@ class SignalRepositoryTest {
         repo.update()
         assertEquals(0, db.signals().all().count { it.source == "LIVE" })
     }
+
+    @Test fun liveSignalStartsWhenFoundNotAtTheEarlierBreakBar() = runTest {
+        seed()
+        // Previous day closed below its pivot: no pre-market signal, so the live rule may issue.
+        db.market().upsertCandles(listOf(c(fut.key, "1d", ms(day.minusDays(1), 9, 15), 5080.0, 5100.0, 4900.0, 4950.0)))
+        now = day.atTime(LocalTime.of(10, 0)).atZone(`in`.smkt.vimana.data.IST)
+        db.market().upsertCandles((0 until 45).map { i ->
+            val t = ms(day, 9, 15) + 60_000L * i
+            if (i < 15) c(fut.key, "1m", t, 5030.0, 5040.0, 5020.0, 5030.0) else c(fut.key, "1m", t, 5060.0, 5060.0, 5060.0, 5060.0)
+        })
+        repo.update()
+        val live = db.signals().all().filter { it.source == "LIVE" }
+        assertEquals(listOf("FUTURE", "CALL"), live.map { it.instrumentType })
+        live.forEach { assertEquals(now.toInstant().toEpochMilli(), it.issuedAtMillis) } // break was at 09:30, found at 10:00
+    }
+
+    @Test fun noSignalWhenDailyDataIsBehindTheMinuteBars() = runTest {
+        seed()
+        // Minute bars exist for the previous session but its daily bar is missing.
+        db.market().upsertCandles(listOf(c(fut.key, "1d", ms(day.minusDays(2), 9, 15), 4950.0, 5100.0, 4900.0, 5080.0)))
+        db.runInTransaction { db.openHelper.writableDatabase.execSQL("DELETE FROM candles WHERE interval = '1d' AND instrumentKey = '${fut.key}' AND timeMillis = ${ms(day.minusDays(1), 9, 15)}") }
+        db.market().upsertCandles(listOf(c(fut.key, "1m", ms(day.minusDays(1), 10, 0), 5000.0, 5000.0, 5000.0, 5000.0)))
+        repo.update()
+        assertEquals(0, db.signals().all().size)
+    }
 }

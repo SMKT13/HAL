@@ -42,6 +42,9 @@ object Replay {
         days.forEachIndexed { i, d ->
             val prior = contractDaily.filter { date(it) < d }
             val spot = spotDaily.filter { date(it) < d }
+            // Skip a day whose previous session has minute bars but no daily bar: its levels would come from the wrong day.
+            val lastDaily = prior.maxOfOrNull(::date)
+            if (lastDaily == null || days.any { it > lastDaily && it < d }) return@forEachIndexed
             val b = PreMarketPlan.build(i.toLong() + 1, contract, prior, spot, d.atTime(ISSUE).atZone(SignalScorer.IST).toInstant(), rules)
             if (b.levels == null || b.sma20 == null) return@forEachIndexed
             sessions++

@@ -146,14 +146,18 @@ class SignalRepository(
         val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
         suspend fun prior(key: String) = db.market().candles(key, "1d").map { it.toCore() }.filter { date(it.time) < today }
         val strikes = db.derivatives().latestStrikes(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay()).map(::Paise)
-        val plan = PreMarketPlan.build(0, contract, prior(contract.key), prior(MarketKeys.SPOT), now.toInstant(), rules)
-        val r = `in`.smkt.vimana.core.signals.LiveRule.find(contract, db.market().candles(contract.key, "1m").map { it.toCore() }, today,
-            plan.bias, plan.regime, strikes, 0, rules)
+        val daily = prior(contract.key)
+        val minute = db.market().candles(contract.key, "1m").map { it.toCore() }
+        if (!dailyIsCurrent(daily, minute, today)) return
+        val plan = PreMarketPlan.build(0, contract, daily, prior(MarketKeys.SPOT), now.toInstant(), rules)
+        val r = `in`.smkt.vimana.core.signals.LiveRule.find(contract, minute, today, plan.bias, plan.regime, strikes, 0, rules)
         val active = db.signals().all().filter { it.lockedAtMillis == null }
         val futBusy = active.any { it.levelSide == null }
         val optBusy = active.any { it.levelSide != null }
-        r.future?.takeIf { !futBusy }?.let { db.signals().insert(it.toEntity(today, late = false)) }
-        r.option?.takeIf { !optBusy }?.let { db.signals().insert(it.toEntity(today, late = false)) }
+        // Scoring starts when the app actually found the break, never earlier: fills before that could not have been taken.
+        fun found(s: Signal) = s.copy(issuedAt = maxOf(s.issuedAt, now.toInstant()))
+        r.future?.takeIf { !futBusy }?.let { db.signals().insert(found(it).toEntity(today, late = false)) }
+        r.option?.takeIf { !optBusy }?.let { db.signals().insert(found(it).toEntity(today, late = false)) }
     }
 
     private suspend fun issueToday() {
@@ -165,7 +169,9 @@ class SignalRepository(
         val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
         suspend fun prior(key: String) = db.market().candles(key, "1d").map { it.toCore() }.filter { date(it.time) < today }
         val strikes = contract.expiry?.let { db.derivatives().latestStrikes(MarketKeys.UNDERLYING, it.toEpochDay()) }.orEmpty().map(::Paise)
-        val b = PreMarketPlan.build(0, contract, prior(contract.key), prior(MarketKeys.SPOT), now.toInstant(), rules, strikes)
+        val daily = prior(contract.key)
+        if (!dailyIsCurrent(daily, db.market().candles(contract.key, "1m").map { it.toCore() }, today)) return
+        val b = PreMarketPlan.build(0, contract, daily, prior(MarketKeys.SPOT), now.toInstant(), rules, strikes)
         val late = t.isAfter(PRE_MARKET_END)
         listOfNotNull(b.signal, b.optionSignal).forEach { db.signals().insert(it.toEntity(today, late)) }
     }
@@ -211,6 +217,15 @@ class SignalRepository(
         private const val EVENT_NEWS_LIMIT = 500
         private val LIVE_FROM: LocalTime = LocalTime.of(9, 30)
         private val LIVE_TO: LocalTime = LocalTime.of(14, 31)
+
+        /**
+         * False when one-minute bars show a session after the last stored daily bar (and before today):
+         * the daily data is behind, so levels would come from the wrong day. No signal is issued then.
+         */
+        fun dailyIsCurrent(daily: List<`in`.smkt.vimana.core.market.Candle>, minute: List<`in`.smkt.vimana.core.market.Candle>, today: LocalDate): Boolean {
+            val lastDaily = daily.maxOfOrNull { date(it.time) } ?: return false
+            return minute.none { val d = date(it.time); d > lastDaily && d < today }
+        }
 
         /** ATM implied volatility now minus the first snapshot today, in volatility points; null if either is missing. */
         fun atmIvChange(rows: List<`in`.smkt.vimana.data.db.OptionChainRowEntity>): Double? {

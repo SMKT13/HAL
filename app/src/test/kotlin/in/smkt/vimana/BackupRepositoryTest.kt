@@ -75,6 +75,25 @@ class BackupRepositoryTest {
         assertEquals("market data is not part of a backup but is left alone", 2, db.market().observeQuotes().first().size)
     }
 
+    @Test fun signalLedgerAndYourTradesSurviveARestore() = runTest {
+        val sig = `in`.smkt.vimana.data.db.SignalEntity(ruleVersion = "v3.0", source = "PRE_MARKET", validity = "INTRADAY", underlying = "HAL",
+            instrumentType = "FUTURE", expiryEpochDay = expiry.toEpochDay(), strikePaise = null, lotSize = 150, side = "LONG",
+            entryLowPaise = 500000, entryHighPaise = 501000, stopPaise = 495000, target1Paise = 506000, target2Paise = 510000,
+            issuedAtMillis = 1, tradeEpochDay = 1, regime = "Ranging", reason = "test", status = "CLOSED", netPaise = 12345, lockedAtMillis = 2)
+        val id = db.signals().insert(sig)
+        db.signalTakes().record(`in`.smkt.vimana.data.db.SignalTakeEntity(signalId = id, entryTimeMillis = 1, entryPaise = 500500, quantity = 150,
+            exitTimeMillis = 2, exitPaise = 509000, chargesPaise = 10000, createdAtMillis = 0), 3)
+        val file = backup.export(pw, "test")
+        db.openHelper.writableDatabase.execSQL("DELETE FROM signal_takes")
+        db.openHelper.writableDatabase.execSQL("DELETE FROM signals")
+        val (preview, root) = backup.read(file, pw)
+        assertEquals(1, preview.counts["signals"]); assertEquals(1, preview.counts["signal_takes"])
+        backup.restore(root)
+        val restored = db.signals().all().single()
+        assertEquals(12345L, restored.netPaise); assertEquals(2L, restored.lockedAtMillis)
+        assertEquals(509000L, db.signalTakes().active(id).single().exitPaise)
+    }
+
     @Test fun wrongPasswordChangesNothing() = runTest {
         portfolio.import(csv)
         val file = backup.export(pw, "test")

@@ -41,10 +41,14 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         const val FORMAT = "vimana-backup"
         const val FORMAT_VERSION = 1
         /** Order matters for restore (parents first). */
-        val TABLES = listOf("transactions", "realised_adjustments", "trade_plans", "journal_entries", "audit_log", "announcements", "chat_messages")
+        val TABLES = listOf(
+            "transactions", "realised_adjustments", "trade_plans", "journal_entries", "audit_log", "announcements", "chat_messages",
+            "signals", "signal_takes",
+        )
         val LABELS = mapOf(
             "transactions" to "Transactions", "realised_adjustments" to "Historical P&L entries", "trade_plans" to "Trade plans",
             "journal_entries" to "Journal notes", "audit_log" to "Audit entries", "announcements" to "News items", "chat_messages" to "Ask Vimana messages",
+            "signals" to "Signal ledger", "signal_takes" to "Your signal trades",
         )
     }
 
@@ -59,6 +63,7 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
                 put("theme", s.theme.name); put("costMethod", s.costMethod.name)
                 s.monthlyLossCapPaise?.let { put("monthlyLossCapPaise", it) }
                 s.recoveryTargetEpochDay?.let { put("recoveryTargetEpochDay", it) }
+                put("signalCostPaise", s.signalCostPaise)
             })
             put("tables", buildJsonObject { TABLES.forEach { t -> put(t, dumpTable(t)) } })
         }
@@ -144,5 +149,6 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         str("costMethod")?.let { v -> CostMethod.entries.firstOrNull { it.name == v } }?.let { settings.setCostMethod(it) }
         str("monthlyLossCapPaise")?.toLongOrNull()?.let { settings.setMonthlyLossCap(it) }
         str("recoveryTargetEpochDay")?.toLongOrNull()?.let { settings.setRecoveryTarget(it) }
+        str("signalCostPaise")?.toLongOrNull()?.let { settings.setSignalCost(it) }
     }
 }
