@@ -83,8 +83,9 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val connected by vm.connected.collectAsStateWithLifecycle()
     val live by vm.live.collectAsStateWithLifecycle()
     val marketStatus by vm.marketStatus.collectAsStateWithLifecycle()
+    val myPnl by vm.todayPnl.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Hero(a, style, live, connected, marketStatus, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
+        item { Hero(a, style, live, connected, marketStatus, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }, myPnl = myPnl) }
         item { OverviewCard(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
         item { AssessmentCard(a) }
         if (a.derivatives != null) item { DerivativesCard(a) }
@@ -101,6 +102,15 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     }
 }
 
+/** "Your P&L today" from the accounting engine; nothing when there are no positions or it is unknown. */
+@Composable
+private fun MyPnlChip(p: Paise?) {
+    if (p == null) return
+    val colors = LocalVimanaColors.current
+    Pill("Your P&L today " + IndianFormat.rupees(p, showPaise = false, signed = true),
+        if (p.value >= 0) colors.gain else colors.loss, if (p.value >= 0) colors.gainSoft else colors.lossSoft)
+}
+
 private val DAY = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(IST)
 private val DAY_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
 
@@ -110,6 +120,7 @@ private fun Hero(
     a: AnalysisState, style: ChartStyle,
     live: `in`.smkt.vimana.data.upstox.LiveFeed.Status, connected: Boolean, feedMarketStatus: String?,
     onRange: (ChartRange) -> Unit, onStyle: (ChartStyle) -> Unit,
+    myPnl: Paise? = null,
 ) {
     val colors = LocalVimanaColors.current
     val spot = a.quotes[MarketKeys.SPOT]
@@ -164,6 +175,7 @@ private fun Hero(
             Text(caption, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        MyPnlChip(myPnl)
 
         Spacer(Modifier.height(4.dp))
         if (a.chart.isEmpty) {

@@ -33,17 +33,9 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
     val vm: SettingsViewModel = viewModel(factory = factory)
     val s by vm.settings.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Data sources", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item { UpstoxSection(vm, s) }
         item { GeminiSection(vm, s) }
-        item {
-            SectionCard("Appearance") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(s.theme == ThemeMode.LIGHT, { vm.setTheme(ThemeMode.LIGHT) }, label = { Text("Light") })
-                    FilterChip(s.theme == ThemeMode.DARK, { vm.setTheme(ThemeMode.DARK) }, label = { Text("Dark") })
-                    FilterChip(s.theme == ThemeMode.AMOLED, { vm.setTheme(ThemeMode.AMOLED) }, label = { Text("AMOLED black") })
-                }
-            }
-        }
         item {
             SectionCard("Accounting") {
                 Text("Cost method for realised P&L", style = MaterialTheme.typography.bodyMedium)
@@ -70,6 +62,15 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
         }
         item { AlertsSection(vm, s) }
         item { BackupSection(vm) }
+        item {
+            SectionCard("Appearance") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(s.theme == ThemeMode.LIGHT, { vm.setTheme(ThemeMode.LIGHT) }, label = { Text("Light") })
+                    FilterChip(s.theme == ThemeMode.DARK, { vm.setTheme(ThemeMode.DARK) }, label = { Text("Dark") })
+                    FilterChip(s.theme == ThemeMode.AMOLED, { vm.setTheme(ThemeMode.AMOLED) }, label = { Text("AMOLED black") })
+                }
+            }
+        }
         item {
             SectionCard("About") {
                 Text("Vimana ${BuildConfigInfo.versionName(androidx.compose.ui.platform.LocalContext.current)}", style = MaterialTheme.typography.bodyMedium)

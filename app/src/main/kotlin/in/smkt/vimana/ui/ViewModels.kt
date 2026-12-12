@@ -241,6 +241,10 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
     val live = c.live.status
     val marketStatus = c.live.marketStatus
     val connected = c.settings.settings.map { it.upstoxConnected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** Today's P&L from the accounting engine when positions exist; null when unknown or nothing is held. */
+    val todayPnl: StateFlow<`in`.smkt.vimana.core.money.Paise?> = c.portfolio.state
+        .map { p -> p.summary.todayPnl.takeIf { p.summary.valuations.isNotEmpty() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     fun refresh() = viewModelScope.launch {
         if (refreshing.value) return@launch
         refreshing.value = true
@@ -291,11 +295,16 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
         .flatMapLatest { id -> if (id == null) kotlinx.coroutines.flow.flowOf(emptyList()) else c.ask.conversation(id) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Completes once history is loaded (or cleared), so a quick first question is never lost or sent to a hidden chat. */
+    private val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
+
     init {
         viewModelScope.launch {
-            val s = c.settings.settings.first()
-            if (!s.keepChatHistory) c.ask.deleteAll()
-            conversationId.value = c.ask.conversationIds().first().firstOrNull() ?: System.currentTimeMillis()
+            try {
+                val s = c.settings.settings.first()
+                if (!s.keepChatHistory) c.ask.deleteAll()
+                conversationId.value = c.ask.conversationIds().first().firstOrNull() ?: System.currentTimeMillis()
+            } finally { ready.complete(Unit) }
         }
     }
 
@@ -307,6 +316,7 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             busy.value = true
             try {
+                ready.await()
                 val cid = conversationId.value ?: System.currentTimeMillis().also { conversationId.value = it }
                 val sections = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     `in`.smkt.vimana.data.ask.AskContext.build(analysis.value, portfolio.value, plans.value)
@@ -335,6 +345,10 @@ class NotificationsViewModel(private val c: AppContainer) : ViewModel() {
     val items = c.database.notifications().observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val unread = c.database.notifications().observeUnread().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
     fun markAllRead() = viewModelScope.launch { c.database.notifications().markAllRead() }
+    /** Latest stored HAL spot quote, for the small ticker in the top bar. */
+    val spot = c.database.market().observeQuotes()
+        .map { q -> q.firstOrNull { it.instrumentKey == `in`.smkt.vimana.core.market.MarketKeys.SPOT } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }
 
 fun vimanaViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewModelFactory {

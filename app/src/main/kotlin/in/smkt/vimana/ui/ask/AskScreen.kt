@@ -35,6 +35,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,15 +87,7 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                listOf(AskMode.STANDARD to "Standard", AskMode.DEEP_RESEARCH to "Deep research").forEachIndexed { i, (m, label) ->
-                    SegmentedButton(
-                        selected = mode == m, onClick = { vm.mode.value = m },
-                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),
-                        icon = {},
-                    ) { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
-                }
-            }
+            ModeMenu(mode, Modifier.weight(1f)) { vm.mode.value = it }
             TextButton(onClick = { vm.newChat() }, enabled = !busy) { Text("New chat") }
         }
         Text(
@@ -111,16 +105,6 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
                 Text("What would you like to know?", style = MaterialTheme.typography.headlineSmall)
                 Text("Ask about HAL, your positions and your hedge. Numbers always come from data stored in the app; when something is missing, Vimana says so.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(4.dp))
-                Text("Try asking", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SUGGESTIONS.forEach { q ->
-                    `in`.smkt.vimana.ui.common.VimanaCard(onClick = { if (!busy) vm.send(q) }) {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(q, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
                 if (!settings.geminiConnected) TextButton(onClick = onOpenSettings) { Text("Add a Gemini key in Settings (optional)") }
             }
         } else {
@@ -129,6 +113,7 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
             }
         }
 
+        if (messages.isEmpty() || input.isEmpty()) SuggestionRow(busy) { vm.send(it) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -212,5 +197,31 @@ internal fun markdown(src: String, linkColor: androidx.compose.ui.graphics.Color
             pos = m.range.last + 1
         }
         append(line.substring(pos))
+    }
+}
+
+@Composable
+private fun ModeMenu(mode: AskMode, modifier: Modifier, onMode: (AskMode) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        TextButton(onClick = { open = true }) {
+            Text("Mode: " + (if (mode == AskMode.DEEP_RESEARCH) "Deep research" else "Standard") + " ▾", maxLines = 1)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            listOf(AskMode.STANDARD to "Standard: quick answer", AskMode.DEEP_RESEARCH to "Deep research: full review").forEach { (m, label) ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { onMode(m); open = false })
+            }
+        }
+    }
+}
+
+/** Suggested questions as one horizontal row, so the chat keeps the space. */
+@Composable
+private fun SuggestionRow(busy: Boolean, onAsk: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SUGGESTIONS.forEach { q ->
+            androidx.compose.material3.SuggestionChip(onClick = { if (!busy) onAsk(q) }, label = { Text(q, maxLines = 1) }, enabled = !busy)
+        }
     }
 }

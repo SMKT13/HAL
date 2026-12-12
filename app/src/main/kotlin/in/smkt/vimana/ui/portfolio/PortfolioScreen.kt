@@ -38,6 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -112,17 +114,13 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                             text = { Text(sec.label, maxLines = 1) })
                     }
                 }
-                LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 140.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     when (section) {
                         PortfolioSection.POSITIONS -> {
                             item { SummaryCard(p) }
-                            item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick = { adding = true }, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Add trade") }
-                                    OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) },
-                                        modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Import CSV") }
-                                }
-                            }
                             if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
                             item { PositionsCard(p, onOpen = { acting = it }) }
                         }
@@ -144,6 +142,26 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                         }
                     }
                 }
+            }
+        }
+        if (section == PortfolioSection.POSITIONS && s is Loadable.Ready) {
+            Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalAlignment = Alignment.End) {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    androidx.compose.material3.SmallFloatingActionButton(onClick = { menu = true },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Text("⋯", style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { contentDescription = "More portfolio actions" })
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        androidx.compose.material3.DropdownMenuItem(text = { Text("Import CSV") }, onClick = {
+                            menu = false; picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream"))
+                        })
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.material3.ExtendedFloatingActionButton(onClick = { adding = true }, text = { Text("Add trade") },
+                    icon = { Text("+", style = MaterialTheme.typography.titleLarge) })
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -247,10 +265,13 @@ private fun PositionsCard(p: PortfolioState, onOpen: (Position) -> Unit) {
                         Text(pos.instrument.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     }
                     Text(
-                        "${kotlin.math.abs(pos.netQty)} qty · ${"%.2f".format(lots).trimEnd('0').trimEnd('.')} lot · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
+                        "${kotlin.math.abs(pos.netQty)} qty · ${"%.2f".format(lots).trimEnd('0').trimEnd('.')} ${if (lots == 1.0) "lot" else "lots"}" +
+                            " · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
                         style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text("Charges ${rs(pos.openCharges)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (pos.openCharges.value != 0L) {
+                        Text("Charges ${rs(pos.openCharges)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(v.unrealisedGross?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "Unpriced",

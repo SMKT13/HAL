@@ -58,10 +58,8 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        when (route) { SETTINGS -> "Settings"; NOTIFICATIONS -> "Notifications"; else -> "Vimana" },
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    val spot by notificationsVm.spot.collectAsStateWithLifecycle()
+                    TopTitle(route, spot)
                 },
                 navigationIcon = {
                     if (!onTab && route != null) IconButton(onClick = { nav.popBackStack() }) {
@@ -125,6 +123,26 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             composable(Tab.ASK.route) { AskScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(SETTINGS) { SettingsScreen(factory) }
             composable(NOTIFICATIONS) { NotificationsScreen(factory) }
+        }
+    }
+}
+
+/** Tab name, with a small HAL price line on tabs other than Analysis (which shows the price itself). */
+@Composable
+private fun TopTitle(route: String?, spot: `in`.smkt.vimana.data.db.QuoteEntity?) {
+    val tab = Tab.entries.firstOrNull { it.route == route }
+    val title = when (route) { SETTINGS -> "Settings"; NOTIFICATIONS -> "Notifications"; else -> tab?.label ?: "Vimana" }
+    Column {
+        Text(title, fontWeight = FontWeight.SemiBold)
+        if (tab != null && tab != Tab.ANALYSIS && spot != null) {
+            val last = `in`.smkt.vimana.core.money.Paise(spot.lastPaise)
+            val pct = spot.previousClosePaise?.takeIf { it != 0L }?.let { (spot.lastPaise - it) * 100.0 / it }
+            Text(
+                "HAL " + `in`.smkt.vimana.core.money.IndianFormat.price(last) +
+                    (pct?.let { "  " + `in`.smkt.vimana.core.money.IndianFormat.percent(it) } ?: ""),
+                style = MaterialTheme.typography.labelMedium,
+                color = `in`.smkt.vimana.ui.common.signColor(pct),
+            )
         }
     }
 }

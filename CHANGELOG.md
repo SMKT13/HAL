@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.0 (2026-12-12): layout redesign (review items 9–14)
+- Top bar shows the tab name, with a small HAL price and day change on Portfolio, Plan and Ask.
+- Portfolio: floating "Add trade" button; Import CSV moved to the ⋯ menu.
+- Analysis: "Your P&L today" chip under the price when you hold positions.
+- Ask: mode switch moved into a menu; suggested questions in one horizontal row above the input.
+- Settings: data sources first, appearance last.
+- Positions read "2 lots"; zero charges are hidden.
+- Fix: a question sent the moment Ask opened could go to a hidden chat; Ask now waits for its history to load.
+
 ## 0.15.0 (2026-12-12): layout redesign (review items 1–8)
 - Portfolio is split into sub-tabs: Positions, Risk (hedge, hedge finder, stress test, rollover), Plans (trade plans, performance) and History.
 - Loss recovery moved to the Plan tab (no longer shown twice). Plan now opens with a compact recovery strip, then action items, then Today, then the full recovery card with the target pace.

@@ -96,6 +96,8 @@ class ScreensTest {
     @Test fun portfolioShowsFixturePnl() {
         rule.onNodeWithText("Portfolio").performClick()
         waitForText("42,480")
+        rule.onNodeWithText("Add trade", useUnmergedTree = true).assertExists()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("2 lots", substring = true))
         assertClickablesLabelled()
     }
 
@@ -142,7 +144,7 @@ class ScreensTest {
         // Prefilled only: no answer appears until the owner presses Send.
         assertTrue(rule.onAllNodesWithText("Answered on this device", substring = true).fetchSemanticsNodes().isEmpty())
         rule.onNodeWithContentDescription("Send").performClick()
-        // Sending also lets Ask finish loading before the database closes; allow for a slow CI machine.
+        // Sent straight after Ask opens: the answer must still appear (Ask waits for its history to load).
         rule.waitUntil(30_000) { rule.onAllNodesWithText("Answered on this device", substring = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
