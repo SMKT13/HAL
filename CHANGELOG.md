@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0 (2026-12-12)
+- Signals tab: "Replay on past data" runs rule v3.0 day by day on about three months of stored one-minute bars of the current HAL future, using only data available before each morning (no look-ahead), with the same fill and exit rules. Futures only; never added to the forward-test ledger.
+- Scorecards (forward test and replay) split by regime: Trending, Ranging, Volatile.
+- Full refresh fetches the replay history in month chunks (Upstox limit), skipping chunks already stored.
+
 ## 0.19.0 (2026-12-12)
 - Signals tab: "Took it" records your real entry, lots, exit and charges on a signal. Edits void and replace (audited); Remove voids. Your scorecard sits beside the model's, with the you-vs-model gap on the same signals.
 - Live briefing (from today's 1-minute future bars): price vs VWAP, 09:15–09:30 opening range, OI change vs yesterday, ATM IV change today, pivot levels crossed. In the app only.

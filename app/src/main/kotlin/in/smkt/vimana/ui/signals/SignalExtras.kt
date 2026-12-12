@@ -106,7 +106,8 @@ internal fun NumField(label: String, value: String, decimal: Boolean = true, onC
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number))
 
 @Composable
-internal fun ScorecardCard(title: String, sc: Scorecard, costPaise: Long) {
+internal fun ScorecardCard(title: String, items: List<ScoredSignal>, costPaise: Long) {
+    val sc = Scorecard.of(items)
     SectionCard(title, trailing = if (costPaise > 0) "after charges" else "before charges") {
         if (sc.trades == 0) {
             Text("No closed signals yet. The forward test needs at least 60 sessions, including a falling month, before the numbers mean anything.",
@@ -120,6 +121,7 @@ internal fun ScorecardCard(title: String, sc: Scorecard, costPaise: Long) {
             ValueRow("Max drawdown", IndianFormat.rupees(Paise(-sc.maxDrawdown.value), showPaise = false))
         }
         ValueRow("Unscored / not taken", "${sc.unscored} / ${sc.notTaken}")
+        RegimeRows(items)
     }
 }
 
@@ -181,5 +183,43 @@ internal fun PostCard(p: `in`.smkt.vimana.core.signals.PostMarketBriefing) {
         p.draft.optionSignal?.let { ValueRow("Draft option", it.instrument.label) }
         Text("A draft only. Tomorrow's pre-market briefing confirms or cancels it with the final data; it never becomes a trade by itself.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+
+/** Results per regime tag, shown only when at least one signal has closed. */
+@Composable
+internal fun RegimeRows(items: List<ScoredSignal>) {
+    val groups = `in`.smkt.vimana.core.signals.Replay.byRegime(items).filterValues { it.trades > 0 }
+    if (groups.isEmpty()) return
+    Text("By regime", style = MaterialTheme.typography.labelLarge)
+    groups.forEach { (regime, sc) ->
+        val pf = sc.profitFactor?.let { String.format(java.util.Locale.ROOT, "PF %.2f", it) } ?: "PF —"
+        ValueRow(regime, "${sc.trades} · ${IndianFormat.rupees(sc.net, showPaise = false, signed = true)} · $pf", pnlColor(sc.net))
+    }
+}
+
+@Composable
+internal fun ReplayCard(ui: ReplayUi) {
+    SectionCard("Replay on past data", trailing = "futures only") {
+        Text("Runs rule v3.0 day by day on stored history of the current HAL future, using only data available before each morning. " +
+            "It is a replay, not the forward test, and is never added to the ledger. Past option prices are not stored, so options are not replayed.",
+            style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = ui.run, enabled = !ui.running) { Text(if (ui.running) "Loading data and replaying…" else "Run replay") }
+        val r = ui.result ?: return@SectionCard
+        val sc = Scorecard.of(r.items)
+        val from = r.from
+        val to = r.to
+        ValueRow("Period", if (from == null || to == null) null else "${from.format(DAY)} – ${to.format(DAY)}")
+        ValueRow("Sessions / no-trade days", "${r.sessions} / ${r.noTradeDays}")
+        ValueRow("Closed trades", sc.trades.toString())
+        ValueRow("Win rate", sc.winRate?.let { "${pct(it)} (95% range ${pct(sc.winRateLow!!)}–${pct(sc.winRateHigh!!)})" })
+        ValueRow("Net", IndianFormat.rupees(sc.net, showPaise = false, signed = true), pnlColor(sc.net))
+        ValueRow("Profit factor", sc.profitFactor?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
+        ValueRow("Average R", sc.averageR?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
+        ValueRow("Max drawdown", IndianFormat.rupees(Paise(-sc.maxDrawdown.value), showPaise = false))
+        ValueRow("Still open / unscored / not taken",
+            "${r.items.count { it.outcome is Outcome.Live || it.outcome is Outcome.Waiting }} / ${sc.unscored} / ${sc.notTaken}")
+        RegimeRows(r.items)
     }
 }

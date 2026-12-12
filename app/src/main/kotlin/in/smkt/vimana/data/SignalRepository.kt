@@ -101,6 +101,19 @@ class SignalRepository(
             live = live, post = post)
     }
 
+    /**
+     * Replays rule v3.0 on stored history of the nearest future (futures only). Read-only: nothing is
+     * written to the forward-test ledger. Null when there is no contract or lot size yet.
+     */
+    suspend fun replay(): `in`.smkt.vimana.core.signals.ReplayResult? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val today = clock().toLocalDate()
+        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return@withContext null
+        val contract = nearestContract(db.market().allQuoteKeys(), today, lot) ?: return@withContext null
+        suspend fun bars(key: String, interval: String) = db.market().candles(key, interval).map { it.toCore() }
+        `in`.smkt.vimana.core.signals.Replay.run(contract, bars(contract.key, "1d"), bars(MarketKeys.SPOT, "1d"), bars(contract.key, "1m"), today,
+            rules, Paise(cost()))
+    }
+
     /** "Took it": records or replaces your trade on a signal. Throws IllegalArgumentException on invalid input. */
     suspend fun recordTake(t: `in`.smkt.vimana.core.signals.YourTrade) {
         db.signalTakes().record(SignalTakeEntity(signalId = t.signalId, entryTimeMillis = t.entryTime.toEpochMilli(), entryPaise = t.entry.value,

@@ -115,7 +115,7 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
 
         part("Signal candles") {
             // One-minute bars of the nearest future, used only to score v3 signals.
-            val near = r.futures.firstOrNull() ?: throw UpstoxException("No HAL future found")
+            val near = nearest(r)
             val inst = futInstruments.getValue(near.instrumentKey)
             val today = LocalDate.now(IST)
             val hist = candles(near.instrumentKey, "minutes", 1, today.minusDays(5), today)
@@ -143,6 +143,21 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
                 store(MarketKeys.SPOT, "30m", candles(r.equityKey, "minutes", 30, today.minusDays(14), today), now)
                 for ((key, inst) in futInstruments) store(inst.key, "1d", candles(key, "days", 1, today.minusDays(90), today), now)
             }
+            part("Replay history") {
+                // About three months of one-minute bars of the nearest future, for the Signals replay.
+                // Upstox serves at most a month of one-minute bars per request; chunks already stored are skipped.
+                val near = nearest(r)
+                val inst = futInstruments.getValue(near.instrumentKey)
+                val today = LocalDate.now(IST)
+                for (k in 0 until REPLAY_MONTHS) {
+                    val to = today.minusDays(k * REPLAY_CHUNK_DAYS)
+                    val from = to.minusDays(REPLAY_CHUNK_DAYS - 1)
+                    val fromMs = from.atStartOfDay(IST).toInstant().toEpochMilli()
+                    val toMs = to.atStartOfDay(IST).toInstant().toEpochMilli()
+                    if (k > 0 && db.market().countCandles(inst.key, "1m", fromMs, toMs) > MIN_STORED_BARS) continue
+                    store(inst.key, "1m", candles(near.instrumentKey, "minutes", 1, from, to), now)
+                }
+            }
             part("Fundamentals") {
                 val isin = r.isin ?: throw UpstoxException("No ISIN for HAL")
                 val ratios = UpstoxParser.keyRatios(client.get("/v2/fundamentals/$isin/key-ratios"))
@@ -165,6 +180,8 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
         return RefreshResult(now, errors, failed)
     }
 
+    private fun nearest(r: Resolved) = r.futures.firstOrNull() ?: throw UpstoxException("No HAL future found")
+
     private suspend fun candles(key: String, unit: String, interval: Int, from: LocalDate, to: LocalDate): List<Candle> =
         UpstoxParser.candles(client.get("/v3/historical-candle/${enc(key)}/$unit/$interval/$to/$from"))
 
@@ -177,6 +194,10 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
         const val NIFTY = "NSE_INDEX|Nifty 50"
         private const val SIGNAL_DAILY_DAYS = 10L
         private const val SIGNAL_SPOT_DAYS = 60L
+        private const val REPLAY_MONTHS = 3
+        private const val REPLAY_CHUNK_DAYS = 30L
+        /** A month chunk with more bars than this (about 10 sessions) counts as already stored. */
+        private const val MIN_STORED_BARS = 3_500
         const val VIX = "NSE_INDEX|India VIX"
         private fun enc(k: String) = java.net.URLEncoder.encode(k, "UTF-8").replace("+", "%20")
         private val MON = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)

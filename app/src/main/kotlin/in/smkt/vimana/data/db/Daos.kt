@@ -157,6 +157,9 @@ interface MarketDao {
     @Query("SELECT * FROM candles WHERE instrumentKey = :key AND interval = :interval ORDER BY timeMillis")
     suspend fun candles(key: String, interval: String): List<CandleEntity>
 
+    @Query("SELECT COUNT(*) FROM candles WHERE instrumentKey = :key AND interval = :interval AND timeMillis BETWEEN :from AND :to")
+    suspend fun countCandles(key: String, interval: String, from: Long, to: Long): Int
+
     @Query("SELECT instrumentKey FROM quotes")
     suspend fun allQuoteKeys(): List<String>
 

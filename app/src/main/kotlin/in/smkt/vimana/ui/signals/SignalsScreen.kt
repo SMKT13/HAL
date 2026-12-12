@@ -56,10 +56,16 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
     val msg by vm.message.collectAsState()
     when (val s = state) {
         Loadable.Loading -> LoadingSkeleton()
-        is Loadable.Ready -> SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost,
-            TakeActions(vm::recordTake, vm::removeTake))
+        is Loadable.Ready -> {
+            val replay by vm.replay.collectAsState()
+            val replaying by vm.replaying.collectAsState()
+            SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost,
+                TakeActions(vm::recordTake, vm::removeTake), ReplayUi(replay, replaying, vm::runReplay))
+        }
     }
 }
+
+internal class ReplayUi(val result: `in`.smkt.vimana.core.signals.ReplayResult?, val running: Boolean, val run: () -> Unit)
 
 internal class TakeActions(
     val record: (`in`.smkt.vimana.core.signals.Signal, String, String, String, String) -> Unit,
@@ -70,6 +76,7 @@ internal class TakeActions(
 @Composable
 internal fun SignalsContent(
     s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, onCost: (Long) -> Unit, takes: TakeActions,
+    replay: ReplayUi,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -98,9 +105,10 @@ internal fun SignalsContent(
                 SignalCard(x, s.yours.firstOrNull { it.signal.id == x.signal.id }, s.takes[x.signal.id], costPaise, takes)
             }
         }
-        item { ScorecardCard("Futures scorecard", Scorecard.of(s.ledger.filter { !it.signal.isOption }), costPaise) }
-        item { ScorecardCard("Options scorecard", Scorecard.of(s.ledger.filter { it.signal.isOption }), costPaise) }
+        item { ScorecardCard("Futures scorecard", s.ledger.filter { !it.signal.isOption }, costPaise) }
+        item { ScorecardCard("Options scorecard", s.ledger.filter { it.signal.isOption }, costPaise) }
         item { YourScorecard(s) }
+        item { ReplayCard(replay) }
         item { CostCard(costPaise, onCost) }
         if (s.ledger.isNotEmpty()) {
             item { Text("Ledger", style = MaterialTheme.typography.titleMedium) }

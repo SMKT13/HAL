@@ -270,6 +270,20 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setCost(paise: Long) = viewModelScope.launch { c.settings.setSignalCost(paise) }
 
+    val replay = kotlinx.coroutines.flow.MutableStateFlow<`in`.smkt.vimana.core.signals.ReplayResult?>(null)
+    val replaying = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** Runs the replay on stored history. Read-only. */
+    fun runReplay() = viewModelScope.launch {
+        if (replaying.value) return@launch
+        replaying.value = true
+        try {
+            c.refreshNow(includeSlow = true)
+            replay.value = c.signals.replay()
+            if (replay.value == null) message.value = "Replay needs the HAL future and its option chain. Refresh on the Analysis tab first."
+        } finally { replaying.value = false }
+    }
+
     /**
      * "Took it". Entry time is kept from an earlier record, else now; the exit is stamped now when first given.
      * Invalid input is reported in [message], nothing is saved.
