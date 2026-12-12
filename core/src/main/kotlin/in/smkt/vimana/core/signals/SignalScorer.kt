@@ -10,7 +10,9 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.roundToLong
 
-enum class ExitReason(val label: String) { TARGET2("Target 2"), STOP("Stop-loss"), TRAIL_T1("Trailed stop at T1"), EXPIRY("Contract expiry") }
+enum class ExitReason(val label: String) {
+    TARGET2("Target 2"), STOP("Stop-loss"), TRAIL_T1("Trailed stop at T1"), EXPIRY("Contract expiry"), MANUAL("Your exit"),
+}
 
 /** Result of scoring one signal against 1-minute candles of its contract. */
 sealed interface Outcome {

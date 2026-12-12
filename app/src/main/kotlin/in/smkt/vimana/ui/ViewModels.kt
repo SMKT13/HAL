@@ -270,6 +270,29 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setCost(paise: Long) = viewModelScope.launch { c.settings.setSignalCost(paise) }
 
+    /**
+     * "Took it". Entry time is kept from an earlier record, else now; the exit is stamped now when first given.
+     * Invalid input is reported in [message], nothing is saved.
+     */
+    fun recordTake(signal: `in`.smkt.vimana.core.signals.Signal, entry: String, lots: String, exit: String, charges: String) = viewModelScope.launch {
+        val now = java.time.Instant.now()
+        val prev = (state.value as? Loadable.Ready)?.value?.takes?.get(signal.id)
+        message.value = try {
+            val e = `in`.smkt.vimana.core.money.Paise.of(entry)
+            val n = lots.trim().toInt()
+            val x = exit.trim().takeIf { it.isNotEmpty() }?.let { `in`.smkt.vimana.core.money.Paise.of(it) }
+            val ch = charges.trim().takeIf { it.isNotEmpty() }?.let { `in`.smkt.vimana.core.money.Paise.of(it) } ?: `in`.smkt.vimana.core.money.Paise.ZERO
+            val entryTime = prev?.entryTime ?: now
+            c.signals.recordTake(`in`.smkt.vimana.core.signals.YourTrade(signal.id, entryTime, e, n * signal.instrument.lotSize,
+                x?.let { prev?.exitTime?.takeIf { _ -> prev.exit == x } ?: now }, x, ch))
+            "Your trade saved"
+        } catch (ex: IllegalArgumentException) {
+            "Not saved: ${ex.message ?: "check the numbers"}"
+        }
+    }
+
+    fun removeTake(signalId: Long) = viewModelScope.launch { c.signals.removeTake(signalId); message.value = "Your trade removed (kept in the audit log)" }
+
     /** Refreshes market data, then issues or scores signals. Never places an order. */
     fun update() = viewModelScope.launch {
         if (busy.value) return@launch

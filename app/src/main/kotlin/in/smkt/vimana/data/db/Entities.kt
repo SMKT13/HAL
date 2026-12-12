@@ -226,3 +226,23 @@ data class SignalEntity(
     val note: String? = null,
     val lockedAtMillis: Long? = null,
 )
+
+
+/**
+ * What the owner actually did on a signal ("Took it"). Insert-only: an edit voids the old row and
+ * inserts a new one that points back to it ([replacesId]); both steps are audited.
+ */
+@Entity(tableName = "signal_takes", indices = [androidx.room.Index("signalId")])
+data class SignalTakeEntity(
+    @androidx.room.PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val signalId: Long,
+    val entryTimeMillis: Long,
+    val entryPaise: Long,
+    val quantity: Int,
+    val exitTimeMillis: Long?,
+    val exitPaise: Long?,
+    val chargesPaise: Long,
+    val createdAtMillis: Long,
+    val voided: Boolean = false,
+    val replacesId: Long? = null,
+)

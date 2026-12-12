@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0 (2026-12-12)
+- Signals tab: "Took it" records your real entry, lots, exit and charges on a signal. Edits void and replace (audited); Remove voids. Your scorecard sits beside the model's, with the you-vs-model gap on the same signals.
+- Live briefing (from today's 1-minute future bars): price vs VWAP, 09:15–09:30 opening range, OI change vs yesterday, ATM IV change today, pivot levels crossed. In the app only.
+- Post-market briefing (after 15:30): the day's bar, next session's pivots, and a draft plan built with the same frozen rule; the morning briefing confirms or cancels it.
+- Database v6 (signal_takes table).
+
 ## 0.18.0 (2026-12-12)
 - New experimental Signals tab (signal engine v3, rule v3.0). Suggestions only; nothing is ever ordered.
   - Pre-market briefing: floor pivots of the nearest monthly future, spot vs 20-day average, regime tag.

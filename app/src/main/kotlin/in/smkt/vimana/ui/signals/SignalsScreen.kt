@@ -43,9 +43,9 @@ import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import java.time.format.DateTimeFormatter
 
-private val DAY = DateTimeFormatter.ofPattern("d MMM")
-private val TIME = DateTimeFormatter.ofPattern("d MMM HH:mm")
-private const val PERCENT = 100
+internal val DAY = DateTimeFormatter.ofPattern("d MMM")
+internal val TIME = DateTimeFormatter.ofPattern("d MMM HH:mm")
+internal const val PERCENT = 100
 
 @Composable
 fun SignalsScreen(factory: ViewModelProvider.Factory) {
@@ -56,12 +56,21 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
     val msg by vm.message.collectAsState()
     when (val s = state) {
         Loadable.Loading -> LoadingSkeleton()
-        is Loadable.Ready -> SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost)
+        is Loadable.Ready -> SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost,
+            TakeActions(vm::recordTake, vm::removeTake))
     }
 }
 
+internal class TakeActions(
+    val record: (`in`.smkt.vimana.core.signals.Signal, String, String, String, String) -> Unit,
+    val remove: (Long) -> Unit,
+)
+
+@Suppress("LongParameterList")
 @Composable
-private fun SignalsContent(s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, onCost: (Long) -> Unit) {
+internal fun SignalsContent(
+    s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, onCost: (Long) -> Unit, takes: TakeActions,
+) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -81,11 +90,17 @@ private fun SignalsContent(s: SignalsState, costPaise: Long, busy: Boolean, msg:
                 msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f)) }
             }
         }
+        s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
         item { BriefingCard(s.briefing, s.contract?.label) }
         val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()
-        s.ledger.filter { it.signal.issuedAt.atZone(IST).toLocalDate() == latestDay }.forEach { x -> item(key = "card-${x.signal.id}") { SignalCard(x) } }
+        s.ledger.filter { it.signal.issuedAt.atZone(IST).toLocalDate() == latestDay }.forEach { x ->
+            item(key = "card-${x.signal.id}") {
+                SignalCard(x, s.yours.firstOrNull { it.signal.id == x.signal.id }, s.takes[x.signal.id], costPaise, takes)
+            }
+        }
         item { ScorecardCard("Futures scorecard", Scorecard.of(s.ledger.filter { !it.signal.isOption }), costPaise) }
         item { ScorecardCard("Options scorecard", Scorecard.of(s.ledger.filter { it.signal.isOption }), costPaise) }
+        item { YourScorecard(s) }
         item { CostCard(costPaise, onCost) }
         if (s.ledger.isNotEmpty()) {
             item { Text("Ledger", style = MaterialTheme.typography.titleMedium) }
@@ -95,7 +110,7 @@ private fun SignalsContent(s: SignalsState, costPaise: Long, busy: Boolean, msg:
 }
 
 @Composable
-private fun BriefingCard(b: Briefing?, contract: String?) {
+internal fun BriefingCard(b: Briefing?, contract: String?) {
     if (b == null) {
         EmptyState("No briefing yet", "Needs Upstox data for the HAL future and its option chain. Tap Update now.")
         return
@@ -115,7 +130,14 @@ private fun BriefingCard(b: Briefing?, contract: String?) {
 }
 
 @Composable
-private fun SignalCard(x: ScoredSignal) {
+internal fun SignalCard(x: ScoredSignal, yours: ScoredSignal?, take: `in`.smkt.vimana.core.signals.YourTrade?, costPaise: Long, actions: TakeActions) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) {
+        TakeDialog(x.signal, take, costPaise, onDismiss = { editing = false }) { e, l, ex, ch ->
+            actions.record(x.signal, e, l, ex, ch)
+            editing = false
+        }
+    }
     val s = x.signal
     val riskPerLot = s.riskAtStop
     val title = if (s.isOption) "Option" else "Futures"
@@ -150,53 +172,15 @@ private fun SignalCard(x: ScoredSignal) {
             else -> Unit
         }
         Text(s.reason, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun ScorecardCard(title: String, sc: Scorecard, costPaise: Long) {
-    SectionCard(title, trailing = if (costPaise > 0) "after charges" else "before charges") {
-        if (sc.trades == 0) {
-            Text("No closed signals yet. The forward test needs at least 60 sessions, including a falling month, before the numbers mean anything.",
-                style = MaterialTheme.typography.bodySmall)
-        } else {
-            ValueRow("Closed trades", "${sc.trades} (too few to judge before 60 sessions)")
-            ValueRow("Win rate", sc.winRate?.let { "${pct(it)} (95% range ${pct(sc.winRateLow!!)}–${pct(sc.winRateHigh!!)})" })
-            ValueRow("Net", IndianFormat.rupees(sc.net, showPaise = false, signed = true), pnlColor(sc.net))
-            ValueRow("Profit factor", sc.profitFactor?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
-            ValueRow("Average R", sc.averageR?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
-            ValueRow("Max drawdown", IndianFormat.rupees(Paise(-sc.maxDrawdown.value), showPaise = false))
-        }
-        ValueRow("Unscored / not taken", "${sc.unscored} / ${sc.notTaken}")
-    }
-}
-
-@Composable
-private fun CostCard(costPaise: Long, onCost: (Long) -> Unit) {
-    var text by rememberSaveable(costPaise) { mutableStateOf(if (costPaise > 0) (costPaise / PERCENT).toString() else "") }
-    SectionCard("Charges per trade") {
-        Text("Your estimate of brokerage, taxes and fees for one round trip of 1 lot. It is deducted only from results locked after you set it.",
-            style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(text, { text = it.filter(Char::isDigit).take(6) }, label = { Text("₹ per trade") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { onCost((text.toLongOrNull() ?: 0) * PERCENT) }) { Text("Save") }
+        YourTradeRows(yours, take)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { editing = true }) { Text(if (take == null) "Took it" else "Edit my trade") }
+            if (take != null) androidx.compose.material3.TextButton(onClick = { actions.remove(s.id) }) { Text("Remove") }
         }
     }
 }
 
-@Composable
-private fun LedgerRow(x: ScoredSignal) {
-    val o = x.outcome
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${x.signal.issuedAt.atZone(IST).format(DAY)} · ${x.signal.instrument.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        val net = (o as? Outcome.Closed)?.net
-        Text(net?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: status(o),
-            color = net?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-private fun status(o: Outcome) = when (o) {
+internal fun status(o: Outcome) = when (o) {
     Outcome.Waiting -> "Waiting for entry"
     is Outcome.Live -> "Live"
     is Outcome.Closed -> o.reason.label
@@ -206,6 +190,7 @@ private fun status(o: Outcome) = when (o) {
     is Outcome.NotTaken -> "Not taken"
 }
 
-private fun rs(v: Double) = IndianFormat.price(Paise.ofRupees(v))
-private fun pct(v: Double) = "${(v * PERCENT).toInt()}%"
-private fun rr(reward: Long, risk: Long) = if (risk > 0) String.format(java.util.Locale.ROOT, "%.1fR", reward.toDouble() / risk) else "—"
+internal fun rs(v: Double) = IndianFormat.price(Paise.ofRupees(v))
+internal fun pct(v: Double) = "${(v * PERCENT).toInt()}%"
+internal fun rr(reward: Long, risk: Long) = if (risk > 0) String.format(java.util.Locale.ROOT, "%.1fR", reward.toDouble() / risk) else "—"
+

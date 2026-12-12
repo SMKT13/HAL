@@ -211,6 +211,9 @@ interface DerivativesDao {
     )
     suspend fun latestStrikes(underlying: String, expiry: Long): List<Long>
 
+    @Query("SELECT * FROM option_chain WHERE underlying = :underlying AND expiryEpochDay = :expiry AND asOfMillis >= :since ORDER BY asOfMillis")
+    fun observeChainsSince(underlying: String, expiry: Long, since: Long): Flow<List<OptionChainRowEntity>>
+
     /** Rows of the most recent snapshot for the nearest stored expiry on or after [todayEpochDay]. */
     @Query("""
         SELECT * FROM option_chain WHERE underlying = :underlying
@@ -281,4 +284,43 @@ interface SignalDao {
         id: Long, status: String, entryTime: Long?, entry: Long?, exitTime: Long?, exit: Long?, reason: String?,
         gross: Long?, net: Long?, cost: Long?, r: Double?, completeness: Double?, note: String?, now: Long,
     ): Int
+}
+
+
+@Dao
+interface SignalTakeDao {
+    @Query("SELECT * FROM signal_takes WHERE voided = 0 ORDER BY signalId, id")
+    fun observeActive(): Flow<List<SignalTakeEntity>>
+
+    @Query("SELECT * FROM signal_takes WHERE voided = 0 AND signalId = :signalId")
+    suspend fun active(signalId: Long): List<SignalTakeEntity>
+
+    @Insert
+    suspend fun insert(t: SignalTakeEntity): Long
+
+    @Query("UPDATE signal_takes SET voided = 1 WHERE id = :id AND voided = 0")
+    suspend fun voidTake(id: Long): Int
+
+    @Insert
+    suspend fun audit(a: AuditEntryEntity): Long
+
+    /** Records a take, voiding the signal's current take first if there is one. Atomic and audited. */
+    @androidx.room.Transaction
+    suspend fun record(t: SignalTakeEntity, now: Long): Long {
+        val old = active(t.signalId)
+        old.forEach { voidTake(it.id); audit(AuditEntryEntity(atMillis = now, entity = "signal_take", entityId = it.id, action = "VOID", detail = "replaced")) }
+        val id = insert(t.copy(replacesId = old.lastOrNull()?.id, createdAtMillis = now))
+        audit(AuditEntryEntity(atMillis = now, entity = "signal_take", entityId = id, action = "CREATE",
+            detail = "signal ${t.signalId}: entry ${t.entryPaise} × ${t.quantity}, exit ${t.exitPaise ?: "open"}, charges ${t.chargesPaise}"))
+        return id
+    }
+
+    /** Removes the signal's take (voids it; history stays). */
+    @androidx.room.Transaction
+    suspend fun remove(signalId: Long, now: Long) {
+        active(signalId).forEach {
+            voidTake(it.id)
+            audit(AuditEntryEntity(atMillis = now, entity = "signal_take", entityId = it.id, action = "VOID", detail = "removed"))
+        }
+    }
 }

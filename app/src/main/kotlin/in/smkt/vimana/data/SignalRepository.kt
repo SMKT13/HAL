@@ -16,16 +16,32 @@ import `in`.smkt.vimana.core.signals.SignalSource
 import `in`.smkt.vimana.core.signals.Validity
 import `in`.smkt.vimana.core.strategy.Direction
 import `in`.smkt.vimana.data.db.SignalEntity
+import `in`.smkt.vimana.data.db.SignalTakeEntity
+import `in`.smkt.vimana.core.signals.YourTrades
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.db.toCore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
-data class SignalsState(val briefing: Briefing?, val contract: Instrument?, val ledger: List<ScoredSignal>, val rows: List<SignalEntity>)
+data class SignalsState(
+    val briefing: Briefing?,
+    val contract: Instrument?,
+    val ledger: List<ScoredSignal>,
+    val rows: List<SignalEntity>,
+    /** Your recorded trades by signal id, and their outcomes. */
+    val takes: Map<Long, `in`.smkt.vimana.core.signals.YourTrade> = emptyMap(),
+    val yours: List<ScoredSignal> = emptyList(),
+    val live: `in`.smkt.vimana.core.signals.LiveBriefing? = null,
+    val post: `in`.smkt.vimana.core.signals.PostMarketBriefing? = null,
+)
 
 /**
  * The v3 signal ledger. Issues at most one pre-market signal per day, scores open signals against
@@ -38,7 +54,7 @@ class SignalRepository(
 ) {
     private val rules = RuleVersion.V3_0
 
-    val state: Flow<SignalsState> = combine(
+    private val base: Flow<SignalsState> = combine(
         db.signals().observeAll(), db.market().observeAllCandles("1d"), db.market().observeQuotes(), db.market().observeLotSize(MarketKeys.UNDERLYING),
     ) { rows, daily, quotes, lot ->
         val today = clock().toLocalDate()
@@ -51,6 +67,48 @@ class SignalRepository(
         }
         SignalsState(briefing, contract, rows.map { ScoredSignal(it.toSignal(), it.toOutcome()) }, rows)
     }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val sessions: Flow<Pair<`in`.smkt.vimana.core.signals.LiveBriefing?, `in`.smkt.vimana.core.signals.PostMarketBriefing?>> =
+        base.map { it.contract to it.briefing?.levels }.distinctUntilChanged().flatMapLatest { (contract, levels) ->
+            if (contract == null) return@flatMapLatest flowOf(null to null)
+            val now = clock()
+            val since = now.toLocalDate().atStartOfDay(IST).toInstant().toEpochMilli()
+            combine(
+                db.market().observeCandles(contract.key, "1m"),
+                db.market().observeCandles(MarketKeys.SPOT, "1d"),
+                db.market().observeQuotes(),
+                db.derivatives().observeChainsSince(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay(), since),
+            ) { m1, spotDaily, quotes, chains ->
+                val bars = m1.map { it.toCore() }
+                val day = clock().toLocalDate()
+                val q = quotes.firstOrNull { it.instrumentKey == contract.key }
+                val oi = q?.openInterest?.let { a -> q.previousOpenInterest?.let { a - it } }
+                val live = `in`.smkt.vimana.core.signals.SessionBriefings.live(bars, day, levels, atmIvChange(chains), oi)
+                val strikes = chains.map { Paise(it.strikePaise) }.distinct()
+                val post = if (clock().toLocalTime().isBefore(POST_FROM)) null
+                    else `in`.smkt.vimana.core.signals.SessionBriefings.postMarket(
+                        bars, day, contract, spotDaily.map { it.toCore() }, strikes, clock().toInstant(),
+                    )
+                live to post
+            }
+        }
+
+    val state: Flow<SignalsState> = combine(base, db.signalTakes().observeActive(), sessions) { st, takes, (live, post) ->
+        val bySignal = st.ledger.associateBy { it.signal.id }
+        val yours = takes.associate { t -> t.signalId to t.toCore() }
+        st.copy(takes = yours, yours = yours.mapNotNull { (id, t) -> bySignal[id]?.let { ScoredSignal(it.signal, YourTrades.outcome(it.signal, t)) } },
+            live = live, post = post)
+    }
+
+    /** "Took it": records or replaces your trade on a signal. Throws IllegalArgumentException on invalid input. */
+    suspend fun recordTake(t: `in`.smkt.vimana.core.signals.YourTrade) {
+        db.signalTakes().record(SignalTakeEntity(signalId = t.signalId, entryTimeMillis = t.entryTime.toEpochMilli(), entryPaise = t.entry.value,
+            quantity = t.quantity, exitTimeMillis = t.exitTime?.toEpochMilli(), exitPaise = t.exit?.value, chargesPaise = t.charges.value,
+            createdAtMillis = 0), System.currentTimeMillis())
+    }
+
+    suspend fun removeTake(signalId: Long) = db.signalTakes().remove(signalId, System.currentTimeMillis())
 
     /** Called after each market refresh: issue today's pre-market signal if due, then score open ones. */
     suspend fun update() {
@@ -109,6 +167,16 @@ class SignalRepository(
     companion object {
         private val ISSUE_FROM: LocalTime = LocalTime.of(8, 30)
         private val PRE_MARKET_END: LocalTime = LocalTime.of(9, 15)
+        private val POST_FROM: LocalTime = LocalTime.of(15, 30)
+
+        /** ATM implied volatility now minus the first snapshot today, in volatility points; null if either is missing. */
+        fun atmIvChange(rows: List<`in`.smkt.vimana.data.db.OptionChainRowEntity>): Double? {
+            val snaps = rows.groupBy { it.asOfMillis }.toSortedMap().values.mapNotNull { snap ->
+                val atm = snap.minByOrNull { kotlin.math.abs(it.strikePaise - it.underlyingPaise) } ?: return@mapNotNull null
+                listOfNotNull(atm.callIv, atm.putIv).takeIf { it.isNotEmpty() }?.average()
+            }
+            return if (snaps.size < 2) null else (snaps.last() - snaps.first()) * PERCENT
+        }
         private const val PERCENT = 100
 
         private fun date(t: Instant): LocalDate = t.atZone(IST).toLocalDate()
@@ -152,4 +220,9 @@ private fun Signal.toEntity(day: LocalDate, late: Boolean) = SignalEntity(
     target1Paise = target1.value, target2Paise = target2.value, issuedAtMillis = issuedAt.toEpochMilli(), tradeEpochDay = day.toEpochDay(),
     levelSide = if (isOption) levelSide.name else null,
     regime = regime, reason = if (late) "Issued after 09:15 (app was not refreshed pre-market). $reason" else reason,
+)
+
+private fun SignalTakeEntity.toCore() = `in`.smkt.vimana.core.signals.YourTrade(
+    signalId, Instant.ofEpochMilli(entryTimeMillis), Paise(entryPaise), quantity,
+    exitTimeMillis?.let(Instant::ofEpochMilli), exitPaise?.let(::Paise), Paise(chargesPaise),
 )

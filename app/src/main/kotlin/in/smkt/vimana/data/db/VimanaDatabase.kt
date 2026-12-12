@@ -12,12 +12,16 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         TransactionEntity::class, RealisedAdjustmentEntity::class, TradePlanEntity::class,
         JournalEntryEntity::class, AuditEntryEntity::class, CandleEntity::class, QuoteEntity::class,
         AnnouncementEntity::class, ChatMessageEntity::class, OptionChainRowEntity::class, FundamentalEntity::class,
-        NotificationEntity::class, SignalEntity::class,
+        NotificationEntity::class, SignalEntity::class, SignalTakeEntity::class,
     ],
     version = VimanaDatabase.VERSION,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6),
+    ],
 )
+@Suppress("TooManyFunctions") // one accessor per DAO
 abstract class VimanaDatabase : RoomDatabase() {
     abstract fun transactions(): TransactionDao
     abstract fun adjustments(): AdjustmentDao
@@ -30,9 +34,10 @@ abstract class VimanaDatabase : RoomDatabase() {
     abstract fun derivatives(): DerivativesDao
     abstract fun notifications(): NotificationDao
     abstract fun signals(): SignalDao
+    abstract fun signalTakes(): SignalTakeDao
 
     companion object {
-        const val VERSION = 5
+        const val VERSION = 6
         const val NAME = "vimana.db"
 
         /** All migrations, in order. Destructive migration is never enabled: portfolio history must survive upgrades. */

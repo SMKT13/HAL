@@ -11,6 +11,7 @@ import `in`.smkt.vimana.data.db.CandleEntity
 import `in`.smkt.vimana.data.db.OptionChainRowEntity
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -88,5 +89,23 @@ class SignalRepositoryTest {
         now = LocalDate.of(2026, 12, 12).atTime(LocalTime.of(9, 0)).atZone(`in`.smkt.vimana.data.IST)
         repo.update()
         assertEquals(0, db.signals().all().size)
+    }
+
+    @Test fun tookItEditIsVoidAndReplaceWithAudit() = runTest {
+        seed(); repo.update()
+        val id = db.signals().all().first { it.instrumentType == "FUTURE" }.id
+        val t0 = java.time.Instant.parse("2026-12-10T04:00:00Z")
+        repo.recordTake(`in`.smkt.vimana.core.signals.YourTrade(id, t0, `in`.smkt.vimana.core.money.Paise.of("5040"), 150, null, null,
+            `in`.smkt.vimana.core.money.Paise.ZERO))
+        repo.recordTake(`in`.smkt.vimana.core.signals.YourTrade(id, t0, `in`.smkt.vimana.core.money.Paise.of("5040"), 150, t0.plusSeconds(600),
+            `in`.smkt.vimana.core.money.Paise.of("5100"), `in`.smkt.vimana.core.money.Paise.of("120")))
+        val active = db.signalTakes().active(id)
+        assertEquals(1, active.size)
+        assertEquals(510000L, active.single().exitPaise)
+        assertNotNull(active.single().replacesId)
+        val audit = db.audit().observeAll().first().filter { it.entity == "signal_take" }.map { it.action }
+        assertEquals(listOf("CREATE", "VOID", "CREATE"), audit.reversed())
+        repo.removeTake(id)
+        assertEquals(0, db.signalTakes().active(id).size)
     }
 }
