@@ -106,7 +106,7 @@ internal fun NumField(label: String, value: String, decimal: Boolean = true, onC
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number))
 
 @Composable
-internal fun ScorecardCard(title: String, items: List<ScoredSignal>, costPaise: Long) {
+internal fun ScorecardCard(title: String, items: List<ScoredSignal>, costPaise: Long, events: Map<java.time.LocalDate, List<String>> = emptyMap()) {
     val sc = Scorecard.of(items)
     SectionCard(title, trailing = if (costPaise > 0) "after charges" else "before charges") {
         if (sc.trades == 0) {
@@ -121,6 +121,11 @@ internal fun ScorecardCard(title: String, items: List<ScoredSignal>, costPaise: 
             ValueRow("Max drawdown", IndianFormat.rupees(Paise(-sc.maxDrawdown.value), showPaise = false))
         }
         ValueRow("Unscored / not taken", "${sc.unscored} / ${sc.notTaken}")
+        val onEvents = items.filter { it.outcome is Outcome.Closed && it.signal.issuedAt.atZone(IST).toLocalDate() in events }
+        if (onEvents.isNotEmpty()) {
+            val ev = Scorecard.of(onEvents)
+            ValueRow("On possible event days", "${ev.trades} · ${IndianFormat.rupees(ev.net, showPaise = false, signed = true)}", pnlColor(ev.net))
+        }
         RegimeRows(items)
     }
 }
@@ -164,7 +169,7 @@ internal fun LiveCard(l: `in`.smkt.vimana.core.signals.LiveBriefing) {
             val at = it.time.atZone(IST).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
             Text("$at · crossed ${if (it.upward) "above" else "below"} ${it.name} ${rs(it.level)}", style = MaterialTheme.typography.bodySmall)
         }
-        Text("The live briefing manages the day's open trade. New live suggestions are not issued yet.",
+        Text("The live briefing manages the day's open trade. Live suggestions are paper only until 30 have been scored.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

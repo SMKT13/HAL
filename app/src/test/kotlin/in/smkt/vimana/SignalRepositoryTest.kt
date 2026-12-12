@@ -108,4 +108,16 @@ class SignalRepositoryTest {
         repo.removeTake(id)
         assertEquals(0, db.signalTakes().active(id).size)
     }
+
+    @Test fun liveSignalWaitsWhileThePreMarketSignalIsActive() = runTest {
+        seed(); repo.update()
+        now = day.atTime(LocalTime.of(10, 0)).atZone(`in`.smkt.vimana.data.IST)
+        // Opening range 5020–5040, then a close at 5060 above it: a live break, but pre-market signals are still active.
+        db.market().upsertCandles((0 until 45).map { i ->
+            val t = ms(day, 9, 15) + 60_000L * i
+            if (i < 15) c(fut.key, "1m", t, 5030.0, 5040.0, 5020.0, 5030.0) else c(fut.key, "1m", t, 5060.0, 5060.0, 5060.0, 5060.0)
+        })
+        repo.update()
+        assertEquals(0, db.signals().all().count { it.source == "LIVE" })
+    }
 }

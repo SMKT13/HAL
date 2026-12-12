@@ -40,6 +40,8 @@ data class SignalsState(
     val takes: Map<Long, `in`.smkt.vimana.core.signals.YourTrade> = emptyMap(),
     val yours: List<ScoredSignal> = emptyList(),
     val live: `in`.smkt.vimana.core.signals.LiveBriefing? = null,
+    /** Possible event days from stored HAL news (results, orders, board meetings, dividends). */
+    val events: Map<LocalDate, List<String>> = emptyMap(),
     val post: `in`.smkt.vimana.core.signals.PostMarketBriefing? = null,
 )
 
@@ -94,11 +96,15 @@ class SignalRepository(
             }
         }
 
-    val state: Flow<SignalsState> = combine(base, db.signalTakes().observeActive(), sessions) { st, takes, (live, post) ->
+    private val events = db.announcements().observeTop(EVENT_NEWS_LIMIT).map { items ->
+        `in`.smkt.vimana.core.signals.EventDays.from(items.map { date(Instant.ofEpochMilli(it.publishedAtMillis)) to it.title })
+    }
+
+    val state: Flow<SignalsState> = combine(base, db.signalTakes().observeActive(), sessions, events) { st, takes, (live, post), ev ->
         val bySignal = st.ledger.associateBy { it.signal.id }
         val yours = takes.associate { t -> t.signalId to t.toCore() }
         st.copy(takes = yours, yours = yours.mapNotNull { (id, t) -> bySignal[id]?.let { ScoredSignal(it.signal, YourTrades.outcome(it.signal, t)) } },
-            live = live, post = post)
+            live = live, post = post, events = ev)
     }
 
     /**
@@ -126,7 +132,28 @@ class SignalRepository(
     /** Called after each market refresh: issue today's pre-market signal if due, then score open ones. */
     suspend fun update() {
         issueToday()
+        issueLive()
         score()
+    }
+
+    /** Live (paper) rule: at most one per day per kind, and only while no signal of that kind is still active. */
+    private suspend fun issueLive() {
+        val now = clock()
+        val t = now.toLocalTime()
+        val due = now.dayOfWeek < java.time.DayOfWeek.SATURDAY && t.isAfter(LIVE_FROM) && t.isBefore(LIVE_TO)
+        val today = now.toLocalDate()
+        val lot = if (due) db.market().latestLotSize(MarketKeys.UNDERLYING) else null
+        val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
+        suspend fun prior(key: String) = db.market().candles(key, "1d").map { it.toCore() }.filter { date(it.time) < today }
+        val strikes = db.derivatives().latestStrikes(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay()).map(::Paise)
+        val plan = PreMarketPlan.build(0, contract, prior(contract.key), prior(MarketKeys.SPOT), now.toInstant(), rules)
+        val r = `in`.smkt.vimana.core.signals.LiveRule.find(contract, db.market().candles(contract.key, "1m").map { it.toCore() }, today,
+            plan.bias, plan.regime, strikes, 0, rules)
+        val active = db.signals().all().filter { it.lockedAtMillis == null }
+        val futBusy = active.any { it.levelSide == null }
+        val optBusy = active.any { it.levelSide != null }
+        r.future?.takeIf { !futBusy }?.let { db.signals().insert(it.toEntity(today, late = false)) }
+        r.option?.takeIf { !optBusy }?.let { db.signals().insert(it.toEntity(today, late = false)) }
     }
 
     private suspend fun issueToday() {
@@ -181,6 +208,9 @@ class SignalRepository(
         private val ISSUE_FROM: LocalTime = LocalTime.of(8, 30)
         private val PRE_MARKET_END: LocalTime = LocalTime.of(9, 15)
         private val POST_FROM: LocalTime = LocalTime.of(15, 30)
+        private const val EVENT_NEWS_LIMIT = 500
+        private val LIVE_FROM: LocalTime = LocalTime.of(9, 30)
+        private val LIVE_TO: LocalTime = LocalTime.of(14, 31)
 
         /** ATM implied volatility now minus the first snapshot today, in volatility points; null if either is missing. */
         fun atmIvChange(rows: List<`in`.smkt.vimana.data.db.OptionChainRowEntity>): Double? {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.0 (2026-12-12)
+- Signals tab: live (paper) suggestions with a frozen rule. After the 09:15–09:30 opening range, the first one-minute close beyond it (before 14:30) that agrees with VWAP and is not against the pre-market bias. No signal on Volatile days. Up: 1 lot future + ATM CE; down: ATM PE only. Stop at the other side of the range, targets 1R and 2R. At most one per day per kind, and only when no signal of that kind is active. Own "Live (paper)" scorecard counting toward 30 scored.
+- Possible event days (HAL news about results, orders, board meetings, dividends) are flagged on signal cards and in scorecards.
+
 ## 0.20.0 (2026-12-12)
 - Signals tab: "Replay on past data" runs rule v3.0 day by day on about three months of stored one-minute bars of the current HAL future, using only data available before each morning (no look-ahead), with the same fill and exit rules. Futures only; never added to the forward-test ledger.
 - Scorecards (forward test and replay) split by regime: Trending, Ranging, Volatile.

@@ -102,11 +102,18 @@ internal fun SignalsContent(
         val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()
         s.ledger.filter { it.signal.issuedAt.atZone(IST).toLocalDate() == latestDay }.forEach { x ->
             item(key = "card-${x.signal.id}") {
-                SignalCard(x, s.yours.firstOrNull { it.signal.id == x.signal.id }, s.takes[x.signal.id], costPaise, takes)
+                SignalCard(x, s.yours.firstOrNull { it.signal.id == x.signal.id }, s.takes[x.signal.id], costPaise, takes,
+                    s.events[x.signal.issuedAt.atZone(IST).toLocalDate()])
             }
         }
-        item { ScorecardCard("Futures scorecard", s.ledger.filter { !it.signal.isOption }, costPaise) }
-        item { ScorecardCard("Options scorecard", s.ledger.filter { it.signal.isOption }, costPaise) }
+        val pre = s.ledger.filter { it.signal.source == `in`.smkt.vimana.core.signals.SignalSource.PRE_MARKET }
+        val live = s.ledger.filter { it.signal.source == `in`.smkt.vimana.core.signals.SignalSource.LIVE }
+        item { ScorecardCard("Futures scorecard", pre.filter { !it.signal.isOption }, costPaise, s.events) }
+        item { ScorecardCard("Options scorecard", pre.filter { it.signal.isOption }, costPaise, s.events) }
+        item {
+            val scored = live.count { it.outcome is Outcome.Closed }
+            ScorecardCard("Live (paper) scorecard · $scored of ${`in`.smkt.vimana.core.signals.LiveRule.PAPER_UNTIL} scored", live, costPaise, s.events)
+        }
         item { YourScorecard(s) }
         item { ReplayCard(replay) }
         item { CostCard(costPaise, onCost) }
@@ -138,7 +145,11 @@ internal fun BriefingCard(b: Briefing?, contract: String?) {
 }
 
 @Composable
-internal fun SignalCard(x: ScoredSignal, yours: ScoredSignal?, take: `in`.smkt.vimana.core.signals.YourTrade?, costPaise: Long, actions: TakeActions) {
+@Suppress("LongParameterList")
+internal fun SignalCard(
+    x: ScoredSignal, yours: ScoredSignal?, take: `in`.smkt.vimana.core.signals.YourTrade?, costPaise: Long, actions: TakeActions,
+    event: List<String>?,
+) {
     var editing by rememberSaveable { mutableStateOf(false) }
     if (editing) {
         TakeDialog(x.signal, take, costPaise, onDismiss = { editing = false }) { e, l, ex, ch ->
@@ -148,7 +159,7 @@ internal fun SignalCard(x: ScoredSignal, yours: ScoredSignal?, take: `in`.smkt.v
     }
     val s = x.signal
     val riskPerLot = s.riskAtStop
-    val title = if (s.isOption) "Option" else "Futures"
+    val title = (if (s.isOption) "Option" else "Futures") + if (s.source == `in`.smkt.vimana.core.signals.SignalSource.LIVE) " (paper)" else ""
     SectionCard("$title signal · ${s.issuedAt.atZone(IST).format(DAY)}", trailing = status(x.outcome)) {
         if (s.isOption) {
             ValueRow("Contract", "Buy ${s.instrument.label} · lot ${s.instrument.lotSize}")
@@ -180,6 +191,7 @@ internal fun SignalCard(x: ScoredSignal, yours: ScoredSignal?, take: `in`.smkt.v
             else -> Unit
         }
         Text(s.reason, style = MaterialTheme.typography.bodySmall)
+        event?.let { Text("Possible event day: ${it.first()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) }
         YourTradeRows(yours, take)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { editing = true }) { Text(if (take == null) "Took it" else "Edit my trade") }
