@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.15.0 (2026-12-12): layout redesign (review items 1–8)
+- Portfolio is split into sub-tabs: Positions, Risk (hedge, hedge finder, stress test, rollover), Plans (trade plans, performance) and History.
+- Loss recovery moved to the Plan tab (no longer shown twice). Plan now opens with a compact recovery strip, then action items, then Today, then the full recovery card with the target pace.
+- Missing values show a quiet dash (TalkBack reads "Unavailable") instead of a large orange word; orange stays for stale and unpriced status.
+- Open P&L with a missing price shows the priced positions' total, labelled "On X of Y positions · N without a price". Totals, lifetime net and Ask still treat the full figure as unavailable.
+- Analysis: Daily assessment and Technicals merged into one Assessment card (verdict and key numbers, "Why" for the reasons, "More indicators"); empty option chain, fundamentals and news cards replaced by one "Not loaded yet" line with Refresh.
+- Fixed the "Trade plans" heading wrapping one letter per line.
+
 ## 0.14.0 (2026-12-12): Plan tab
 - New **Plan** tab between Portfolio and Ask (added with the owner's approval). Analysis and the owner's rules from stored data; never advice, never orders.
 - Recovery gap: still to recover (booked), open P&L, remaining if open trades closed now, average per month, and the monthly amount needed for an optional target month (simple division, labelled as not a forecast).

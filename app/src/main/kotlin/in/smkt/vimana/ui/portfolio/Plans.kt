@@ -68,7 +68,8 @@ data class PlanForm(
 @Composable
 fun PlansCard(s: PlansState?, onNew: () -> Unit, onExit: (PlanView) -> Unit, onNote: (PlanView) -> Unit) {
     var showClosed by rememberSaveable { mutableStateOf(false) }
-    SectionCard("Trade plans", trailing = "Strategy: ${CURRENT_STRATEGY.title}") {
+    SectionCard("Trade plans") {
+        Note("Strategy: ${CURRENT_STRATEGY.title}")
         TextButton(onClick = onNew) { Text("New plan with entry") }
         if (s == null || s.plans.isEmpty()) { Note("No plans yet. A plan records entry, stop-loss, T1 and T2 and is never changed afterwards."); return@SectionCard }
         val (open, closed) = s.plans.partition { it.openQty > 0 }

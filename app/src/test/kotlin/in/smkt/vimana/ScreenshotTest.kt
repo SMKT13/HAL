@@ -122,5 +122,7 @@ class ScreenshotTest {
     @Test fun planLight() = render(ThemeMode.LIGHT, "plan-light", "Plan")
     @Test fun planZonesDark() = render(ThemeMode.DARK, "plan-zones-dark", "Plan", scrollTo = "Price zones")
     @Test fun planSizeDark() = render(ThemeMode.DARK, "plan-size-dark", "Plan", scrollTo = "Explain with Ask Vimana")
+    @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", scrollTo = "Assessment")
+    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", "Plan", scrollTo = "Loss recovery")
     @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask")
 }

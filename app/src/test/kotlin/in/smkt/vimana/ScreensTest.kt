@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -86,7 +87,9 @@ class ScreensTest {
     @Test fun analysisIsDefaultAndShowsUnavailableInsteadOfZero() {
         waitForText("Hindustan Aeronautics")
         rule.onNodeWithText("Hindustan Aeronautics").assertIsDisplayed()
-        assertTrue(rule.onAllNodesWithText("unavailable", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
+        // Missing values show a quiet dash that TalkBack reads as "Unavailable", never a zero.
+        assertTrue(rule.onAllNodesWithContentDescription("Unavailable", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() ||
+            rule.onAllNodesWithText("unavailable", substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty())
         assertClickablesLabelled()
     }
 
@@ -94,6 +97,26 @@ class ScreensTest {
         rule.onNodeWithText("Portfolio").performClick()
         waitForText("42,480")
         assertClickablesLabelled()
+    }
+
+    @Test fun portfolioSubTabsSplitTheSections() {
+        rule.onNodeWithText("Portfolio").performClick()
+        waitForText("42,480")
+        assertTrue(rule.onAllNodesWithText("Trade history").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Risk").performClick()
+        waitForText("Hedge")
+        rule.onNodeWithText("Plans").performClick()
+        waitForText("Trade plans")
+        rule.onNodeWithText("History").performClick()
+        waitForText("Trade history")
+        assertClickablesLabelled()
+    }
+
+    @Test fun lossRecoveryLivesOnPlanTab() {
+        rule.onNodeWithText("Plan").performClick()
+        waitForText("Still to recover")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Loss recovery"))
+        rule.onNodeWithText("Set lifetime loss").assertIsDisplayed()
     }
 
     @Test fun askAnswersFromLocalData() {
@@ -107,7 +130,7 @@ class ScreensTest {
 
     @Test fun planShowsRuleChecksAndHandsQuestionToAskWithoutSending() {
         rule.onNodeWithText("Plan").performClick()
-        waitForText("Recovery gap")
+        waitForText("Still to recover")
         // The fixture has open positions and no trade plans, so each is flagged.
         assertClickablesLabelled()
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Monthly loss cap"))

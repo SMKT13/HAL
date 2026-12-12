@@ -20,6 +20,19 @@ class LossRecoveryTest {
     private fun summary(txns: List<Transaction>, adj: List<RealisedAdjustment>, prices: Map<String, Paise> = emptyMap()) =
         PortfolioSummary.compute(txns, adj, CostMethod.FIFO, prices)
 
+    @Test fun pricedOpenPnlCoversOnlyPricedPositionsAndLeavesOpenPnlNull() {
+        val put = Instrument("HAL", InstrumentType.PUT, LocalDate.of(2026, 12, 29), p("4400"), 150)
+        val s = summary(listOf(
+            Transaction(1, fut, Side.BUY, 150, p("5000"), start, p("20")),
+            Transaction(2, put, Side.BUY, 150, p("30"), start, p("20")),
+        ), emptyList(), mapOf(fut.key to p("4900")))
+        assertNull(s.openPnl)
+        assertNull(s.lifetimeNet)
+        assertEquals(p("-15000"), s.pricedOpenPnl)
+        assertEquals(1, s.pricedCount)
+        assertEquals(2, s.valuations.size)
+    }
+
     @Test fun realisedEventsMatchLifetimeRealised() {
         val s = summary(listOf(
             Transaction(1, fut, Side.BUY, 150, p("100"), start.plusDays(5), p("20")),

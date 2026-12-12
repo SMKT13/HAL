@@ -7,6 +7,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import `in`.smkt.vimana.ui.common.missing
 import `in`.smkt.vimana.ui.common.Pill
 import `in`.smkt.vimana.ui.common.StatGrid
 import `in`.smkt.vimana.ui.common.StatTile
@@ -72,6 +73,9 @@ private fun bound(b: Bound?) = when (b) {
     null -> null
 }
 
+/** Sub-sections of the Portfolio tab, so it is no longer one long scroll. */
+enum class PortfolioSection(val label: String) { POSITIONS("Positions"), RISK("Risk"), PLANS("Plans"), HISTORY("History") }
+
 @Composable
 fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     val vm: PortfolioViewModel = viewModel(factory = factory)
@@ -89,7 +93,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     var acting by remember { mutableStateOf<Position?>(null) }
     var prefill by remember { mutableStateOf<Pair<String, `in`.smkt.vimana.core.portfolio.TransactionDraft>?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
-    var settingLoss by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf(PortfolioSection.POSITIONS) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) context.contentResolver.openInputStream(uri)?.use { vm.import(it.readBytes().decodeToString()) }
@@ -101,25 +105,45 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
             `in`.smkt.vimana.ui.common.LoadingSkeleton()
         } else {
             val p = s.value
-            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { SummaryCard(p) }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { adding = true }, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Add trade") }
-                        OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) },
-                            modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Import CSV") }
+            Column(Modifier.fillMaxSize()) {
+                androidx.compose.material3.SecondaryTabRow(selectedTabIndex = section.ordinal, containerColor = MaterialTheme.colorScheme.background) {
+                    PortfolioSection.entries.forEach { sec ->
+                        androidx.compose.material3.Tab(selected = section == sec, onClick = { section = sec },
+                            text = { Text(sec.label, maxLines = 1) })
                     }
                 }
-                if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
-                item { RecoveryCard(p.lossRecovery, onSet = { settingLoss = true }) }
-                item { PositionsCard(p, onOpen = { acting = it }) }
-                if (p.rollovers.isNotEmpty()) item { RolloverCard(p) }
-                if (p.hedge != null) item { HedgeCard(p) }
-                if (p.finder != null) item { HedgeFinderCard(p) }
-                if (p.stress != null) item { StressCard(p) }
-                item { PlansCard(plans, onNew = { planning = true }, onExit = { exiting = it }, onNote = { noting = it }) }
-                item { PerformanceCard(plans) }
-                item { HistoryCard(p.transactions, onVoid = { voiding = it }, onEdit = { editing = it }, onAdjust = { adjusting = true }) }
+                LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (section) {
+                        PortfolioSection.POSITIONS -> {
+                            item { SummaryCard(p) }
+                            item {
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick = { adding = true }, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Add trade") }
+                                    OutlinedButton(onClick = { picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) },
+                                        modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Import CSV") }
+                                }
+                            }
+                            if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
+                            item { PositionsCard(p, onOpen = { acting = it }) }
+                        }
+                        PortfolioSection.RISK -> {
+                            if (listOf(p.hedge, p.stress, p.finder).all { it == null } && p.rollovers.isEmpty()) {
+                                item { SectionCard("Risk") { Note("Hedge, stress test and rollover appear once you hold an open position.") } }
+                            }
+                            if (p.hedge != null) item { HedgeCard(p) }
+                            if (p.finder != null) item { HedgeFinderCard(p) }
+                            if (p.stress != null) item { StressCard(p) }
+                            if (p.rollovers.isNotEmpty()) item { RolloverCard(p) }
+                        }
+                        PortfolioSection.PLANS -> {
+                            item { PlansCard(plans, onNew = { planning = true }, onExit = { exiting = it }, onNote = { noting = it }) }
+                            item { PerformanceCard(plans) }
+                        }
+                        PortfolioSection.HISTORY -> {
+                            item { HistoryCard(p.transactions, onVoid = { voiding = it }, onEdit = { editing = it }, onAdjust = { adjusting = true }) }
+                        }
+                    }
+                }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -150,19 +174,6 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     removal?.let { plan ->
         RemovePositionDialog(plan, onDismiss = vm::cancelRemoval, onConfirm = { r, confirm -> vm.removePosition(plan, r, confirm) })
     }
-    if (settingLoss) {
-        val lr = st?.lossRecovery
-        CarriedLossDialog(
-            current = lr?.startingLoss?.takeIf { it.value > 0 },
-            currentDate = lr?.startDate,
-            realisedBefore = { date ->
-                st?.summary?.realisedEvents.orEmpty().filter { e -> e.date.isBefore(date) && !`in`.smkt.vimana.core.accounting.LossRecovery.isCarriedForward(e.note) }
-                    .let { ev -> ev.size to Paise(ev.sumOf { it.amount.value }) }
-            },
-            onDismiss = { settingLoss = false },
-            onSave = { d, a, n -> vm.setCarriedLoss(d, a, n); settingLoss = false },
-        )
-    }
     voiding?.let { t -> VoidDialog(t, onDismiss = { voiding = null }, onConfirm = { reason -> vm.void(t.id, reason); voiding = null }) }
     settling?.let { pos -> SettleDialog(pos, onDismiss = { settling = null }, onConfirm = { price -> vm.settle(pos, price); settling = null }) }
     if (planning) PlanDialog(onDismiss = { planning = false }, onSave = { f -> vm.createPlan(f).also { if (it.isEmpty()) planning = false } })
@@ -182,9 +193,20 @@ private fun SummaryCard(p: PortfolioState) {
             }
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Text("Open P&L", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(s.openPnl?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "Unavailable",
+                // With a missing price the total is unknown: show the priced positions only, clearly labelled.
+                val shown = s.openPnl ?: s.pricedOpenPnl.takeIf { s.pricedCount > 0 }
+                Text(shown?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: `in`.smkt.vimana.ui.common.MISSING,
                     style = MaterialTheme.typography.headlineMedium.merge(NumberStyle), fontWeight = FontWeight.SemiBold,
-                    color = if (s.openPnl == null) LocalVimanaColors.current.stale else pnlColor(s.openPnl))
+                    color = if (shown == null) MaterialTheme.colorScheme.onSurfaceVariant else pnlColor(shown),
+                    modifier = Modifier.missing(shown == null))
+                if (s.openPnl == null && s.valuations.isNotEmpty()) {
+                    val unpriced = s.valuations.size - s.pricedCount
+                    Text(
+                        if (s.pricedCount > 0) "On ${s.pricedCount} of ${s.valuations.size} positions · $unpriced without a price"
+                        else "No prices yet for open positions",
+                        style = MaterialTheme.typography.labelMedium, color = LocalVimanaColors.current.stale,
+                    )
+                }
                 s.todayPnl?.let { t ->
                     Text("Today " + IndianFormat.rupees(t, showPaise = false, signed = true),
                         style = MaterialTheme.typography.labelLarge.merge(NumberStyle), color = pnlColor(t))
@@ -200,7 +222,7 @@ private fun SummaryCard(p: PortfolioState) {
                     add { m -> StatTile("Max expiry loss", bound(h.maxExpiryLoss), m) }
                 }
             })
-            if (s.unpricedInstruments.isNotEmpty()) Note("No current price for ${s.unpricedInstruments.size} position(s); open P&L is unavailable until prices arrive.")
+            if (s.unpricedInstruments.isNotEmpty()) Note("Lifetime net and hedge values need every price; they show — until prices arrive.")
             if (s.issues.isNotEmpty()) Note("Ledger warnings: " + s.issues.joinToString("; ") { "#${it.txnId}: ${it.message}" })
         }
     }
@@ -401,40 +423,58 @@ private fun PositionSheet(
 }
 
 @Composable
-private fun RecoveryCard(r: `in`.smkt.vimana.core.accounting.LossRecovery, onSet: () -> Unit) {
-    val colors = LocalVimanaColors.current
+internal fun RecoveryCard(
+    r: `in`.smkt.vimana.core.accounting.LossRecovery,
+    onSet: () -> Unit,
+    /** False where a summary strip already shows what is left and the progress. */
+    showHeadline: Boolean = true,
+    extra: @Composable () -> Unit = {},
+) {
     SectionCard("Loss recovery", trailing = r.startDate?.let { "since $it" }) {
         if (r.startingLoss.value == 0L && r.remainingRealised.value == 0L) {
             Note("Enter your lifetime loss so far and Vimana will track every rupee you recover until it reaches zero.")
             Button(onClick = onSet, shape = MaterialTheme.shapes.medium) { Text("Set lifetime loss") }
             return@SectionCard
         }
-        if (r.goalReached) {
-            Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
-        } else {
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text("Still to recover", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(rs(r.remainingRealised) ?: "", style = MaterialTheme.typography.headlineSmall.merge(NumberStyle), color = colors.loss)
-            }
-        }
-        r.progress?.let { pr ->
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { pr.toFloat() }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(MaterialTheme.shapes.small),
-                color = colors.gain, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
-            )
-            Text("${"%.1f".format(pr * 100)}% recovered", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        if (showHeadline) RecoveryHeadline(r)
         StatGrid(buildList {
             if (r.startingLoss.value > 0) add { m -> StatTile("Starting loss", rs(r.startingLoss), m) }
             add { m -> StatTile("Recovered so far", IndianFormat.rupees(r.recoveredSoFar, showPaise = false, signed = true), m) }
             add { m -> StatTile("If open trades closed now", r.remainingIncludingOpen?.let { if (it.value == 0L) "Zero left" else "${rs(it)} left" }, m) }
             r.averageMonthly?.let { a -> add { m -> StatTile("Average per month", IndianFormat.rupees(a, showPaise = false, signed = true), m) } }
         })
-        r.monthsAtAverage?.let { Note("At the recent monthly average, about $it month(s) to zero. This is arithmetic on your results, not a forecast.") }
-        if (r.averageMonthly != null && r.averageMonthly!!.value <= 0 && !r.goalReached) Note("Recent months are not reducing the loss yet.")
+        PaceNotes(r)
         if (r.monthly.isNotEmpty()) MonthlyBars(r.monthly)
+        extra()
         TextButton(onClick = onSet) { Text(if (r.startingLoss.value > 0) "Update lifetime loss" else "Set lifetime loss") }
     }
+}
+
+@Composable
+private fun RecoveryHeadline(r: `in`.smkt.vimana.core.accounting.LossRecovery) {
+    val colors = LocalVimanaColors.current
+    if (r.goalReached) {
+        Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
+    } else {
+        Column(Modifier.semantics(mergeDescendants = true) {}) {
+            Text("Still to recover", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(rs(r.remainingRealised) ?: "", style = MaterialTheme.typography.headlineSmall.merge(NumberStyle), color = colors.loss)
+        }
+    }
+    r.progress?.let { pr ->
+        androidx.compose.material3.LinearProgressIndicator(
+            progress = { pr.toFloat() }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(MaterialTheme.shapes.small),
+            color = colors.gain, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
+        )
+        Text("${"%.1f".format(pr * 100)}% recovered", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PaceNotes(r: `in`.smkt.vimana.core.accounting.LossRecovery) {
+    r.monthsAtAverage?.let { Note("At the recent monthly average, about $it month(s) to zero. This is arithmetic on your results, not a forecast.") }
+    val avg = r.averageMonthly
+    if (avg != null && avg.value <= 0 && !r.goalReached) Note("Recent months are not reducing the loss yet.")
 }
 
 @Composable

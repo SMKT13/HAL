@@ -1,6 +1,17 @@
 package `in`.smkt.vimana.ui.plan
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import `in`.smkt.vimana.core.accounting.LossRecovery
+import `in`.smkt.vimana.ui.PortfolioViewModel
+import `in`.smkt.vimana.ui.portfolio.CarriedLossDialog
+import `in`.smkt.vimana.ui.portfolio.RecoveryCard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,14 +82,39 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
+    var settingLoss by rememberSaveable { mutableStateOf(false) }
+    // Loss recovery lives here now (moved from Portfolio); its data and edits still go through the portfolio repository.
+    val pvm: PortfolioViewModel = viewModel(factory = factory)
+    val portfolio by pvm.state.collectAsStateWithLifecycle()
+    val st = (portfolio as? Loadable.Ready)?.value
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(pvm) { for (m in pvm.messages) snackbar.showSnackbar(m) }
 
-    when (val s = state) {
-        Loadable.Loading -> LoadingSkeleton()
-        is Loadable.Ready -> PlanContent(
-            s.value,
-            onEditCap = { editCap = true },
-            onEditTarget = { editTarget = true },
-            onExplain = { vm.prefillAsk(EXPLAIN_QUESTION); onExplain() },
+    Box(Modifier.fillMaxSize()) {
+        when (val s = state) {
+            Loadable.Loading -> LoadingSkeleton()
+            is Loadable.Ready -> PlanContent(
+                s.value,
+                recovery = st?.lossRecovery,
+                onSetLoss = { settingLoss = true },
+                onEditCap = { editCap = true },
+                onEditTarget = { editTarget = true },
+                onExplain = { vm.prefillAsk(EXPLAIN_QUESTION); onExplain() },
+            )
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+    if (settingLoss) {
+        val lr = st?.lossRecovery
+        CarriedLossDialog(
+            current = lr?.startingLoss?.takeIf { it.value > 0 },
+            currentDate = lr?.startDate,
+            realisedBefore = { date ->
+                st?.summary?.realisedEvents.orEmpty().filter { e -> e.date.isBefore(date) && !LossRecovery.isCarriedForward(e.note) }
+                    .let { ev -> ev.size to Paise(ev.sumOf { it.amount.value }) }
+            },
+            onDismiss = { settingLoss = false },
+            onSave = { d, a, n -> pvm.setCarriedLoss(d, a, n); settingLoss = false },
         )
     }
     if (editCap) CapDialog(settings.monthlyLossCapPaise?.let(::Paise), onDismiss = { editCap = false }) { vm.setMonthlyLossCap(it?.value); editCap = false }
@@ -88,19 +124,25 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit) {
 }
 
 @Composable
-fun PlanContent(r: PlanningReport, onEditCap: () -> Unit, onEditTarget: () -> Unit, onExplain: () -> Unit) {
+fun PlanContent(
+    r: PlanningReport,
+    recovery: LossRecovery?,
+    onSetLoss: () -> Unit,
+    onEditCap: () -> Unit,
+    onEditTarget: () -> Unit,
+    onExplain: () -> Unit,
+) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Text("Analysis and your own rules, from stored data. Not advice; nothing is traded.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item { GapCard(r, onEditTarget) }
-        item { TodayCard(r, onEditCap) }
+        item { RecoveryStrip(r, recovery) }
         item { ActionsCard(r.actions) }
+        item { TodayCard(r, onEditCap) }
+        if (recovery != null) item {
+            RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false) { PaceRows(r, onEditTarget) }
+        }
         item { ZonesCard(r) }
         item { SizeCheckCard() }
         item {
@@ -108,38 +150,58 @@ fun PlanContent(r: PlanningReport, onEditCap: () -> Unit, onEditTarget: () -> Un
             Text("Opens Ask with a question ready. Nothing is sent until you press Send, and Ask asks before sharing your portfolio.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        item {
+            Text("Analysis and your own rules, from stored data. Not advice; nothing is traded.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
+/** One glance: what is left, how far along, and the pace needed if a target is set. */
 @Composable
-private fun GapCard(r: PlanningReport, onEditTarget: () -> Unit) {
+private fun RecoveryStrip(r: PlanningReport, recovery: LossRecovery?) {
     val colors = LocalVimanaColors.current
     val g = r.gap
-    SectionCard("Recovery gap") {
-        if (g.goalReached) {
-            Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
-        } else {
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text("Still to recover (booked)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(rs(g.remainingRealised), style = MaterialTheme.typography.headlineSmall.merge(NumberStyle),
-                    color = if (g.remainingRealised.value > 0) colors.loss else colors.gain)
+    VimanaCard {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (g.goalReached) {
+                Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
+                return@Column
+            }
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) {}) {
+                Column(Modifier.weight(1f)) {
+                    Text("Still to recover", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(rs(g.remainingRealised), style = MaterialTheme.typography.headlineSmall.merge(NumberStyle),
+                        color = if (g.remainingRealised.value > 0) colors.loss else colors.gain)
+                }
+                g.neededPerMonth?.let {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("Needed per month", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(rs(it), style = MaterialTheme.typography.titleMedium.merge(NumberStyle))
+                    }
+                }
+            }
+            recovery?.progress?.let { pr ->
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { pr.toFloat() }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(MaterialTheme.shapes.small),
+                    color = colors.gain, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
+                )
+                Text("${"%.1f".format(pr * 100)}% recovered" + when (g.onPace) { true -> " · on pace"; false -> " · behind pace"; null -> "" },
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        StatGrid(buildList {
-            add { m -> StatTile("Open P&L", g.openPnl?.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, m, subColor = pnlColor(g.openPnl)) }
-            add { m -> StatTile("If open trades closed now", g.remainingIncludingOpen?.let { if (it.value == 0L) "Zero left" else "${rs(it)} left" }, m) }
-            add { m -> StatTile("Average per month", g.averageMonthly?.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, m) }
-            g.neededPerMonth?.let { n -> add { m -> StatTile("Needed per month", rs(n), m, sub = "${g.monthsToTarget} month(s) to target") } }
-        })
-        when (g.onPace) {
-            true -> Pill("On pace for your target", colors.gain, colors.gainSoft)
-            false -> Pill("Behind the pace for your target", colors.loss, colors.lossSoft)
-            null -> Unit
-        }
-        Text("Pace is simple division of what is left; it is not a forecast.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onEditTarget) { Text(if (g.monthsToTarget == null) "Set a target date" else "Change target date") }
     }
+}
+
+/** Target pace, shown inside the Loss recovery card. */
+@Composable
+private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit) {
+    val g = r.gap
+    g.neededPerMonth?.let { ValueRow("Needed per month to target", rs(it)) }
+    g.monthsToTarget?.let { ValueRow("Months to target", "$it") }
+    Text("Pace is simple division of what is left; it is not a forecast.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TextButton(onClick = onEditTarget) { Text(if (g.monthsToTarget == null) "Set a target month" else "Change target month") }
 }
 
 @Composable

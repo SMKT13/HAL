@@ -33,6 +33,13 @@ data class PortfolioSummary(
     /** Every realised amount with its date: closed trades (net of charges) and adjustments. */
     val realisedEvents: List<RealisedEvent> = emptyList(),
 ) {
+    /**
+     * Gross open P&L of the positions that do have a price. Only for display next to the count of
+     * unpriced positions when [openPnl] is null; never used in totals, lifetime figures or Ask.
+     */
+    val pricedOpenPnl: Paise get() = valuations.mapNotNull { it.unrealisedGross }.fold(Paise.ZERO) { a, b -> a + b }
+    val pricedCount: Int get() = valuations.count { it.price != null }
+
     companion object {
         fun compute(
             transactions: List<Transaction>,

@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
@@ -58,8 +60,9 @@ fun SectionCard(title: String, modifier: Modifier = Modifier, trailing: String? 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
                 trailing?.let {
+                    // Bounded so a long caption can never squeeze the title (it once wrapped one letter per line).
                     Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 180.dp))
                 }
             }
             content()
@@ -79,21 +82,28 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
     }
 }
 
-/** A label/value row. A null value is shown as "Unavailable", never as zero. */
+/** Shown for a value the app does not have: a quiet dash, read by TalkBack as "Unavailable". Never zero. */
+const val MISSING = "—"
+
+/** Semantics for a missing value so screen readers say "Unavailable" instead of "dash". */
+fun Modifier.missing(isMissing: Boolean): Modifier = if (isMissing) semantics { contentDescription = "Unavailable" } else this
+
+/** A label/value row. A null value is shown as a quiet dash ("Unavailable" to TalkBack), never as zero. */
 @Composable
 fun ValueRow(label: String, value: String?, valueColor: Color? = null) {
     // Merged so TalkBack reads "label, value" as one item.
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         Text(
-            value ?: "Unavailable",
+            value ?: MISSING,
             style = MaterialTheme.typography.bodyMedium.merge(NumberStyle),
             fontWeight = FontWeight.Medium,
             color = when {
-                value == null -> LocalVimanaColors.current.stale
+                value == null -> MaterialTheme.colorScheme.onSurfaceVariant
                 valueColor != null -> valueColor
                 else -> MaterialTheme.colorScheme.onSurface
             },
+            modifier = Modifier.missing(value == null),
         )
     }
 }
@@ -103,8 +113,9 @@ fun ValueRow(label: String, value: String?, valueColor: Color? = null) {
 fun StatTile(label: String, value: String?, modifier: Modifier = Modifier, sub: String? = null, subColor: Color? = null) {
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Text(value ?: "Unavailable", style = MaterialTheme.typography.titleMedium.merge(NumberStyle),
-            color = if (value == null) LocalVimanaColors.current.stale else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        Text(value ?: MISSING, style = MaterialTheme.typography.titleMedium.merge(NumberStyle),
+            color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1,
+            modifier = Modifier.missing(value == null))
         sub?.let { Text(it, style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = subColor ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
     }
 }

@@ -59,6 +59,7 @@ import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.ui.AnalysisViewModel
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.common.SectionCard
+import `in`.smkt.vimana.ui.common.VimanaCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
@@ -86,10 +87,16 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
         item { Hero(a, style, live, connected, marketStatus, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
         item { OverviewCard(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
         item { AssessmentCard(a) }
-        item { TechnicalsCard(a) }
-        item { DerivativesCard(a) }
-        item { FundamentalsCard(a) }
-        item { NewsCard(a, vm::setSaved) }
+        if (a.derivatives != null) item { DerivativesCard(a) }
+        if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
+        if (a.news.isNotEmpty()) item { NewsCard(a, vm::setSaved) }
+        // Sections with no data are listed in one line instead of three empty cards.
+        val missing = listOfNotNull(
+            "option chain".takeIf { a.derivatives == null },
+            "fundamentals".takeIf { a.fundamentals.isEmpty() },
+            "news".takeIf { a.news.isEmpty() },
+        )
+        if (missing.isNotEmpty()) item { NotLoadedCard(missing, refreshing, vm::refresh) }
         item { Spacer(Modifier.height(8.dp)) }
     }
 }
@@ -266,47 +273,77 @@ private fun Legend(label: String, color: Color) {
 }
 
 @Composable
+private fun NotLoadedCard(missing: List<String>, refreshing: Boolean, onRefresh: () -> Unit) {
+    VimanaCard {
+        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Not loaded yet: " + missing.joinToString(", "), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TextButton(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
+        }
+    }
+}
+
+/** Daily assessment and technicals in one card: the verdict and key numbers first, the reasoning on demand. */
+@Composable
 private fun AssessmentCard(a: AnalysisState) {
     val x = a.assessment
-    SectionCard("Daily assessment", trailing = a.snapshot?.let { "${it.bars} sessions" }) {
-        if (x == null) { Note("Needs at least 30 daily sessions of price history."); return@SectionCard }
-        val colors = LocalVimanaColors.current
-        val (label, color) = when (x.bias) {
-            Bias.BULLISH -> "Bullish" to colors.gain
-            Bias.BEARISH -> "Bearish" to colors.loss
-            Bias.NEUTRAL -> "Neutral" to colors.neutral
+    val t = a.snapshot
+    var why by rememberSaveable { mutableStateOf(false) }
+    var more by rememberSaveable { mutableStateOf(false) }
+    SectionCard("Assessment", trailing = t?.let { "${it.bars} sessions" }) {
+        if (t == null) { Note("No daily price history stored yet."); return@SectionCard }
+        if (x != null) Verdict(x) else Note("A daily verdict needs at least 30 sessions of price history.")
+        KeyTechnicals(t)
+        if (more) MoreIndicators(t)
+        if (why && x != null) Reasons(x)
+        Row {
+            if (x != null) TextButton(onClick = { why = !why }) { Text(if (why) "Hide reasons" else "Why") }
+            TextButton(onClick = { more = !more }) { Text(if (more) "Fewer indicators" else "More indicators") }
         }
-        Pill(label, color, if (x.bias == Bias.BULLISH) colors.gainSoft else if (x.bias == Bias.BEARISH) colors.lossSoft else MaterialTheme.colorScheme.surfaceContainerHigh)
-        Bullets("Observed", x.facts)
-        Bullets("Interpretation", x.interpretations)
-        if (x.changes.isNotEmpty()) Bullets("Changed since previous session", x.changes)
-        Bullets("Key risks", x.risks)
         Note("Rule-based reading of current indicators, not a forecast.")
     }
 }
 
 @Composable
-private fun TechnicalsCard(a: AnalysisState) {
-    val t = a.snapshot
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    SectionCard("Technicals") {
-        if (t == null) { Note("No daily price history stored yet."); return@SectionCard }
-        ValueRow("Trend", when (t.trend) { Trend.UP -> "Up"; Trend.DOWN -> "Down"; Trend.SIDEWAYS -> "Sideways"; null -> null })
-        ValueRow("RSI (14)", t.rsi14?.let { "%.1f".format(it) + rsiNote(it) })
-        val macd = t.macd; val signal = t.macdSignal
-        ValueRow("MACD / signal", if (macd != null && signal != null) "${f2(macd)} / ${f2(signal)}" else null)
-        ValueRow("Support / resistance", "${t.nearestSupport?.let(::f2) ?: "–"} / ${t.nearestResistance?.let(::f2) ?: "–"}")
-        if (expanded) {
-            ValueRow("EMA 20", t.ema20?.let(::f2))
-            ValueRow("EMA 50", t.ema50?.let(::f2))
-            ValueRow("SMA 200", t.sma200?.let(::f2))
-            ValueRow("MACD histogram", t.macdHist?.let(::f2))
-            ValueRow("Momentum (10-day ROC)", t.roc10?.let { IndianFormat.percent(it) })
-            ValueRow("Volume vs 20-day avg", t.relativeVolume?.let { "%.2f×".format(it) })
-            ValueRow("RSI previous session", t.rsi14Prev?.let { "%.1f".format(it) })
-        }
-        TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Less" else "More") }
+private fun Verdict(x: `in`.smkt.vimana.core.analysis.DailyAssessment) {
+    val colors = LocalVimanaColors.current
+    val (label, fg, bg) = when (x.bias) {
+        Bias.BULLISH -> Triple("Bullish", colors.gain, colors.gainSoft)
+        Bias.BEARISH -> Triple("Bearish", colors.loss, colors.lossSoft)
+        Bias.NEUTRAL -> Triple("Neutral", colors.neutral, MaterialTheme.colorScheme.surfaceContainerHigh)
     }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Pill(label, fg, bg)
+        x.interpretations.firstOrNull()?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun KeyTechnicals(t: `in`.smkt.vimana.core.analysis.TechnicalSnapshot) {
+    ValueRow("Trend", when (t.trend) { Trend.UP -> "Up"; Trend.DOWN -> "Down"; Trend.SIDEWAYS -> "Sideways"; null -> null })
+    ValueRow("RSI (14)", t.rsi14?.let { "%.1f".format(it) + rsiNote(it) })
+    val macd = t.macd; val signal = t.macdSignal
+    ValueRow("MACD / signal", if (macd != null && signal != null) "${f2(macd)} / ${f2(signal)}" else null)
+    ValueRow("Support / resistance", "${t.nearestSupport?.let(::f2) ?: "–"} / ${t.nearestResistance?.let(::f2) ?: "–"}")
+}
+
+@Composable
+private fun MoreIndicators(t: `in`.smkt.vimana.core.analysis.TechnicalSnapshot) {
+    ValueRow("EMA 20", t.ema20?.let(::f2))
+    ValueRow("EMA 50", t.ema50?.let(::f2))
+    ValueRow("SMA 200", t.sma200?.let(::f2))
+    ValueRow("MACD histogram", t.macdHist?.let(::f2))
+    ValueRow("Momentum (10-day ROC)", t.roc10?.let { IndianFormat.percent(it) })
+    ValueRow("Volume vs 20-day avg", t.relativeVolume?.let { "%.2f×".format(it) })
+    ValueRow("RSI previous session", t.rsi14Prev?.let { "%.1f".format(it) })
+}
+
+@Composable
+private fun Reasons(x: `in`.smkt.vimana.core.analysis.DailyAssessment) {
+    Bullets("Observed", x.facts)
+    Bullets("Interpretation", x.interpretations)
+    if (x.changes.isNotEmpty()) Bullets("Changed since previous session", x.changes)
+    Bullets("Key risks", x.risks)
 }
 
 private fun rsiNote(r: Double) = when {
@@ -319,7 +356,7 @@ private fun rsiNote(r: Double) = when {
 private fun DerivativesCard(a: AnalysisState) {
     val d = a.derivatives
     SectionCard("Futures & options", trailing = d?.let { "Expiry ${it.expiry} · ${stamp(it.stamp.source, it.stamp.asOf.toEpochMilli())}" }) {
-        if (d == null) { Note("No option-chain data stored yet."); return@SectionCard }
+        if (d == null) return@SectionCard
         ValueRow("Futures basis", d.basis?.let { "${IndianFormat.price(it)} (${IndianFormat.percent(d.basisPct ?: 0.0)})" })
         ValueRow("Put-call ratio (OI)", d.pcrOi?.let { "%.2f".format(it) })
         ValueRow("Put-call ratio (volume)", d.pcrVolume?.let { "%.2f".format(it) })
