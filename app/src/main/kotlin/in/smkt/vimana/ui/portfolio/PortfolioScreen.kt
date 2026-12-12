@@ -95,6 +95,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     var acting by remember { mutableStateOf<Position?>(null) }
     var prefill by remember { mutableStateOf<Pair<String, `in`.smkt.vimana.core.portfolio.TransactionDraft>?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
+    var alerting by remember { mutableStateOf<Position?>(null) }
     var section by rememberSaveable { mutableStateOf(PortfolioSection.POSITIONS) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -119,6 +120,9 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                             item { SummaryCard(p) }
                             if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
                             item { PositionsCard(p, onOpen = { acting = it }) }
+                            item { ExposureCard(p) }
+                            item { AlertsCard(p, vm::removeAlert) }
+                            item { SamplesCard(p, vm::clearSamples) }
                         }
                         PortfolioSection.RISK -> {
                             if (listOf(p.hedge, p.stress, p.finder).all { it == null } && p.rollovers.isEmpty()) {
@@ -134,6 +138,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                             item { PerformanceCard(plans) }
                         }
                         PortfolioSection.HISTORY -> {
+                            item { RealisedCard(p) }
                             item { HistoryCard(p.transactions, onVoid = { voiding = it }, onEdit = { editing = it }, onAdjust = { adjusting = true }) }
                         }
                     }
@@ -176,12 +181,19 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     acting?.let { pos ->
         PositionSheet(
             pos, trades = st?.transactions?.filter { it.instrumentKey == pos.instrument.key }.orEmpty(),
+            leg = st?.legs?.firstOrNull { it.position.instrument.key == pos.instrument.key },
+            onAlert = { acting = null; alerting = pos },
             onDismiss = { acting = null },
             onAddMore = { acting = null; prefill = "Add to position" to draftFor(pos, if (pos.isLong) "BUY" else "SELL") },
             onClose = { acting = null; prefill = "Close position" to draftFor(pos, if (pos.isLong) "SELL" else "BUY", kotlin.math.abs(pos.netQty)) },
             onEdit = { t -> acting = null; editing = t },
             onRemove = { acting = null; vm.prepareRemoval(pos.instrument.key) },
         )
+    }
+    alerting?.let { pos ->
+        AlertDialog(pos.instrument.label, onDismiss = { alerting = null }) { above, price, note ->
+            vm.addAlert(pos.instrument.key, above, price, note).also { if (it == null) alerting = null }
+        }
     }
     val removal by vm.removal.collectAsStateWithLifecycle()
     removal?.let { plan ->
@@ -264,6 +276,7 @@ private fun PositionsCard(p: PortfolioState, onOpen: (Position) -> Unit) {
                             " · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
                         style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    LegLine(p, pos.instrument.key)
                     if (pos.openCharges.value != 0L) {
                         Text("Charges ${rs(pos.openCharges)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -318,6 +331,7 @@ private fun HedgeCard(p: PortfolioState) {
         MoneyRow("Hedge premium paid", h.hedgePremium, signed = false)
         MoneyRow("Hedge value now", h.hedgeValue, signed = false)
         ValueRow("Maximum expiry loss", bound(h.maxExpiryLoss))
+        ValueRow("Maximum expiry profit", bound(maxProfit(p)))
         MoneyRow("Further downside from now", h.conditionalDownside?.let { -it })
         ValueRow("Expiry break-even", if (h.breakEvens.isEmpty()) "None" else h.breakEvens.joinToString { IndianFormat.price(it) })
         if (p.recovery.isNotEmpty()) ValueRow("Lifetime recovery price", p.recovery.joinToString { IndianFormat.price(it) })
@@ -411,6 +425,7 @@ internal fun Note(text: String) =
 private fun PositionSheet(
     pos: Position, trades: List<TransactionEntity>, onDismiss: () -> Unit,
     onAddMore: () -> Unit, onClose: () -> Unit, onEdit: (TransactionEntity) -> Unit, onRemove: () -> Unit,
+    leg: `in`.smkt.vimana.core.portfolio.LegView? = null, onAlert: () -> Unit = {},
 ) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -421,6 +436,8 @@ private fun PositionSheet(
                 Button(onClick = onAddMore, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Add more") }
                 OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Close / reduce") }
             }
+            leg?.let { LegDetails(it) }
+            TextButton(onClick = onAlert) { Text("Add price alert") }
             Text("Trades in this position", style = MaterialTheme.typography.titleSmall)
             trades.forEach { t ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

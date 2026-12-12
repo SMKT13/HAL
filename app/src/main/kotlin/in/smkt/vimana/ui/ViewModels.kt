@@ -210,6 +210,18 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         c.portfolio.voidAdjustment(id, reason)
     }
 
+    /** Validates and saves a leg-linked price alert. Returns an error to show, or null when saved. */
+    fun addAlert(legKey: String, above: Boolean, price: String, note: String): String? {
+        val level = runCatching { `in`.smkt.vimana.core.money.Paise.of(price.trim()) }.getOrNull()
+        if (level == null || level.value <= 0) return "Enter a price such as 4850 or 4850.50"
+        write("Alert saved") { c.portfolio.addAlert(legKey, above, level, note) }
+        return null
+    }
+
+    fun removeAlert(id: Long) = write("Alert removed (kept in the audit log)") { c.portfolio.removeAlert(id) }
+
+    fun clearSamples() = write(null) { messages.send("Cleared ${c.portfolio.clearSamples()} sample rows") }
+
     fun void(id: Long, reason: String) = write(null) {
         messages.send(if (c.portfolio.void(id, reason)) "Transaction voided" else "Already voided")
     }

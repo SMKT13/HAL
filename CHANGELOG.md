@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.23.0 (2026-12-12): Briefings, Trade Tracker, F&O Positions, step 4 of 5
+
+### Step 4 of 5: F&O Positions
+- Each open leg shows its source (Broker / Manual / Sample), entry, current mark, MTM in rupees and %, and delta. Option delta uses Black-76 on the futures price and the chain IV, and you can tap to see the formula and inputs. Delta shows Unavailable when an input is missing.
+- New Exposure card: net delta across HAL legs. Margin shows Unavailable because the read-only token can't fetch it.
+- The hedge card now shows maximum expiry profit as well as maximum loss.
+- Price alerts must be attached to an open leg. When a leg is closed or its size changes, the alert is flagged "no longer matches a position". Triggered alerts fire once in the app and as a phone alert.
+- New Realised P&L list, tagged square-off, partial, rollover or expiry.
+- Sample trades are kept apart from real positions and totals, with a Clear samples button. Clearing voids the trades and records it in the audit log; nothing is deleted.
+- No DB change (v7 from step 1).
+
 
 ## 0.22.0 (2026-12-12): Briefings, Trade Tracker, F&O Positions, steps 1–3 of 5
 

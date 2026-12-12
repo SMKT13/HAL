@@ -1,0 +1,155 @@
+package `in`.smkt.vimana.ui.portfolio
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import `in`.smkt.vimana.core.money.IndianFormat
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.portfolio.LegView
+import `in`.smkt.vimana.data.PortfolioState
+import `in`.smkt.vimana.ui.common.SectionCard
+import `in`.smkt.vimana.ui.common.ValueRow
+import `in`.smkt.vimana.ui.common.pnlColor
+import java.util.Locale
+
+internal fun sourceLabel(sources: Set<String>) = sources.joinToString(" + ") {
+    when (it) { "BROKER" -> "Broker"; "CSV" -> "Manual (CSV)"; "SAMPLE" -> "Sample"; else -> "Manual" }
+}.ifEmpty { "Manual" }
+
+internal fun deltaText(d: Double?) = d?.let { String.format(Locale.ROOT, "%+.1f", it) }
+
+/** Net delta of the HAL legs, and margin status. */
+@Composable
+internal fun ExposureCard(p: PortfolioState) {
+    if (p.legs.isEmpty()) return
+    SectionCard("Exposure") {
+        val lot = p.legs.firstOrNull()?.position?.instrument?.lotSize ?: 1
+        ValueRow("Net delta (HAL units)", deltaText(p.netDelta) ?: "Unavailable")
+        p.netDelta?.let { ValueRow("Net delta (lots of $lot)", String.format(Locale.ROOT, "%+.2f", it / lot)) }
+        Note("Sum of each leg's delta × quantity. Futures count 1 per unit; options use Black-76 with the chain's IV. Tap a position for its formula.")
+        ValueRow("Estimated margin", "Unavailable")
+        Note("No permitted margin source is connected (your Upstox Analytics token is read-only market data), so margin is not estimated.")
+    }
+}
+
+/** Leg details for the position sheet: every number with its formula. */
+@Composable
+internal fun LegDetails(v: LegView) {
+    ValueRow("Source", sourceLabel(v.sources))
+    ValueRow("Entry (average)", v.entry?.let(IndianFormat::price))
+    ValueRow("Mark", v.mark?.let(IndianFormat::price) ?: "No price")
+    val pct = v.mtmPct?.let { String.format(Locale.ROOT, " (%+.2f%%)", it) } ?: ""
+    ValueRow("MTM", v.mtm?.let { IndianFormat.rupees(it, showPaise = false, signed = true) + pct },
+        v.mtm?.let { pnlColor(it) })
+    Note("MTM = (mark − entry) × quantity for a long, reversed for a short; % of the open cost.")
+    ValueRow("Delta", deltaText(v.delta) ?: "Unavailable")
+    Note(v.deltaFormula)
+}
+
+/** Price alerts linked to legs; ones that no longer match a position are flagged. */
+@Composable
+internal fun AlertsCard(p: PortfolioState, onRemove: (Long) -> Unit) {
+    if (p.alerts.isEmpty()) return
+    SectionCard("Price alerts", trailing = "${p.alerts.size}") {
+        p.alerts.forEach { a ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(androidx.compose.ui.Modifier.weight(1f)) {
+                    Text("HAL ${if (a.direction == "ABOVE") "above" else "below"} ${IndianFormat.price(Paise(a.levelPaise))} · ${a.legKey}",
+                        style = MaterialTheme.typography.bodyMedium)
+                    val issue = p.alertIssues[a.id]
+                    when {
+                        issue != null -> Text("No longer matches a position: $issue", color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall)
+                        a.firedAtMillis != null -> Text("Triggered", style = MaterialTheme.typography.bodySmall)
+                        else -> Text("Active", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                TextButton(onClick = { onRemove(a.id) }) { Text("Remove") }
+            }
+        }
+    }
+}
+
+/** Best expiry outcome of the open HAL legs (expired legs left out). */
+internal fun maxProfit(p: PortfolioState) = `in`.smkt.vimana.core.risk.ExpiryPayoff(
+    p.legs.filter { it.position.instrument.underlying == `in`.smkt.vimana.core.market.MarketKeys.UNDERLYING && it.position !in p.expiredOpen }
+        .map { `in`.smkt.vimana.core.risk.Leg.from(it.position) },
+).maxProfit()
+
+/** Second line of a position row: source, MTM % and delta. */
+@Composable
+internal fun LegLine(p: PortfolioState, key: String) {
+    val l = p.legs.firstOrNull { it.position.instrument.key == key } ?: return
+    Text(listOfNotNull(sourceLabel(l.sources), l.mtmPct?.let { String.format(Locale.ROOT, "%+.2f%%", it) }, deltaText(l.delta)?.let { "Δ $it" })
+        .joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Sample (demo) trades, kept out of every total, with one-tap clearing. */
+@Composable
+internal fun SamplesCard(p: PortfolioState, onClear: () -> Unit) {
+    if (p.samples.isEmpty()) return
+    SectionCard("Sample data", trailing = "${p.samples.size} rows") {
+        Note("Sample rows are not real trades. They are excluded from positions, P&L, hedge and alerts.")
+        TextButton(onClick = onClear) { Text("Clear samples") }
+    }
+}
+
+/** Realised P&L: square-offs, partial exits, rollovers and expiry settlements, net of charges. */
+@Composable
+internal fun RealisedCard(p: PortfolioState) {
+    if (p.realised.isEmpty()) return
+    SectionCard("Realised ledger", trailing = IndianFormat.rupees(Paise(p.realised.sumOf { it.net.value }), showPaise = false, signed = true)) {
+        Note("Net = gross − charges for each closing trade, matched by your cost method in the accounting engine.")
+        p.realised.forEach { r ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("${r.date} · ${r.kind.label} · ${r.instrumentLabel} · ${r.qty} qty", style = MaterialTheme.typography.bodyMedium)
+                Text("Gross ${IndianFormat.rupees(r.gross, signed = true)} − charges ${IndianFormat.rupees(r.charges)} = " +
+                    IndianFormat.rupees(r.net, signed = true), style = MaterialTheme.typography.bodySmall, color = pnlColor(r.net))
+            }
+        }
+    }
+}
+
+/** New price alert on a leg. Returns an error message from [onSave], or null when saved. */
+@Composable
+internal fun AlertDialog(legLabel: String, onDismiss: () -> Unit, onSave: (Boolean, String, String) -> String?) {
+    var above by rememberSaveable { mutableStateOf(false) }
+    var price by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Price alert for $legLabel") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Alerts when HAL's spot price crosses the level. Linked to this position; flagged if the position is closed or changed.",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !above, onClick = { above = false }, label = { Text("Falls below") })
+                    FilterChip(selected = above, onClick = { above = true }, label = { Text("Rises above") })
+                }
+                OutlinedTextField(price, { price = it }, label = { Text("HAL price (₹)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { error = onSave(above, price, note) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

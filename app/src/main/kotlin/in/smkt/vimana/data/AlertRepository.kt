@@ -68,6 +68,8 @@ class AlertRepository(
                 dedupeKey = "plan:$id:${a.kind.name}", tradePlanId = id))
         }
 
+        priceAlerts(quotes, nowMillis).forEach { add(it) }
+
         // News published in the last 24 hours, once each, in the app only.
         db.announcements().observeTop(10).first().filter { nowMillis - it.publishedAtMillis in 0..DAY }.forEach { n ->
             add(NotificationEntity(atMillis = n.publishedAtMillis, kind = "NEWS", title = n.title, body = n.source, dedupeKey = "news:${n.id}"))
@@ -75,9 +77,34 @@ class AlertRepository(
         // Old news alerts are pruned; plan alerts are kept, since their keys stop repeats while a plan is open.
         db.notifications().deleteNewsBefore(nowMillis - 90 * DAY)
 
-        if (phoneAlertsEnabled()) created.filter { it.kind == "PLAN_EXIT" }.forEach(::post)
+        if (phoneAlertsEnabled()) created.filter { it.kind == "PLAN_EXIT" || it.kind == PRICE_ALERT }.forEach(::post)
         created
     }
+
+    /**
+     * Leg-linked price alerts: first flags alerts whose leg was closed or changed (audited, kept visible,
+     * never fired), then fires each remaining alert once when its price condition is met.
+     */
+    private suspend fun priceAlerts(quotes: Map<String, `in`.smkt.vimana.data.db.QuoteEntity>, nowMillis: Long): List<NotificationEntity> {
+        val dao = db.priceAlerts()
+        val open = db.transactions().all().filter { !it.voided && it.source != SAMPLE }.groupBy { it.instrumentKey }
+            .mapValues { (_, r) -> r.sumOf { if (it.side == "BUY") it.quantity else -it.quantity } }.filterValues { it != 0 }
+        val active = dao.active().filter { it.orphanedAtMillis == null }
+        val core = active.map { it.toLegAlert() }
+        val orphans = `in`.smkt.vimana.core.portfolio.LegAlerts.orphans(core, open)
+        orphans.forEach { (id, why) -> dao.flagOrphan(id, why, nowMillis) }
+        val live = core.filter { it.id !in orphans && active.first { a -> a.id == it.id }.firedAtMillis == null }
+        val prices = quotes.mapValues { Paise(it.value.lastPaise) }
+        return `in`.smkt.vimana.core.portfolio.LegAlerts.triggered(live, prices).filter { dao.markFired(it.id, nowMillis) == 1 }.map { a ->
+            val q = quotes.getValue(a.watchKey)
+            val title = "${a.legKey}: HAL ${if (a.above) "above" else "below"} ${IndianFormat.price(a.level)}"
+            NotificationEntity(atMillis = nowMillis, kind = PRICE_ALERT, title = title,
+                body = "Price ${IndianFormat.price(Paise(q.lastPaise))} (${q.source}). Alert linked to your ${a.legKey} position.", dedupeKey = "price:${a.id}")
+        }
+    }
+
+    private fun `in`.smkt.vimana.data.db.PriceAlertEntity.toLegAlert() =
+        `in`.smkt.vimana.core.portfolio.LegAlert(id, legKey, watchKey, direction == "ABOVE", Paise(levelPaise), legQuantityAtCreate)
 
     private fun post(n: NotificationEntity) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -100,6 +127,7 @@ class AlertRepository(
 
     companion object {
         const val CHANNEL = "plan_alerts"
+        const val PRICE_ALERT = "PRICE_ALERT"
         private const val DAY = 24 * 3600 * 1000L
     }
 }
