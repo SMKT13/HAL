@@ -180,4 +180,20 @@ class PlanningEngineTest {
         assertFalse(PlanningEngine.lossAtStop(p("5500"), p("5600"), Direction.LONG, 150, 1).stopValid)
         assertEquals(p("15000"), PlanningEngine.lossAtStop(p("5500"), p("5600"), Direction.SHORT, 150, 1).perLot)
     }
+
+    @Test fun stopAlreadyBreachedStillAlertsForLongAndShort() {
+        val long = OpenPlanInput(9, fut.key, fut.label, Direction.LONG, p("5400"), p("5800"), null, p("5000"))
+        val a = PlanningEngine.actions(input(plans = listOf(long))).single { it.kind == ActionKind.NEAR_STOP }
+        assertTrue("through its stop" in a.title, a.title)
+        val short = long.copy(direction = Direction.SHORT, stopLoss = p("5600"), target1 = p("5200"), lastPrice = p("6000"))
+        assertTrue(ActionKind.NEAR_STOP in kinds(input(plans = listOf(short))))
+        // Far from the stop on the safe side: nothing.
+        assertFalse(ActionKind.NEAR_STOP in kinds(input(plans = listOf(long.copy(lastPrice = p("5600"))))))
+    }
+
+    @Test fun targetAlreadyPassedIsReported() {
+        val long = OpenPlanInput(9, fut.key, fut.label, Direction.LONG, p("5000"), p("5500"), null, p("5900"))
+        val a = PlanningEngine.actions(input(plans = listOf(long))).single { it.kind == ActionKind.NEAR_TARGET }
+        assertTrue("reached a target" in a.title, a.title)
+    }
 }

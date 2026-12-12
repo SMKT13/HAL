@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.data
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
+
 import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
 import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.market.MarketKeys
@@ -39,7 +42,7 @@ class PlanningRepository(
         Triple(q.associateBy { it.instrumentKey }, TechnicalSnapshot.of(core), core.maxOfOrNull { it.high })
     }
 
-    val report: Flow<PlanningReport> = combine(portfolio, plans, settings, market) { p, pl, s, m ->
+    val report: Flow<PlanningReport> = combine(portfolio, plans, settings, market, minuteTicks()) { p, pl, s, m, _ ->
         val now = clock()
         val (quotes, tech, high) = m
         val session = MarketClock.session(now)
@@ -64,6 +67,11 @@ class PlanningRepository(
     }.flowOn(Dispatchers.Default)
 
     companion object {
+        private const val TICK_MS = 60_000L
+
+        /** Re-evaluates session, staleness and "today" each minute even when no data changes. */
+        private fun minuteTicks() = flow { while (true) { emit(Unit); delay(TICK_MS) } }
+
         private val STALE_OPEN: Duration = Duration.ofMinutes(20)
         private val STALE_CLOSED: Duration = Duration.ofDays(3)
 

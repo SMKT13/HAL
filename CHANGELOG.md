@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.1 (2026-12-12)
+- Fix: Plan tab only warned when price was within 2% of a stop or target. A price already through the stop (or past a target) gave no alert. Checks are now direction-aware and say "through its stop" / "has reached a target". Regression tests added.
+- Fix: Plan tab now re-checks market session, stale price and expiry days every minute, not only when data changes.
+
 ## 0.17.0 (2026-12-12): Aurora look
 - Dark (default) is now "Jet": navy backdrop with the logo's cyan glow, frosted translucent cards with hairline borders, cyan-to-blue accent gradient.
 - Light is now "Aurora light": soft indigo-to-cyan wash with frosted white cards and an indigo-cyan accent.

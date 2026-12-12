@@ -96,7 +96,7 @@ object PlanningEngine {
     const val NEAR_PCT = 2.0
     const val CAP_NEAR_FRACTION = 0.75
     const val EXPIRY_DAYS = 3L
-    private const val PERCENT = 100.0
+    internal const val PERCENT = 100.0
 
     fun build(input: PlanningInput): PlanningReport {
         val guard = guard(input)
@@ -189,15 +189,21 @@ object PlanningEngine {
         return out
     }
 
-    /** Near-stop takes priority over near-target; nothing without a current price. */
+    /**
+     * Stop first, then targets; nothing without a current price. Direction-aware, so a price that has
+     * already gone through the stop or a target is reported, not only one within [NEAR_PCT] of it.
+     */
     private fun planAction(pl: OpenPlanInput): ActionItem? {
         val price = pl.lastPrice ?: return null
-        val stop = pl.stopLoss?.takeIf { within(price, it) }
-        val target = listOfNotNull(pl.target1, pl.target2).firstOrNull { within(price, it) }
+        val long = pl.direction == Direction.LONG
+        val stop = pl.stopLoss?.takeIf { it.value > 0 && RuleChecks.towardOrPast(price, it, falling = long) }
+        val target = listOfNotNull(pl.target2, pl.target1).firstOrNull { it.value > 0 && RuleChecks.towardOrPast(price, it, falling = !long) }
         return when {
-            stop != null -> ActionItem(ActionKind.NEAR_STOP, Severity.ALERT, "Plan #${pl.planId} ${pl.label} is near its stop",
+            stop != null -> ActionItem(ActionKind.NEAR_STOP, Severity.ALERT,
+                "Plan #${pl.planId} ${pl.label} ${if (RuleChecks.crossed(price, stop, long)) "is through its stop" else "is near its stop"}",
                 "Price ${IndianFormat.price(price)}, stop ${IndianFormat.price(stop)}.", pl.instrumentKey)
-            target != null -> ActionItem(ActionKind.NEAR_TARGET, Severity.INFO, "Plan #${pl.planId} ${pl.label} is near a target",
+            target != null -> ActionItem(ActionKind.NEAR_TARGET, Severity.INFO,
+                "Plan #${pl.planId} ${pl.label} ${if (RuleChecks.crossed(price, target, !long)) "has reached a target" else "is near a target"}",
                 "Price ${IndianFormat.price(price)}, target ${IndianFormat.price(target)}.", pl.instrumentKey)
             else -> null
         }
@@ -206,9 +212,6 @@ object PlanningEngine {
     private fun inDays(days: Long) = when (days) { 0L -> "today"; 1L -> "in 1 day"; else -> "in $days days" }
 
     private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
-
-    private fun within(price: Paise, level: Paise): Boolean =
-        level.value > 0 && abs(price.value - level.value) * PERCENT / level.value <= NEAR_PCT
 
     /** Worst-case loss of a new futures trade if its stop is hit, plus hedge premium spent. */
     fun lossAtStop(entry: Paise, stop: Paise, direction: Direction, lotSize: Int, lots: Int, hedgePremium: Paise = Paise.ZERO, hedgeQty: Int = 0): StopRisk {
@@ -223,6 +226,15 @@ object PlanningEngine {
 
 /** Checks of the owner's rules against open positions. */
 internal object RuleChecks {
+    /** True when price is past [level] in the given direction, or within [PlanningEngine.NEAR_PCT] of it. */
+    fun towardOrPast(price: Paise, level: Paise, falling: Boolean): Boolean {
+        val gapPct = (if (falling) price.value - level.value else level.value - price.value) * PlanningEngine.PERCENT / level.value
+        return gapPct <= PlanningEngine.NEAR_PCT
+    }
+
+    fun crossed(price: Paise, level: Paise, falling: Boolean) =
+        if (falling) price.value <= level.value else price.value >= level.value
+
     /** True when an open lot was added later at a worse price and the position is now losing. */
     fun addedToLoser(lots: List<Pair<LocalDate, Double>>, isLong: Boolean, price: Double?, avg: Double?): Boolean {
         val losing = price != null && avg != null && (if (isLong) price < avg else price > avg)
