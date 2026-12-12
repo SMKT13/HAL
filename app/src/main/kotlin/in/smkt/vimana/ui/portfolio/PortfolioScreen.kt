@@ -108,12 +108,8 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
         } else {
             val p = s.value
             Column(Modifier.fillMaxSize()) {
-                androidx.compose.material3.SecondaryTabRow(selectedTabIndex = section.ordinal, containerColor = MaterialTheme.colorScheme.background) {
-                    PortfolioSection.entries.forEach { sec ->
-                        androidx.compose.material3.Tab(selected = section == sec, onClick = { section = sec },
-                            text = { Text(sec.label, maxLines = 1) })
-                    }
-                }
+                `in`.smkt.vimana.ui.common.PillTabs(PortfolioSection.entries, section, { it.label }, { section = it },
+                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 140.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -160,8 +156,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                androidx.compose.material3.ExtendedFloatingActionButton(onClick = { adding = true }, text = { Text("Add trade") },
-                    icon = { Text("+", style = MaterialTheme.typography.titleLarge) })
+                `in`.smkt.vimana.ui.common.GradientButton("Add trade", onClick = { adding = true }, leading = "+")
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))

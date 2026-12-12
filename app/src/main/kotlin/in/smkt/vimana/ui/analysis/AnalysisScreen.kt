@@ -210,23 +210,7 @@ private fun signed(x: Double) = (if (x > 0) "+" else if (x < 0) "−" else "") +
 
 @Composable
 private fun RangeTabs(selected: ChartRange, onRange: (ChartRange) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        ChartRange.entries.forEach { r ->
-            val on = r == selected
-            Text(
-                r.label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
-                    .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .selectable(selected = on, role = Role.Tab, onClick = { onRange(r) })
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-            )
-        }
-    }
+    `in`.smkt.vimana.ui.common.PillTabs(ChartRange.entries, selected, { it.label }, onRange, Modifier.padding(top = 4.dp))
 }
 
 @Composable

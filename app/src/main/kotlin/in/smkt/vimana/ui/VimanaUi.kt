@@ -2,6 +2,8 @@ package `in`.smkt.vimana.ui
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,7 +56,13 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
     val route = entry?.destination?.route
     val onTab = Tab.entries.any { it.route == route }
 
+    // Aurora backdrop behind every screen; bars and cards are drawn over it.
+    androidx.compose.foundation.layout.Box(
+        Modifier.fillMaxSize().background(`in`.smkt.vimana.ui.theme.LocalVimanaColors.current.backdrop),
+    ) {
     Scaffold(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 title = {
@@ -80,13 +88,13 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             )
         },
         bottomBar = {
             if (onTab) Column {
-                androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
+                androidx.compose.material3.HorizontalDivider(color = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.cardBorder)
+                NavigationBar(containerColor = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.barFill, tonalElevation = 0.dp) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = entry?.destination?.hierarchy?.any { it.route == tab.route } == true,
@@ -124,6 +132,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             composable(SETTINGS) { SettingsScreen(factory) }
             composable(NOTIFICATIONS) { NotificationsScreen(factory) }
         }
+    }
     }
 }
 

@@ -10,7 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -28,71 +31,98 @@ data class VimanaColors(
     /** Soft tinted backgrounds for gain/loss pills. */
     val gainSoft: Color, val lossSoft: Color,
     val isLight: Boolean,
-)
+    /** Aurora look: screen backdrop, accent gradient ends, frosted card fill and hairline border. */
+    val backdrop: Brush,
+    val accent: Color,
+    val accent2: Color,
+    val cardFill: Color,
+    val cardBorder: Color,
+    /** Bars (top and bottom) drawn over the backdrop. */
+    val barFill: Color,
+) {
+    val accentBrush: Brush get() = Brush.horizontalGradient(listOf(accent, accent2))
+}
 
-private val DarkFinance = VimanaColors(
-    gain = Color(0xFF3DD68C), loss = Color(0xFFFF6B6B), neutral = Color(0xFF9AA4B2),
+// Aurora "Jet": navy with the logo's cyan glow (owner's choice, 2026-12-12).
+private val JetFinance = VimanaColors(
+    gain = Color(0xFF34D399), loss = Color(0xFFFB7185), neutral = Color(0xFF8FA8BF),
     warning = Color(0xFFFFB74D), stale = Color(0xFFFFB74D),
-    gainSoft = Color(0xFF3DD68C).copy(alpha = 0.14f), lossSoft = Color(0xFFFF6B6B).copy(alpha = 0.14f),
+    gainSoft = Color(0xFF34D399).copy(alpha = 0.16f), lossSoft = Color(0xFFFB7185).copy(alpha = 0.16f),
     isLight = false,
+    backdrop = Brush.radialGradient(
+        0f to Color(0xFF12385A), 0.45f to Color(0xFF0A1A2F), 1f to Color(0xFF060D1A),
+        center = Offset(900f, -200f), radius = 2600f,
+    ),
+    accent = Color(0xFF22D3EE), accent2 = Color(0xFF3B82F6),
+    cardFill = Color(0x0F78C8FF), cardBorder = Color(0x2478DCFF), barFill = Color(0xE60A1A2F),
 )
 
+// AMOLED: pure black for battery, with Jet accents and quieter cards.
+private val AmoledFinance = JetFinance.copy(
+    backdrop = SolidColor(Color.Black),
+    cardFill = Color(0xFF0B0E12), cardBorder = Color(0x1A78DCFF), barFill = Color.Black,
+)
+
+// Aurora light: frosted cards on a soft indigo-to-cyan wash.
 private val LightFinance = VimanaColors(
-    gain = Color(0xFF0A8F5C), loss = Color(0xFFD93A3A), neutral = Color(0xFF6B7280),
+    gain = Color(0xFF059669), loss = Color(0xFFE11D48), neutral = Color(0xFF6A7096),
     warning = Color(0xFFB45309), stale = Color(0xFFB45309),
-    gainSoft = Color(0xFFE6F6EE), lossSoft = Color(0xFFFDECEC),
+    gainSoft = Color(0xFFE3F6EE), lossSoft = Color(0xFFFDE8EE),
     isLight = true,
+    backdrop = Brush.linearGradient(listOf(Color(0xFFEEF2FF), Color(0xFFF5F3FF), Color(0xFFECFEFF))),
+    accent = Color(0xFF6366F1), accent2 = Color(0xFF06B6D4),
+    cardFill = Color(0xC7FFFFFF), cardBorder = Color(0xE6FFFFFF), barFill = Color(0xCCFFFFFF),
 )
 
-val LocalVimanaColors = staticCompositionLocalOf { DarkFinance }
+val LocalVimanaColors = staticCompositionLocalOf { JetFinance }
 
 // Brand: deep navy and the logo's cyan trail.
 private val Light = lightColorScheme(
-    primary = Color(0xFF0B5FA5),
+    primary = Color(0xFF4F46E5),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE3F0FB),
-    onPrimaryContainer = Color(0xFF0A2A47),
+    primaryContainer = Color(0xFFE6E7FF),
+    onPrimaryContainer = Color(0xFF1E1B4B),
     secondary = Color(0xFF51606F),
     secondaryContainer = Color(0xFFEDF1F5),
     onSecondaryContainer = Color(0xFF1B2733),
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF111827),
+    background = Color(0xFFF1F3FF),
+    onBackground = Color(0xFF141833),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF111827),
-    surfaceVariant = Color(0xFFF3F5F8),
-    onSurfaceVariant = Color(0xFF5B6472),
+    onSurface = Color(0xFF141833),
+    surfaceVariant = Color(0xFFF1F2FA),
+    onSurfaceVariant = Color(0xFF5E6488),
     surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFFAFBFC),
     surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFF5F7FA),
-    surfaceContainerHighest = Color(0xFFEEF1F5),
-    outline = Color(0xFFD1D6DE),
-    outlineVariant = Color(0xFFE8EBF0),
-    error = Color(0xFFD93A3A),
+    surfaceContainerHigh = Color(0xFFF1F2FB),
+    surfaceContainerHighest = Color(0xFFE7E9F7),
+    outline = Color(0xFFCDD0E6),
+    outlineVariant = Color(0xFFE4E6F3),
+    error = Color(0xFFE11D48),
 )
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFF4FC3F7),
-    onPrimary = Color(0xFF00243A),
-    primaryContainer = Color(0xFF12324A),
-    onPrimaryContainer = Color(0xFFCDE8FA),
-    secondary = Color(0xFFB0BEC5),
-    secondaryContainer = Color(0xFF1E2A36),
-    onSecondaryContainer = Color(0xFFDCE6EF),
-    background = Color(0xFF0F1115),
-    onBackground = Color(0xFFE6E9EE),
-    surface = Color(0xFF0F1115),
-    onSurface = Color(0xFFE6E9EE),
-    surfaceVariant = Color(0xFF1E232B),
-    onSurfaceVariant = Color(0xFFA9B2BF),
-    surfaceContainerLowest = Color(0xFF0B0D10),
-    surfaceContainerLow = Color(0xFF13161B),
-    surfaceContainer = Color(0xFF171B21),
-    surfaceContainerHigh = Color(0xFF1E232B),
-    surfaceContainerHighest = Color(0xFF262C35),
-    outline = Color(0xFF3A424E),
-    outlineVariant = Color(0xFF252B33),
-    error = Color(0xFFFF6B6B),
+    primary = Color(0xFF22D3EE),
+    onPrimary = Color(0xFF00222B),
+    primaryContainer = Color(0x2922D3EE),
+    onPrimaryContainer = Color(0xFFCFF7FD),
+    secondary = Color(0xFF9FB6CC),
+    secondaryContainer = Color(0xFF14283F),
+    onSecondaryContainer = Color(0xFFDCEBF7),
+    background = Color(0xFF081424),
+    onBackground = Color(0xFFEAF6FF),
+    surface = Color(0xFF0C1B2E),
+    onSurface = Color(0xFFEAF6FF),
+    surfaceVariant = Color(0xFF132A42),
+    onSurfaceVariant = Color(0xFF8FA8BF),
+    surfaceContainerLowest = Color(0xFF060D1A),
+    surfaceContainerLow = Color(0xFF0A1728),
+    surfaceContainer = Color(0xFF0E2034),
+    surfaceContainerHigh = Color(0xFF132A42),
+    surfaceContainerHighest = Color(0xFF1A3450),
+    outline = Color(0xFF2B4A68),
+    outlineVariant = Color(0xFF1A3046),
+    error = Color(0xFFFB7185),
 )
 
 private val Amoled = Dark.copy(
@@ -109,7 +139,7 @@ private val Amoled = Dark.copy(
 
 private val VimanaTypography = Typography().let { t ->
     t.copy(
-        displaySmall = t.displaySmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 34.sp, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+        displaySmall = t.displaySmall.copy(fontWeight = FontWeight.Bold, fontSize = 40.sp, letterSpacing = (-1).sp, fontFeatureSettings = "tnum"),
         headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
         titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
         titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
@@ -120,11 +150,11 @@ private val VimanaTypography = Typography().let { t ->
 }
 
 private val VimanaShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 /** Tabular figures keep columns of numbers aligned. */
@@ -135,7 +165,8 @@ fun ThemeMode.isLight() = this == ThemeMode.LIGHT
 @Composable
 fun VimanaTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val scheme = when (mode) { ThemeMode.LIGHT -> Light; ThemeMode.DARK -> Dark; ThemeMode.AMOLED -> Amoled }
-    CompositionLocalProvider(LocalVimanaColors provides if (mode.isLight()) LightFinance else DarkFinance) {
+    val colors = when (mode) { ThemeMode.LIGHT -> LightFinance; ThemeMode.DARK -> JetFinance; ThemeMode.AMOLED -> AmoledFinance }
+    CompositionLocalProvider(LocalVimanaColors provides colors) {
         MaterialTheme(colorScheme = scheme, typography = VimanaTypography, shapes = VimanaShapes, content = content)
     }
 }

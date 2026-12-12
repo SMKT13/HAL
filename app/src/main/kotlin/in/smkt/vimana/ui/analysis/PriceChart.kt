@@ -27,7 +27,7 @@ import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 
 enum class ChartStyle { CANDLE, LINE }
 
-val Ema20Color = Color(0xFF29A9E1)
+val Ema20Color = Color(0xFFF472B6) // pink: distinct from the cyan-blue price line
 val Ema50Color = Color(0xFFF59E0B)
 val Sma200Color = Color(0xFFA855F7)
 
@@ -114,8 +114,10 @@ fun PriceChart(
                 addPath(line)
                 lineTo(x(n - 1), priceH); lineTo(x(0), priceH); close()
             }
-            drawPath(fill, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.22f), lineColor.copy(alpha = 0f)), endY = priceH))
-            drawPath(line, lineColor, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            // Aurora: accent gradient line with a soft glow fill; direction is still shown by the coloured change text.
+            drawPath(fill, Brush.verticalGradient(listOf(colors.accent.copy(alpha = 0.30f), colors.accent.copy(alpha = 0f)), endY = priceH))
+            drawPath(line, Brush.horizontalGradient(listOf(colors.accent2, colors.accent)),
+                style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
 
         if (showAverages) {

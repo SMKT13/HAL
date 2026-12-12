@@ -24,6 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.alpha
@@ -42,9 +46,10 @@ import `in`.smkt.vimana.ui.theme.NumberStyle
 /** Card container: hairline border on light themes, tonal fill on dark ones. */
 @Composable
 fun VimanaCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val light = LocalVimanaColors.current.isLight
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-    val border = if (light) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+    // Frosted card: translucent fill over the Aurora backdrop with a hairline border.
+    val v = LocalVimanaColors.current
+    val colors = CardDefaults.cardColors(containerColor = v.cardFill, contentColor = MaterialTheme.colorScheme.onSurface)
+    val border = BorderStroke(1.dp, v.cardBorder)
     val elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     if (onClick != null) {
         Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = colors, border = border, elevation = elevation, content = content)
@@ -184,5 +189,49 @@ fun LoadingSkeleton(modifier: Modifier = Modifier) {
         Shimmer(220.dp)
         Shimmer(120.dp)
         Shimmer(120.dp)
+    }
+}
+
+/** Primary call to action with the Aurora accent gradient. */
+@Composable
+fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, leading: String? = null) {
+    val v = LocalVimanaColors.current
+    Row(
+        modifier
+            .clip(MaterialTheme.shapes.large)
+            .background(v.accentBrush)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        leading?.let { Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.clearAndSetSemantics {}) }
+        Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Pill-shaped segmented selector (sub-tabs, ranges). */
+@Composable
+fun <T> PillTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    val v = LocalVimanaColors.current
+    Row(
+        modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items.forEach { item ->
+            val on = item == selected
+            Text(
+                label(item),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.weight(1f).clip(CircleShape)
+                    .then(if (on) Modifier.background(v.accentBrush) else Modifier)
+                    .selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onSelect(item) })
+                    .padding(vertical = 9.dp),
+            )
+        }
     }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0 (2026-12-12): Aurora look
+- Dark (default) is now "Jet": navy backdrop with the logo's cyan glow, frosted translucent cards with hairline borders, cyan-to-blue accent gradient.
+- Light is now "Aurora light": soft indigo-to-cyan wash with frosted white cards and an indigo-cyan accent.
+- AMOLED stays pure black, with the Jet accents.
+- Chart line and fill use the accent gradient (day change text keeps gain/loss colours); EMA 20 is now pink so it stands apart from the price line.
+- Pill-shaped range selector and Portfolio sub-tabs; gradient Add trade button; larger, bolder price; rounder corners.
+
 ## 0.16.0 (2026-12-12): layout redesign (review items 9–14)
 - Top bar shows the tab name, with a small HAL price and day change on Portfolio, Plan and Ask.
 - Portfolio: floating "Add trade" button; Import CSV moved to the ⋯ menu.

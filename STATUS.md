@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.16.0 (versionCode 21) |
+| Version | 0.17.0 (versionCode 22) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v4 (auto-migrations 1→2→3→4, tested from v1), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-12, 0.17.0: `:core:test` 148 passed; `:app:testDebugUnitTest` 58 passed (12 screenshot tests skipped); `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-12, 0.16.0: `:core:test` 148 passed; `:app:testDebugUnitTest` 58 passed (12 screenshot tests skipped); `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-12, 0.15.0: `:core:test` 148 passed; `:app:testDebugUnitTest` 58 passed (12 screenshot tests skipped unless `-Pscreenshots=true`), incl. Portfolio sub-tabs and loss recovery on Plan; `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-12, 0.14.0: `:core:test` 147 passed (14 new planning tests); `:app:testDebugUnitTest` 54 passed (10 screenshot tests skipped unless `-Pscreenshots=true`), including a Plan screen test (rule check shown, cap off by default, Explain only prefills Ask); `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, `apksigner` v2+v3 verified, cert SHA-256 unchanged, zipalign OK.
@@ -45,7 +46,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
-- 0.15.0/0.16.0 layout on the phone.
+- 0.15.0–0.17.0 layout and Aurora look on the phone.
 - Plan tab on the phone (0.14.0), including with real positions and plans.
 - 0.13.0 install over 0.12.0 on the phone (database v3→v4 migration is covered by the automated migration test).
 - Position removal, trade edit and lifetime loss flows on the phone.
