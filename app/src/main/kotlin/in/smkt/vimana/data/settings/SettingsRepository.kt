@@ -31,12 +31,15 @@ data class AppSettings(
     val monthlyLossCapPaise: Long? = null,
     /** Optional date (epoch day) by which the owner wants the loss recovered. */
     val recoveryTargetEpochDay: Long? = null,
+    /** Estimated charges per signal round trip, in paise, deducted when a signal result is locked. 0 = before charges. */
+    val signalCostPaise: Long = 0,
 )
 
 const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
 private val Context.dataStore by preferencesDataStore("settings")
 
+@Suppress("TooManyFunctions") // one setter per stored setting
 class SettingsRepository(private val context: Context) {
     private object K {
         val theme = stringPreferencesKey("theme")
@@ -52,6 +55,7 @@ class SettingsRepository(private val context: Context) {
         val phoneAlerts = booleanPreferencesKey("phone_alerts")
         val lossCap = androidx.datastore.preferences.core.longPreferencesKey("monthly_loss_cap_paise")
         val target = androidx.datastore.preferences.core.longPreferencesKey("recovery_target_epoch_day")
+        val signalCost = androidx.datastore.preferences.core.longPreferencesKey("signal_cost_paise")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -69,6 +73,7 @@ class SettingsRepository(private val context: Context) {
             phoneAlerts = p[K.phoneAlerts] ?: true,
             monthlyLossCapPaise = p[K.lossCap]?.takeIf { it > 0 },
             recoveryTargetEpochDay = p[K.target],
+            signalCostPaise = p[K.signalCost]?.coerceAtLeast(0) ?: 0,
         )
     }
 
@@ -86,6 +91,9 @@ class SettingsRepository(private val context: Context) {
     /** Null or a non-positive amount turns the cap off. */
     suspend fun setMonthlyLossCap(paise: Long?) = context.dataStore.edit {
         if (paise == null || paise <= 0) it.remove(K.lossCap) else it[K.lossCap] = paise
+    }
+    suspend fun setSignalCost(paise: Long) = context.dataStore.edit {
+        if (paise <= 0) it.remove(K.signalCost) else it[K.signalCost] = paise
     }
     suspend fun setRecoveryTarget(epochDay: Long?) = context.dataStore.edit {
         if (epochDay == null) it.remove(K.target) else it[K.target] = epochDay

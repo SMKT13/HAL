@@ -41,6 +41,7 @@ enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int)
     ANALYSIS("analysis", "Analysis", R.drawable.ic_analysis),
     PORTFOLIO("portfolio", "Portfolio", R.drawable.ic_portfolio),
     PLAN("plan", "Plan", R.drawable.ic_plan),
+    SIGNALS("signals", "Signals", R.drawable.ic_signals),
     ASK("ask", "Ask", R.drawable.ic_ask),
 }
 
@@ -119,6 +120,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         ) {
             composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory) }
+            composable(Tab.SIGNALS.route) { `in`.smkt.vimana.ui.signals.SignalsScreen(factory) }
             composable(Tab.PLAN.route) {
                 `in`.smkt.vimana.ui.plan.PlanScreen(factory, onExplain = {
                     nav.navigate(Tab.ASK.route) {

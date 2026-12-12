@@ -153,6 +153,19 @@ interface MarketDao {
 
     @Query("SELECT * FROM candles WHERE interval = :interval ORDER BY instrumentKey, timeMillis")
     fun observeAllCandles(interval: String): Flow<List<CandleEntity>>
+
+    @Query("SELECT * FROM candles WHERE instrumentKey = :key AND interval = :interval ORDER BY timeMillis")
+    suspend fun candles(key: String, interval: String): List<CandleEntity>
+
+    @Query("SELECT instrumentKey FROM quotes")
+    suspend fun allQuoteKeys(): List<String>
+
+    /** Contract lot size from the latest stored option-chain snapshot, or null if none is stored. */
+    @Query("SELECT lotSize FROM option_chain WHERE underlying = :underlying ORDER BY asOfMillis DESC LIMIT 1")
+    suspend fun latestLotSize(underlying: String): Int?
+
+    @Query("SELECT lotSize FROM option_chain WHERE underlying = :underlying ORDER BY asOfMillis DESC LIMIT 1")
+    fun observeLotSize(underlying: String): Flow<Int?>
 }
 
 @Dao
@@ -191,6 +204,13 @@ interface ChatDao {
 
 @Dao
 interface DerivativesDao {
+    /** Strikes of the latest stored chain snapshot for one expiry. */
+    @Query(
+        "SELECT strikePaise FROM option_chain WHERE underlying = :underlying AND expiryEpochDay = :expiry AND asOfMillis = " +
+            "(SELECT MAX(asOfMillis) FROM option_chain WHERE underlying = :underlying AND expiryEpochDay = :expiry) ORDER BY strikePaise",
+    )
+    suspend fun latestStrikes(underlying: String, expiry: Long): List<Long>
+
     /** Rows of the most recent snapshot for the nearest stored expiry on or after [todayEpochDay]. */
     @Query("""
         SELECT * FROM option_chain WHERE underlying = :underlying
@@ -233,4 +253,32 @@ interface NotificationDao {
 
     @Query("DELETE FROM notifications WHERE kind = 'NEWS' AND atMillis < :beforeMillis")
     suspend fun deleteNewsBefore(beforeMillis: Long)
+}
+
+
+@Dao
+interface SignalDao {
+    @Query("SELECT * FROM signals ORDER BY issuedAtMillis DESC, id DESC")
+    fun observeAll(): Flow<List<SignalEntity>>
+
+    @Query("SELECT * FROM signals ORDER BY issuedAtMillis, id")
+    suspend fun all(): List<SignalEntity>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insert(s: SignalEntity): Long
+
+    /** Progress of a signal that is not final yet. Does nothing once the row is locked. */
+    @Query("UPDATE signals SET status = :status, entryTimeMillis = :entryTime, entryPaise = :entry WHERE id = :id AND lockedAtMillis IS NULL")
+    suspend fun progress(id: Long, status: String, entryTime: Long?, entry: Long?): Int
+
+    /** Locks the final result. Only the first lock succeeds; a locked result can never be re-scored. */
+    @Query(
+        "UPDATE signals SET status = :status, entryTimeMillis = :entryTime, entryPaise = :entry, exitTimeMillis = :exitTime, " +
+            "exitPaise = :exit, exitReason = :reason, grossPaise = :gross, netPaise = :net, costPaise = :cost, r = :r, " +
+            "completeness = :completeness, note = :note, lockedAtMillis = :now WHERE id = :id AND lockedAtMillis IS NULL",
+    )
+    suspend fun lock(
+        id: Long, status: String, entryTime: Long?, entry: Long?, exitTime: Long?, exit: Long?, reason: String?,
+        gross: Long?, net: Long?, cost: Long?, r: Double?, completeness: Double?, note: String?, now: Long,
+    ): Int
 }

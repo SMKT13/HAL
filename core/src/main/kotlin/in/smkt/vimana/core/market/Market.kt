@@ -96,6 +96,8 @@ data class OptionChainRow(
     val putLtp: Paise?, val putOi: Long?, val putOiChange: Long?, val putVolume: Long?, val putIv: Double?,
     /** Previous session's closing prices, used for today's P&L; null when not reported. */
     val callPrevClose: Paise? = null, val putPrevClose: Paise? = null,
+    /** Broker instrument keys of the two contracts, when the feed gives them. */
+    val callKey: String? = null, val putKey: String? = null,
 )
 
 data class OptionChain(

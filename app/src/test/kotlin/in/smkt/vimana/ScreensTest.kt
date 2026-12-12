@@ -121,6 +121,12 @@ class ScreensTest {
         rule.onNodeWithText("Set lifetime loss").assertIsDisplayed()
     }
 
+    @Test fun signalsTabIsLabelledExperimentalAndSaysWhatItNeeds() {
+        rule.onNodeWithText("Signals").performClick()
+        waitForText("No briefing yet")
+        rule.onNodeWithText("Experimental", substring = true).assertIsDisplayed()
+    }
+
     @Test fun askAnswersFromLocalData() {
         rule.onNodeWithText("Ask").performClick()
         rule.onNode(hasSetTextAction()).performTextInput("What is my open P&L?")

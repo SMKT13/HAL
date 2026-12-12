@@ -76,6 +76,7 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
             })
         }
 
+        val optionKeys = mutableMapOf<String, String>()
         part("Option chain") {
             val held = db.transactions().all().filter { !it.voided }.map { it.instrument() }
                 .filter { it.underlying == MarketKeys.UNDERLYING && it.type.isOption }.mapNotNull { it.expiry }.toSet()
@@ -90,6 +91,10 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
                         row.callLtp?.value, row.callOi, row.callOiChange, row.callVolume, row.callIv,
                         row.putLtp?.value, row.putOi, row.putOiChange, row.putVolume, row.putIv, UpstoxParser.SOURCE)
                 })
+                chain.rows.forEach { row ->
+                    row.callKey?.let { optionKeys[Instrument(MarketKeys.UNDERLYING, InstrumentType.CALL, chain.expiry, row.strike).key] = it }
+                    row.putKey?.let { optionKeys[Instrument(MarketKeys.UNDERLYING, InstrumentType.PUT, chain.expiry, row.strike).key] = it }
+                }
                 // Option positions are valued from the chain; strikes with no trade stay unpriced.
                 db.market().upsertQuotes(chain.rows.flatMap { row ->
                     listOfNotNull(
@@ -106,6 +111,29 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
             val hist = candles(r.equityKey, "minutes", 5, today.minusDays(7), today)
             val live = UpstoxParser.candles(client.get("/v3/historical-candle/intraday/${enc(r.equityKey)}/minutes/5"))
             store(MarketKeys.SPOT, "5m", (hist + live).distinctBy { it.time }, now)
+        }
+
+        part("Signal candles") {
+            // One-minute bars of the nearest future, used only to score v3 signals.
+            val near = r.futures.firstOrNull() ?: throw UpstoxException("No HAL future found")
+            val inst = futInstruments.getValue(near.instrumentKey)
+            val today = LocalDate.now(IST)
+            val hist = candles(near.instrumentKey, "minutes", 1, today.minusDays(5), today)
+            val live = UpstoxParser.candles(client.get("/v3/historical-candle/intraday/${enc(near.instrumentKey)}/minutes/1"))
+            store(inst.key, "1m", (hist + live).distinctBy { it.time }, now)
+            // Bought-option signals still open are valued on the option's own one-minute bars.
+            val openOptions = db.signals().all().filter { it.lockedAtMillis == null && it.levelSide != null }
+                .map { Instrument(it.underlying, InstrumentType.valueOf(it.instrumentType), it.expiryEpochDay?.let(LocalDate::ofEpochDay),
+                    it.strikePaise?.let { p -> `in`.smkt.vimana.core.money.Paise(p) }, it.lotSize).key }.distinct()
+            for (key in openOptions) {
+                val upKey = optionKeys[key] ?: continue
+                val h = candles(upKey, "minutes", 1, today.minusDays(5), today)
+                val l = UpstoxParser.candles(client.get("/v3/historical-candle/intraday/${enc(upKey)}/minutes/1"))
+                store(key, "1m", (h + l).distinctBy { it.time }, now)
+            }
+            // The pre-market rule needs the previous session's daily bars even on quick background refreshes.
+            store(inst.key, "1d", candles(near.instrumentKey, "days", 1, today.minusDays(SIGNAL_DAILY_DAYS), today), now)
+            store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
         }
 
         if (includeSlow) {
@@ -147,6 +175,8 @@ class MarketDataRepository(private val db: VimanaDatabase, private val client: U
 
     companion object {
         const val NIFTY = "NSE_INDEX|Nifty 50"
+        private const val SIGNAL_DAILY_DAYS = 10L
+        private const val SIGNAL_SPOT_DAYS = 60L
         const val VIX = "NSE_INDEX|India VIX"
         private fun enc(k: String) = java.net.URLEncoder.encode(k, "UTF-8").replace("+", "%20")
         private val MON = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)

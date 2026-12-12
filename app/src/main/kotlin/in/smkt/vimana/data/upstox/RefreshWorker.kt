@@ -22,13 +22,19 @@ import java.util.concurrent.TimeUnit
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val c = (applicationContext as VimanaApp).container
-        if (!isMarketWindow(ZonedDateTime.now(IST))) return Result.success()
+        if (!isWorkWindow(ZonedDateTime.now(IST))) return Result.success()
         c.refreshNow(includeSlow = false)
         return Result.success()
     }
 
     companion object {
         private const val NAME = "market-refresh"
+        private val WORK_FROM: LocalTime = LocalTime.parse("08:30")
+
+        /** Background refresh window: from 08:30 so the pre-market signal can be issued, until 15:45. */
+        fun isWorkWindow(t: ZonedDateTime): Boolean =
+            t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY &&
+                !t.toLocalTime().isBefore(WORK_FROM) && !t.toLocalTime().isAfter(LocalTime.of(15, 45))
 
         fun isMarketWindow(t: ZonedDateTime): Boolean =
             t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY &&

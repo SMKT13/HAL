@@ -108,6 +108,37 @@ class ScreenshotTest {
             $m2,FUT,$expiry,,BUY,150,4700,150,60
             ${m2.plusDays(2)},FUT,$expiry,,SELL,150,4660,150,60
         """.trimIndent())
+        seedSignals(candles, expiry, now)
+    }
+
+    /** Signals tab sample: the future's previous day, a chain snapshot and the day's issued signals. */
+    private suspend fun seedSignals(candles: List<CandleEntity>, expiry: LocalDate, now: Long) {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val futKey = "HAL:FUTURE:$expiry"
+        val prior = candles.filter { java.time.Instant.ofEpochMilli(it.timeMillis).atZone(zone).toLocalDate() < LocalDate.now(zone) }
+        val y = prior.last()
+        db.market().upsertCandles(listOf(y.copy(instrumentKey = futKey, open = y.open + 18, high = y.high + 18, low = y.low + 18, close = y.high + 10)))
+        val atm = ((y.close / 100).toLong() * 100)
+        db.derivatives().upsertChain((-3..3).map { k ->
+            `in`.smkt.vimana.data.db.OptionChainRowEntity("HAL", expiry.toEpochDay(), now, (atm + k * 50) * 100, (y.close * 100).toLong(), 150,
+                null, null, null, null, null, null, null, null, null, null, "Sample")
+        })
+        val fut = `in`.smkt.vimana.core.market.Instrument("HAL", `in`.smkt.vimana.core.market.InstrumentType.FUTURE, expiry, lotSize = 150)
+        val core = { k: String -> (prior + listOf(y.copy(instrumentKey = futKey, close = y.high + 10))).filter { it.instrumentKey == k }.map {
+            `in`.smkt.vimana.core.market.Candle(java.time.Instant.ofEpochMilli(it.timeMillis), it.open, maxOf(it.high, it.close), it.low, it.close, it.volume)
+        } }
+        val strikes = (-3..3).map { `in`.smkt.vimana.core.money.Paise((atm + it * 50) * 100) }
+        val b = `in`.smkt.vimana.core.signals.PreMarketPlan.build(0, fut, core(futKey), core(MarketKeys.SPOT), java.time.Instant.now(), strikes = strikes)
+        val issued = LocalDate.now(zone).atTime(8, 45).atZone(zone).toInstant().toEpochMilli()
+        listOfNotNull(b.signal, b.optionSignal).forEach { s ->
+            db.signals().insert(`in`.smkt.vimana.data.db.SignalEntity(
+                ruleVersion = s.rules.id, source = s.source.name, validity = s.validity.name, underlying = "HAL", instrumentType = s.instrument.type.name,
+                expiryEpochDay = expiry.toEpochDay(), strikePaise = s.instrument.strike?.value, lotSize = 150, side = s.side.name,
+                entryLowPaise = s.entryLow.value, entryHighPaise = s.entryHigh.value, stopPaise = s.stop.value, target1Paise = s.target1.value,
+                target2Paise = s.target2.value, issuedAtMillis = issued, tradeEpochDay = LocalDate.now(zone).toEpochDay(), regime = s.regime,
+                reason = s.reason, levelSide = if (s.isOption) s.levelSide.name else null,
+            ))
+        }
     }
 
     @After fun tearDown() { if (::db.isInitialized) db.close() }
@@ -125,4 +156,6 @@ class ScreenshotTest {
     @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", scrollTo = "Assessment")
     @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", "Plan", scrollTo = "Loss recovery")
     @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask")
+    @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
+    @Test fun signalsDark() = render(ThemeMode.DARK, "signals-dark", "Signals")
 }

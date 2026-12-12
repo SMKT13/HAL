@@ -180,3 +180,49 @@ data class NotificationEntity(
     val read: Boolean = false,
     val tradePlanId: Long? = null,
 )
+
+
+/**
+ * Signal ledger (v3). Append-only: rows are inserted once; while a signal is waiting or live only its
+ * progress columns change, and once [lockedAtMillis] is set the row is never updated again.
+ */
+@Entity(
+    tableName = "signals",
+    indices = [androidx.room.Index(value = ["underlying", "source", "tradeEpochDay", "instrumentType"], unique = true)],
+)
+data class SignalEntity(
+    @androidx.room.PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val ruleVersion: String,
+    val source: String,
+    val validity: String,
+    val underlying: String,
+    val instrumentType: String,
+    val expiryEpochDay: Long?,
+    val strikePaise: Long?,
+    val lotSize: Int,
+    val side: String,
+    val entryLowPaise: Long,
+    val entryHighPaise: Long,
+    val stopPaise: Long,
+    val target1Paise: Long,
+    val target2Paise: Long,
+    val issuedAtMillis: Long,
+    val tradeEpochDay: Long,
+    val regime: String?,
+    val reason: String,
+    /** For a bought option: the view of the future's levels (LONG for CE, SHORT for PE). Null for futures. */
+    val levelSide: String? = null,
+    val status: String = "WAITING",
+    val entryTimeMillis: Long? = null,
+    val entryPaise: Long? = null,
+    val exitTimeMillis: Long? = null,
+    val exitPaise: Long? = null,
+    val exitReason: String? = null,
+    val grossPaise: Long? = null,
+    val netPaise: Long? = null,
+    val costPaise: Long? = null,
+    val r: Double? = null,
+    val completeness: Double? = null,
+    val note: String? = null,
+    val lockedAtMillis: Long? = null,
+)

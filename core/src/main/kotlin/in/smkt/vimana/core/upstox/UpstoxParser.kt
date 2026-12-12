@@ -128,7 +128,8 @@ object UpstoxParser {
             val c = side(r["call_options"] as? JsonObject)
             val p = side(r["put_options"] as? JsonObject)
             OptionChainRow(strike, c[0] as Paise?, c[1] as Long?, c[2] as Long?, c[3] as Long?, c[4] as Double?, p[0] as Paise?, p[1] as Long?, p[2] as Long?, p[3] as Long?, p[4] as Double?,
-                callPrevClose = c[5] as Paise?, putPrevClose = p[5] as Paise?)
+                callPrevClose = c[5] as Paise?, putPrevClose = p[5] as Paise?,
+                callKey = (r["call_options"] as? JsonObject)?.s("instrument_key"), putKey = (r["put_options"] as? JsonObject)?.s("instrument_key"))
         }.sortedBy { it.strike.value }
         return OptionChain(underlying, expiry, spot, lotSize, out, DataStamp(SOURCE, asOf))
     }

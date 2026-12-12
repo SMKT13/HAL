@@ -1,0 +1,155 @@
+package `in`.smkt.vimana.data
+
+import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.market.InstrumentType
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.signals.Briefing
+import `in`.smkt.vimana.core.signals.Outcome
+import `in`.smkt.vimana.core.signals.PreMarketPlan
+import `in`.smkt.vimana.core.signals.RuleVersion
+import `in`.smkt.vimana.core.signals.ScoredSignal
+import `in`.smkt.vimana.core.signals.Signal
+import `in`.smkt.vimana.core.signals.SignalLedger
+import `in`.smkt.vimana.core.signals.SignalScorer
+import `in`.smkt.vimana.core.signals.SignalSource
+import `in`.smkt.vimana.core.signals.Validity
+import `in`.smkt.vimana.core.strategy.Direction
+import `in`.smkt.vimana.data.db.SignalEntity
+import `in`.smkt.vimana.data.db.VimanaDatabase
+import `in`.smkt.vimana.data.db.toCore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
+
+data class SignalsState(val briefing: Briefing?, val contract: Instrument?, val ledger: List<ScoredSignal>, val rows: List<SignalEntity>)
+
+/**
+ * The v3 signal ledger. Issues at most one pre-market signal per day, scores open signals against
+ * stored one-minute bars, and locks each result once. It never places an order.
+ */
+class SignalRepository(
+    private val db: VimanaDatabase,
+    private val cost: suspend () -> Long,
+    private val clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) },
+) {
+    private val rules = RuleVersion.V3_0
+
+    val state: Flow<SignalsState> = combine(
+        db.signals().observeAll(), db.market().observeAllCandles("1d"), db.market().observeQuotes(), db.market().observeLotSize(MarketKeys.UNDERLYING),
+    ) { rows, daily, quotes, lot ->
+        val today = clock().toLocalDate()
+        val contract = lot?.let { nearestContract(quotes.map { it.instrumentKey } + daily.map { it.instrumentKey }, today, it) }
+        val briefing = contract?.let { c ->
+            val prior = { key: String -> daily.filter { it.instrumentKey == key }.map { it.toCore() }.filter { date(it.time) < today } }
+            val sameExpiry = quotes.map { it.instrumentKey }.filter { it.startsWith("${MarketKeys.UNDERLYING}:CALL:${c.expiry}:") }
+                .mapNotNull { it.substringAfterLast(':').toLongOrNull() }.map(::Paise)
+            PreMarketPlan.build(0, c, prior(c.key), prior(MarketKeys.SPOT), clock().toInstant(), rules, sameExpiry)
+        }
+        SignalsState(briefing, contract, rows.map { ScoredSignal(it.toSignal(), it.toOutcome()) }, rows)
+    }
+
+    /** Called after each market refresh: issue today's pre-market signal if due, then score open ones. */
+    suspend fun update() {
+        issueToday()
+        score()
+    }
+
+    private suspend fun issueToday() {
+        val now = clock()
+        val t = now.toLocalTime()
+        val due = now.dayOfWeek < java.time.DayOfWeek.SATURDAY && !t.isBefore(ISSUE_FROM) && t.isBefore(rules.entryCutoff)
+        val today = now.toLocalDate()
+        val lot = if (due) db.market().latestLotSize(MarketKeys.UNDERLYING) else null
+        val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
+        suspend fun prior(key: String) = db.market().candles(key, "1d").map { it.toCore() }.filter { date(it.time) < today }
+        val strikes = contract.expiry?.let { db.derivatives().latestStrikes(MarketKeys.UNDERLYING, it.toEpochDay()) }.orEmpty().map(::Paise)
+        val b = PreMarketPlan.build(0, contract, prior(contract.key), prior(MarketKeys.SPOT), now.toInstant(), rules, strikes)
+        val late = t.isAfter(PRE_MARKET_END)
+        listOfNotNull(b.signal, b.optionSignal).forEach { db.signals().insert(it.toEntity(today, late)) }
+    }
+
+    private suspend fun score() {
+        val rows = db.signals().all()
+        val open = rows.filter { it.lockedAtMillis == null }
+        if (open.isEmpty()) return
+        val c = cost()
+        val keys = open.flatMap { listOfNotNull(it.instrumentKey(), it.toSignal().levelsOn?.key) }.distinct()
+        val bars = keys.associateWith { k -> db.market().candles(k, "1m").map { it.toCore() } }
+        val locked = rows.filter { it.lockedAtMillis != null }.associate { it.id to it.toOutcome() }
+        val resolved = SignalLedger.resolve(rows.map { it.toSignal() }, locked) { s ->
+            val levels = s.levelsOn ?: s.instrument
+            SignalScorer.score(s, bars[levels.key].orEmpty(), Paise(c), if (s.isOption) bars[s.instrument.key].orEmpty() else emptyList())
+        }
+        val now = System.currentTimeMillis()
+        val byId = rows.associateBy { it.id }
+        for (r in resolved) {
+            val row = byId.getValue(r.signal.id)
+            if (row.lockedAtMillis != null) continue
+            when (val o = r.outcome) {
+                Outcome.Waiting -> db.signals().progress(row.id, "WAITING", null, null)
+                is Outcome.Live -> db.signals().progress(row.id, "LIVE", o.entryTime.toEpochMilli(), o.entryPrice?.value)
+                is Outcome.Closed -> db.signals().lock(row.id, "CLOSED", o.entryTime.toEpochMilli(), o.entryPrice.value, o.exitTime.toEpochMilli(),
+                    o.exitPrice.value, o.reason.name, o.gross.value, o.net.value, c, o.r, o.completeness, null, now)
+                Outcome.Expired -> lockPlain(row.id, "EXPIRED", "Entry zone not reached in time", now)
+                is Outcome.Invalidated -> lockPlain(row.id, "INVALIDATED", "Opened beyond the stop before entry", now)
+                is Outcome.Unscored -> db.signals().lock(row.id, "UNSCORED", null, null, null, null, null, null, null, null, null, o.completeness,
+                    "Only ${(o.completeness * PERCENT).toInt()}% of 1-minute bars present", now)
+                is Outcome.NotTaken -> lockPlain(row.id, "NOT_TAKEN", o.why, now)
+            }
+        }
+    }
+
+    private suspend fun lockPlain(id: Long, status: String, note: String, now: Long) =
+        db.signals().lock(id, status, null, null, null, null, null, null, null, null, null, null, note, now)
+
+    companion object {
+        private val ISSUE_FROM: LocalTime = LocalTime.of(8, 30)
+        private val PRE_MARKET_END: LocalTime = LocalTime.of(9, 15)
+        private const val PERCENT = 100
+
+        private fun date(t: Instant): LocalDate = t.atZone(IST).toLocalDate()
+
+        /** Nearest monthly HAL future that has not expired, with the lot size from the latest option chain. */
+        fun nearestContract(keys: Collection<String>, today: LocalDate, lotSize: Int): Instrument? =
+            MarketKeys.nearestFuture(keys.distinct(), today) { it }?.let { k ->
+                Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, MarketKeys.futureExpiry(k), lotSize = lotSize)
+            }
+    }
+}
+
+internal fun SignalEntity.instrumentKey(): String = instrument().key
+
+internal fun SignalEntity.instrument() = Instrument(underlying, InstrumentType.valueOf(instrumentType), expiryEpochDay?.let(LocalDate::ofEpochDay),
+    strikePaise?.let(::Paise), lotSize)
+
+internal fun SignalEntity.toSignal() = Signal(
+    id, instrument(), Direction.valueOf(side), Paise(entryLowPaise), Paise(entryHighPaise), Paise(stopPaise), Paise(target1Paise), Paise(target2Paise),
+    Validity.valueOf(validity), SignalSource.valueOf(source), Instant.ofEpochMilli(issuedAtMillis),
+    if (ruleVersion == RuleVersion.V3_0.id) RuleVersion.V3_0 else error("Unknown rule version $ruleVersion"), regime, reason,
+    levelsOn = levelSide?.let { Instrument(underlying, InstrumentType.FUTURE, expiryEpochDay?.let(LocalDate::ofEpochDay), lotSize = lotSize) },
+    levelSide = levelSide?.let(Direction::valueOf) ?: Direction.valueOf(side),
+)
+
+internal fun SignalEntity.toOutcome(): Outcome = when (status) {
+    "LIVE" -> Outcome.Live(Instant.ofEpochMilli(entryTimeMillis!!), entryPaise?.let(::Paise))
+    "CLOSED" -> Outcome.Closed(Instant.ofEpochMilli(entryTimeMillis!!), Paise(entryPaise!!), Instant.ofEpochMilli(exitTimeMillis!!), Paise(exitPaise!!),
+        `in`.smkt.vimana.core.signals.ExitReason.valueOf(exitReason!!), Paise(grossPaise!!), Paise(netPaise!!), r ?: 0.0, completeness ?: 0.0)
+    "EXPIRED" -> Outcome.Expired
+    "INVALIDATED" -> Outcome.Invalidated(Instant.ofEpochMilli(issuedAtMillis))
+    "UNSCORED" -> Outcome.Unscored(completeness ?: 0.0)
+    "NOT_TAKEN" -> Outcome.NotTaken(note ?: "")
+    else -> Outcome.Waiting
+}
+
+private fun Signal.toEntity(day: LocalDate, late: Boolean) = SignalEntity(
+    ruleVersion = rules.id, source = source.name, validity = validity.name, underlying = instrument.underlying,
+    instrumentType = instrument.type.name, expiryEpochDay = instrument.expiry?.toEpochDay(), strikePaise = instrument.strike?.value,
+    lotSize = instrument.lotSize, side = side.name, entryLowPaise = entryLow.value, entryHighPaise = entryHigh.value, stopPaise = stop.value,
+    target1Paise = target1.value, target2Paise = target2.value, issuedAtMillis = issuedAt.toEpochMilli(), tradeEpochDay = day.toEpochDay(),
+    levelSide = if (isOption) levelSide.name else null,
+    regime = regime, reason = if (late) "Issued after 09:15 (app was not refreshed pre-market). $reason" else reason,
+)

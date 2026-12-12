@@ -260,6 +260,27 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
     fun setSaved(id: String, saved: Boolean) = viewModelScope.launch { db.announcements().setSaved(id, saved) }
 }
 
+class SignalsViewModel(private val c: AppContainer) : ViewModel() {
+    val state: StateFlow<Loadable<`in`.smkt.vimana.data.SignalsState>> = c.signals.state
+        .map<`in`.smkt.vimana.data.SignalsState, Loadable<`in`.smkt.vimana.data.SignalsState>> { Loadable.Ready(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
+    val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    fun setCost(paise: Long) = viewModelScope.launch { c.settings.setSignalCost(paise) }
+
+    /** Refreshes market data, then issues or scores signals. Never places an order. */
+    fun update() = viewModelScope.launch {
+        if (busy.value) return@launch
+        busy.value = true
+        try {
+            val r = c.refreshNow(includeSlow = false)
+            message.value = if (r.errors.isEmpty()) "Updated" else r.errors.joinToString("; ")
+        } finally { busy.value = false }
+    }
+}
+
 class PlanViewModel(private val c: AppContainer) : ViewModel() {
     val report: StateFlow<Loadable<`in`.smkt.vimana.core.planning.PlanningReport>> = c.planning.report
         .map<`in`.smkt.vimana.core.planning.PlanningReport, Loadable<`in`.smkt.vimana.core.planning.PlanningReport>> { Loadable.Ready(it) }
@@ -358,4 +379,5 @@ fun vimanaViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewMod
     initializer { PortfolioViewModel(c) }
     initializer { AnalysisViewModel(c) }
     initializer { PlanViewModel(c) }
+    initializer { SignalsViewModel(c) }
 }

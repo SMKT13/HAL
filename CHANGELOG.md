@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.18.0 (2026-12-12)
+- New experimental Signals tab (signal engine v3, rule v3.0). Suggestions only; nothing is ever ordered.
+  - Pre-market briefing: floor pivots of the nearest monthly future, spot vs 20-day average, regime tag.
+  - One suggestion per day each for: 1 lot of the future (long bias only) and a bought at-the-money monthly CE (long bias) or PE (short bias). Option levels follow the future; results use the option's own prices.
+  - Owner's exit rule: no end-of-day square-off; exit at the stop or Target 2; once Target 1 is passed it becomes the stop. Open trades close on the contract's expiry day.
+  - Fill rules: targets need one tick through, stops fill at the worse of stop and bar open, stop counted first in the entry bar, under 95% complete 1-minute bars = unscored.
+  - Append-only ledger (DB v5): a result is locked once and never re-scored. Futures and options scorecards with win rate 95% range, profit factor, average R and max drawdown; optional charges per trade.
+  - Background refresh now starts at 08:30 so the pre-market signal can be issued; alerts stay in the app.
+
 ## 0.17.1 (2026-12-12)
 - Fix: Plan tab only warned when price was within 2% of a stop or target. A price already through the stop (or past a target) gave no alert. Checks are now direction-aware and say "through its stop" / "has reached a target". Regression tests added.
 - Fix: Plan tab now re-checks market session, stale price and expiry days every minute, not only when data changes.
