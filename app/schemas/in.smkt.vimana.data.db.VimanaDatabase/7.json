@@ -1,0 +1,1429 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 7,
+    "identityHash": "e58d104ddbf8308979fb28dddb49adbb",
+    "entities": [
+      {
+        "tableName": "transactions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `instrumentKey` TEXT NOT NULL, `underlying` TEXT NOT NULL, `instrumentType` TEXT NOT NULL, `expiryEpochDay` INTEGER, `strikePaise` INTEGER, `lotSize` INTEGER NOT NULL, `side` TEXT NOT NULL, `quantity` INTEGER NOT NULL, `pricePaise` INTEGER NOT NULL, `tradeEpochDay` INTEGER NOT NULL, `chargesPaise` INTEGER NOT NULL, `kind` TEXT NOT NULL, `notes` TEXT NOT NULL, `tradePlanId` INTEGER, `source` TEXT NOT NULL, `externalRef` TEXT, `createdAtMillis` INTEGER NOT NULL, `voided` INTEGER NOT NULL, `voidReason` TEXT, `orderKey` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "instrumentKey",
+            "columnName": "instrumentKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "underlying",
+            "columnName": "underlying",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "instrumentType",
+            "columnName": "instrumentType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiryEpochDay",
+            "columnName": "expiryEpochDay",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "strikePaise",
+            "columnName": "strikePaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lotSize",
+            "columnName": "lotSize",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "side",
+            "columnName": "side",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quantity",
+            "columnName": "quantity",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pricePaise",
+            "columnName": "pricePaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tradeEpochDay",
+            "columnName": "tradeEpochDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chargesPaise",
+            "columnName": "chargesPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tradePlanId",
+            "columnName": "tradePlanId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "externalRef",
+            "columnName": "externalRef",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "createdAtMillis",
+            "columnName": "createdAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "voided",
+            "columnName": "voided",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "voidReason",
+            "columnName": "voidReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "orderKey",
+            "columnName": "orderKey",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_transactions_instrumentKey",
+            "unique": false,
+            "columnNames": [
+              "instrumentKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_instrumentKey` ON `${TABLE_NAME}` (`instrumentKey`)"
+          },
+          {
+            "name": "index_transactions_tradeEpochDay",
+            "unique": false,
+            "columnNames": [
+              "tradeEpochDay"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_transactions_tradeEpochDay` ON `${TABLE_NAME}` (`tradeEpochDay`)"
+          },
+          {
+            "name": "index_transactions_source_externalRef",
+            "unique": true,
+            "columnNames": [
+              "source",
+              "externalRef"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_transactions_source_externalRef` ON `${TABLE_NAME}` (`source`, `externalRef`)"
+          }
+        ]
+      },
+      {
+        "tableName": "realised_adjustments",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `epochDay` INTEGER NOT NULL, `amountPaise` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL, `voided` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "epochDay",
+            "columnName": "epochDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMillis",
+            "columnName": "createdAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "voided",
+            "columnName": "voided",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "trade_plans",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `strategyVersion` TEXT NOT NULL, `setup` TEXT NOT NULL, `direction` TEXT NOT NULL, `instrumentKey` TEXT NOT NULL, `entryPaise` INTEGER NOT NULL, `stopLossPaise` INTEGER, `target1Paise` INTEGER, `target2Paise` INTEGER, `entryTimeMillis` INTEGER NOT NULL, `notes` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "strategyVersion",
+            "columnName": "strategyVersion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "setup",
+            "columnName": "setup",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "instrumentKey",
+            "columnName": "instrumentKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryPaise",
+            "columnName": "entryPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopLossPaise",
+            "columnName": "stopLossPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "target1Paise",
+            "columnName": "target1Paise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "target2Paise",
+            "columnName": "target2Paise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "entryTimeMillis",
+            "columnName": "entryTimeMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notes",
+            "columnName": "notes",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMillis",
+            "columnName": "createdAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "journal_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tradePlanId` INTEGER, `atMillis` INTEGER NOT NULL, `text` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tradePlanId",
+            "columnName": "tradePlanId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "atMillis",
+            "columnName": "atMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "text",
+            "columnName": "text",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_journal_entries_tradePlanId",
+            "unique": false,
+            "columnNames": [
+              "tradePlanId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_journal_entries_tradePlanId` ON `${TABLE_NAME}` (`tradePlanId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "audit_log",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `atMillis` INTEGER NOT NULL, `entity` TEXT NOT NULL, `entityId` INTEGER NOT NULL, `action` TEXT NOT NULL, `detail` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "atMillis",
+            "columnName": "atMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entity",
+            "columnName": "entity",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entityId",
+            "columnName": "entityId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "action",
+            "columnName": "action",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "detail",
+            "columnName": "detail",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_audit_log_entity_entityId",
+            "unique": false,
+            "columnNames": [
+              "entity",
+              "entityId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_audit_log_entity_entityId` ON `${TABLE_NAME}` (`entity`, `entityId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "candles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`instrumentKey` TEXT NOT NULL, `interval` TEXT NOT NULL, `timeMillis` INTEGER NOT NULL, `open` REAL NOT NULL, `high` REAL NOT NULL, `low` REAL NOT NULL, `close` REAL NOT NULL, `volume` INTEGER NOT NULL, `openInterest` INTEGER, `source` TEXT NOT NULL, `fetchedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`instrumentKey`, `interval`, `timeMillis`))",
+        "fields": [
+          {
+            "fieldPath": "instrumentKey",
+            "columnName": "instrumentKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "interval",
+            "columnName": "interval",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timeMillis",
+            "columnName": "timeMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "open",
+            "columnName": "open",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "high",
+            "columnName": "high",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "low",
+            "columnName": "low",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "close",
+            "columnName": "close",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "volume",
+            "columnName": "volume",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "openInterest",
+            "columnName": "openInterest",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fetchedAtMillis",
+            "columnName": "fetchedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "instrumentKey",
+            "interval",
+            "timeMillis"
+          ]
+        }
+      },
+      {
+        "tableName": "quotes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`instrumentKey` TEXT NOT NULL, `lastPaise` INTEGER NOT NULL, `previousClosePaise` INTEGER, `volume` INTEGER, `openInterest` INTEGER, `previousOpenInterest` INTEGER, `source` TEXT NOT NULL, `asOfMillis` INTEGER NOT NULL, PRIMARY KEY(`instrumentKey`))",
+        "fields": [
+          {
+            "fieldPath": "instrumentKey",
+            "columnName": "instrumentKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastPaise",
+            "columnName": "lastPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "previousClosePaise",
+            "columnName": "previousClosePaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "volume",
+            "columnName": "volume",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "openInterest",
+            "columnName": "openInterest",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "previousOpenInterest",
+            "columnName": "previousOpenInterest",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "asOfMillis",
+            "columnName": "asOfMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "instrumentKey"
+          ]
+        }
+      },
+      {
+        "tableName": "announcements",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `summary` TEXT, `source` TEXT NOT NULL, `priority` INTEGER NOT NULL, `url` TEXT, `publishedAtMillis` INTEGER NOT NULL, `saved` INTEGER NOT NULL, `fetchedAtMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "summary",
+            "columnName": "summary",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "priority",
+            "columnName": "priority",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "url",
+            "columnName": "url",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "publishedAtMillis",
+            "columnName": "publishedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "saved",
+            "columnName": "saved",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fetchedAtMillis",
+            "columnName": "fetchedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "chat_messages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `conversationId` INTEGER NOT NULL, `role` TEXT NOT NULL, `text` TEXT NOT NULL, `mode` TEXT NOT NULL, `provider` TEXT NOT NULL, `sharedPortfolio` INTEGER NOT NULL, `atMillis` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversationId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "role",
+            "columnName": "role",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "text",
+            "columnName": "text",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mode",
+            "columnName": "mode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "provider",
+            "columnName": "provider",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sharedPortfolio",
+            "columnName": "sharedPortfolio",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "atMillis",
+            "columnName": "atMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_chat_messages_conversationId",
+            "unique": false,
+            "columnNames": [
+              "conversationId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chat_messages_conversationId` ON `${TABLE_NAME}` (`conversationId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "option_chain",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`underlying` TEXT NOT NULL, `expiryEpochDay` INTEGER NOT NULL, `asOfMillis` INTEGER NOT NULL, `strikePaise` INTEGER NOT NULL, `underlyingPaise` INTEGER NOT NULL, `lotSize` INTEGER NOT NULL, `callLtpPaise` INTEGER, `callOi` INTEGER, `callOiChange` INTEGER, `callVolume` INTEGER, `callIv` REAL, `putLtpPaise` INTEGER, `putOi` INTEGER, `putOiChange` INTEGER, `putVolume` INTEGER, `putIv` REAL, `source` TEXT NOT NULL, PRIMARY KEY(`underlying`, `expiryEpochDay`, `asOfMillis`, `strikePaise`))",
+        "fields": [
+          {
+            "fieldPath": "underlying",
+            "columnName": "underlying",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiryEpochDay",
+            "columnName": "expiryEpochDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "asOfMillis",
+            "columnName": "asOfMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "strikePaise",
+            "columnName": "strikePaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "underlyingPaise",
+            "columnName": "underlyingPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lotSize",
+            "columnName": "lotSize",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "callLtpPaise",
+            "columnName": "callLtpPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "callOi",
+            "columnName": "callOi",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "callOiChange",
+            "columnName": "callOiChange",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "callVolume",
+            "columnName": "callVolume",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "callIv",
+            "columnName": "callIv",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "putLtpPaise",
+            "columnName": "putLtpPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "putOi",
+            "columnName": "putOi",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "putOiChange",
+            "columnName": "putOiChange",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "putVolume",
+            "columnName": "putVolume",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "putIv",
+            "columnName": "putIv",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "underlying",
+            "expiryEpochDay",
+            "asOfMillis",
+            "strikePaise"
+          ]
+        }
+      },
+      {
+        "tableName": "fundamentals",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`metric` TEXT NOT NULL, `period` TEXT NOT NULL, `value` REAL NOT NULL, `unit` TEXT NOT NULL, `source` TEXT NOT NULL, `asOfMillis` INTEGER NOT NULL, PRIMARY KEY(`metric`, `period`))",
+        "fields": [
+          {
+            "fieldPath": "metric",
+            "columnName": "metric",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "period",
+            "columnName": "period",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value",
+            "columnName": "value",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unit",
+            "columnName": "unit",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "asOfMillis",
+            "columnName": "asOfMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "metric",
+            "period"
+          ]
+        }
+      },
+      {
+        "tableName": "notifications",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `atMillis` INTEGER NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `body` TEXT NOT NULL, `dedupeKey` TEXT NOT NULL, `read` INTEGER NOT NULL, `tradePlanId` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "atMillis",
+            "columnName": "atMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "body",
+            "columnName": "body",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dedupeKey",
+            "columnName": "dedupeKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "read",
+            "columnName": "read",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tradePlanId",
+            "columnName": "tradePlanId",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_notifications_dedupeKey",
+            "unique": true,
+            "columnNames": [
+              "dedupeKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_notifications_dedupeKey` ON `${TABLE_NAME}` (`dedupeKey`)"
+          }
+        ]
+      },
+      {
+        "tableName": "signals",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `ruleVersion` TEXT NOT NULL, `source` TEXT NOT NULL, `validity` TEXT NOT NULL, `underlying` TEXT NOT NULL, `instrumentType` TEXT NOT NULL, `expiryEpochDay` INTEGER, `strikePaise` INTEGER, `lotSize` INTEGER NOT NULL, `side` TEXT NOT NULL, `entryLowPaise` INTEGER NOT NULL, `entryHighPaise` INTEGER NOT NULL, `stopPaise` INTEGER NOT NULL, `target1Paise` INTEGER NOT NULL, `target2Paise` INTEGER NOT NULL, `issuedAtMillis` INTEGER NOT NULL, `tradeEpochDay` INTEGER NOT NULL, `regime` TEXT, `reason` TEXT NOT NULL, `levelSide` TEXT, `status` TEXT NOT NULL, `entryTimeMillis` INTEGER, `entryPaise` INTEGER, `exitTimeMillis` INTEGER, `exitPaise` INTEGER, `exitReason` TEXT, `grossPaise` INTEGER, `netPaise` INTEGER, `costPaise` INTEGER, `r` REAL, `completeness` REAL, `note` TEXT, `lockedAtMillis` INTEGER, `t1HitAtMillis` INTEGER, `mfePaise` INTEGER, `maePaise` INTEGER, `feesPaise` INTEGER, `slippagePaise` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ruleVersion",
+            "columnName": "ruleVersion",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "validity",
+            "columnName": "validity",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "underlying",
+            "columnName": "underlying",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "instrumentType",
+            "columnName": "instrumentType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expiryEpochDay",
+            "columnName": "expiryEpochDay",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "strikePaise",
+            "columnName": "strikePaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lotSize",
+            "columnName": "lotSize",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "side",
+            "columnName": "side",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryLowPaise",
+            "columnName": "entryLowPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryHighPaise",
+            "columnName": "entryHighPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stopPaise",
+            "columnName": "stopPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "target1Paise",
+            "columnName": "target1Paise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "target2Paise",
+            "columnName": "target2Paise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "issuedAtMillis",
+            "columnName": "issuedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tradeEpochDay",
+            "columnName": "tradeEpochDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "regime",
+            "columnName": "regime",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "levelSide",
+            "columnName": "levelSide",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryTimeMillis",
+            "columnName": "entryTimeMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "entryPaise",
+            "columnName": "entryPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "exitTimeMillis",
+            "columnName": "exitTimeMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "exitPaise",
+            "columnName": "exitPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "exitReason",
+            "columnName": "exitReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "grossPaise",
+            "columnName": "grossPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "netPaise",
+            "columnName": "netPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "costPaise",
+            "columnName": "costPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "r",
+            "columnName": "r",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "completeness",
+            "columnName": "completeness",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lockedAtMillis",
+            "columnName": "lockedAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "t1HitAtMillis",
+            "columnName": "t1HitAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mfePaise",
+            "columnName": "mfePaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "maePaise",
+            "columnName": "maePaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "feesPaise",
+            "columnName": "feesPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "slippagePaise",
+            "columnName": "slippagePaise",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_signals_underlying_source_tradeEpochDay_instrumentType",
+            "unique": true,
+            "columnNames": [
+              "underlying",
+              "source",
+              "tradeEpochDay",
+              "instrumentType"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_signals_underlying_source_tradeEpochDay_instrumentType` ON `${TABLE_NAME}` (`underlying`, `source`, `tradeEpochDay`, `instrumentType`)"
+          }
+        ]
+      },
+      {
+        "tableName": "signal_takes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `signalId` INTEGER NOT NULL, `entryTimeMillis` INTEGER NOT NULL, `entryPaise` INTEGER NOT NULL, `quantity` INTEGER NOT NULL, `exitTimeMillis` INTEGER, `exitPaise` INTEGER, `chargesPaise` INTEGER NOT NULL, `createdAtMillis` INTEGER NOT NULL, `voided` INTEGER NOT NULL, `replacesId` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signalId",
+            "columnName": "signalId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryTimeMillis",
+            "columnName": "entryTimeMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "entryPaise",
+            "columnName": "entryPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quantity",
+            "columnName": "quantity",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exitTimeMillis",
+            "columnName": "exitTimeMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "exitPaise",
+            "columnName": "exitPaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "chargesPaise",
+            "columnName": "chargesPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMillis",
+            "columnName": "createdAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "voided",
+            "columnName": "voided",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "replacesId",
+            "columnName": "replacesId",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_signal_takes_signalId",
+            "unique": false,
+            "columnNames": [
+              "signalId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_signal_takes_signalId` ON `${TABLE_NAME}` (`signalId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "price_alerts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `legKey` TEXT NOT NULL, `underlying` TEXT NOT NULL, `watchKey` TEXT NOT NULL, `direction` TEXT NOT NULL, `levelPaise` INTEGER NOT NULL, `note` TEXT NOT NULL, `legQuantityAtCreate` INTEGER NOT NULL, `createdAtMillis` INTEGER NOT NULL, `firedAtMillis` INTEGER, `orphanedAtMillis` INTEGER, `orphanReason` TEXT, `voided` INTEGER NOT NULL, `voidReason` TEXT, `replacesId` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "legKey",
+            "columnName": "legKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "underlying",
+            "columnName": "underlying",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "watchKey",
+            "columnName": "watchKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "levelPaise",
+            "columnName": "levelPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "legQuantityAtCreate",
+            "columnName": "legQuantityAtCreate",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMillis",
+            "columnName": "createdAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firedAtMillis",
+            "columnName": "firedAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "orphanedAtMillis",
+            "columnName": "orphanedAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "orphanReason",
+            "columnName": "orphanReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "voided",
+            "columnName": "voided",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "voidReason",
+            "columnName": "voidReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "replacesId",
+            "columnName": "replacesId",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_price_alerts_legKey",
+            "unique": false,
+            "columnNames": [
+              "legKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_price_alerts_legKey` ON `${TABLE_NAME}` (`legKey`)"
+          }
+        ]
+      },
+      {
+        "tableName": "fee_schedule",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `segment` TEXT NOT NULL, `effectiveFromEpochDay` INTEGER NOT NULL, `brokeragePerOrderPaise` INTEGER NOT NULL, `sttSellPpb` INTEGER NOT NULL, `exchangePpb` INTEGER NOT NULL, `sebiPpb` INTEGER NOT NULL, `stampBuyPpb` INTEGER NOT NULL, `ipftPpb` INTEGER NOT NULL, `gstPpb` INTEGER NOT NULL, `sourceNote` TEXT NOT NULL, `createdAtMillis` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "segment",
+            "columnName": "segment",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "effectiveFromEpochDay",
+            "columnName": "effectiveFromEpochDay",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "brokeragePerOrderPaise",
+            "columnName": "brokeragePerOrderPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sttSellPpb",
+            "columnName": "sttSellPpb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "exchangePpb",
+            "columnName": "exchangePpb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sebiPpb",
+            "columnName": "sebiPpb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stampBuyPpb",
+            "columnName": "stampBuyPpb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ipftPpb",
+            "columnName": "ipftPpb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gstPpb",
+            "columnName": "gstPpb",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceNote",
+            "columnName": "sourceNote",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtMillis",
+            "columnName": "createdAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_fee_schedule_segment_effectiveFromEpochDay",
+            "unique": true,
+            "columnNames": [
+              "segment",
+              "effectiveFromEpochDay"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_fee_schedule_segment_effectiveFromEpochDay` ON `${TABLE_NAME}` (`segment`, `effectiveFromEpochDay`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e58d104ddbf8308979fb28dddb49adbb')"
+    ]
+  }
+}

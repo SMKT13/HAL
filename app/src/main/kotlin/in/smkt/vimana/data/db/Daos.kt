@@ -51,6 +51,20 @@ interface TransactionDao {
         return added
     }
 
+    @Query("SELECT id FROM transactions WHERE source = 'SAMPLE' AND voided = 0")
+    suspend fun activeSampleIds(): List<Long>
+
+    /** "Clear samples": voids every SAMPLE row (audited, history kept). Never touches MANUAL, CSV or BROKER rows. */
+    @Transaction
+    suspend fun clearSamples(now: Long): Int {
+        val ids = activeSampleIds()
+        ids.forEach { id ->
+            markVoided(id, CLEAR_SAMPLES_REASON)
+            audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "VOID", detail = CLEAR_SAMPLES_REASON))
+        }
+        return ids.size
+    }
+
     @Transaction
     suspend fun voidWithAudit(id: Long, reason: String, now: Long): Boolean {
         require(reason.isNotBlank()) { "A reason is required to void a transaction" }
@@ -325,5 +339,93 @@ interface SignalTakeDao {
             voidTake(it.id)
             audit(AuditEntryEntity(atMillis = now, entity = "signal_take", entityId = it.id, action = "VOID", detail = "removed"))
         }
+    }
+}
+
+
+const val CLEAR_SAMPLES_REASON = "Cleared sample data"
+
+@Dao
+interface PriceAlertDao {
+    @Query("SELECT * FROM price_alerts WHERE voided = 0 ORDER BY createdAtMillis, id")
+    fun observeActive(): Flow<List<PriceAlertEntity>>
+
+    @Query("SELECT * FROM price_alerts WHERE voided = 0 ORDER BY createdAtMillis, id")
+    suspend fun active(): List<PriceAlertEntity>
+
+    @Query("SELECT * FROM price_alerts WHERE id = :id")
+    suspend fun byId(id: Long): PriceAlertEntity?
+
+    @Insert
+    suspend fun insert(a: PriceAlertEntity): Long
+
+    @Query("UPDATE price_alerts SET voided = 1, voidReason = :reason WHERE id = :id AND voided = 0")
+    suspend fun markVoided(id: Long, reason: String): Int
+
+    @Query("UPDATE price_alerts SET firedAtMillis = :at WHERE id = :id AND firedAtMillis IS NULL AND voided = 0")
+    suspend fun markFired(id: Long, at: Long): Int
+
+    @Query("UPDATE price_alerts SET orphanedAtMillis = :at, orphanReason = :reason WHERE id = :id AND orphanedAtMillis IS NULL AND voided = 0")
+    suspend fun markOrphaned(id: Long, at: Long, reason: String): Int
+
+    @Insert
+    suspend fun audit(e: AuditEntryEntity): Long
+
+    /** Creates an alert, or replaces [replacing] (void + insert). Atomic and audited. */
+    @Transaction
+    suspend fun save(a: PriceAlertEntity, replacing: Long?, now: Long): Long {
+        if (replacing != null && markVoided(replacing, "edited") == 1) {
+            audit(AuditEntryEntity(atMillis = now, entity = "price_alert", entityId = replacing, action = "VOID", detail = "edited"))
+        }
+        val id = insert(a.copy(id = 0, createdAtMillis = now, replacesId = replacing, firedAtMillis = null, orphanedAtMillis = null, orphanReason = null))
+        audit(AuditEntryEntity(atMillis = now, entity = "price_alert", entityId = id, action = "CREATE",
+            detail = "${a.watchKey} ${a.direction} ${a.levelPaise}p for leg ${a.legKey}"))
+        return id
+    }
+
+    @Transaction
+    suspend fun remove(id: Long, now: Long): Boolean {
+        val changed = markVoided(id, "removed") == 1
+        if (changed) audit(AuditEntryEntity(atMillis = now, entity = "price_alert", entityId = id, action = "VOID", detail = "removed"))
+        return changed
+    }
+
+    /** Flags an alert whose leg was closed or changed. Audited; the alert stays visible. */
+    @Transaction
+    suspend fun flagOrphan(id: Long, reason: String, now: Long): Boolean {
+        val changed = markOrphaned(id, now, reason) == 1
+        if (changed) audit(AuditEntryEntity(atMillis = now, entity = "price_alert", entityId = id, action = "ORPHAN", detail = reason))
+        return changed
+    }
+}
+
+@Dao
+interface FeeScheduleDao {
+    @Query("SELECT * FROM fee_schedule ORDER BY segment, effectiveFromEpochDay")
+    suspend fun all(): List<FeeScheduleEntity>
+
+    @Query("SELECT * FROM fee_schedule ORDER BY segment, effectiveFromEpochDay")
+    fun observeAll(): Flow<List<FeeScheduleEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnoringDuplicates(rows: List<FeeScheduleEntity>): List<Long>
+
+    @Insert
+    suspend fun audit(e: AuditEntryEntity): Long
+
+    /** Adds rates that start on a new date (existing dates are kept as they are). Audited. */
+    @Transaction
+    suspend fun addWithAudit(rows: List<FeeScheduleEntity>, now: Long): Int {
+        val ids = insertIgnoringDuplicates(rows.map { it.copy(id = 0, createdAtMillis = now) })
+        var added = 0
+        ids.forEachIndexed { i, id ->
+            if (id > 0) {
+                added++
+                val r = rows[i]
+                audit(AuditEntryEntity(atMillis = now, entity = "fee_schedule", entityId = id, action = "CREATE",
+                    detail = "${r.segment} from day ${r.effectiveFromEpochDay}: ${r.sourceNote}"))
+            }
+        }
+        return added
     }
 }

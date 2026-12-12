@@ -154,6 +154,9 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
      * Removes the current open cycle of a position (audited, atomic). If the cycle contains trades
      * that booked realised P&L, [confirmRealising] must be true, because voiding them changes realised figures.
      */
+    /** Voids every SAMPLE transaction (audited). Real MANUAL, CSV and BROKER rows are never touched. Returns how many. */
+    suspend fun clearSamples(): Int = db.transactions().clearSamples(System.currentTimeMillis())
+
     suspend fun removePosition(plan: RemovalPlan, reason: String, confirmRealising: Boolean): Int {
         require(plan.realising.isEmpty() || confirmRealising) { "Confirm removal of trades that booked P&L" }
         return db.transactions().voidTradesWithAudit(plan.trades.map { it.id }, reason, now())

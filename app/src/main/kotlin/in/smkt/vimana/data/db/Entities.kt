@@ -28,7 +28,7 @@ data class TransactionEntity(
     val kind: String,
     val notes: String,
     val tradePlanId: Long?,
-    /** MANUAL, CSV or BROKER. */
+    /** MANUAL, CSV, BROKER or SAMPLE. SAMPLE rows are demo data: never mixed into real totals, removable with "Clear samples". */
     val source: String,
     /** Broker trade id or CSV row hash, used to prevent duplicate imports. Null for manual entries. */
     val externalRef: String?,
@@ -225,6 +225,15 @@ data class SignalEntity(
     val completeness: Double? = null,
     val note: String? = null,
     val lockedAtMillis: Long? = null,
+    // Added in DB v7 (Trade Tracker audit). Null on rows scored before v7; locked rows are never back-filled.
+    /** First bar time at which price passed T1 (one tick through). */
+    val t1HitAtMillis: Long? = null,
+    /** Most favourable / most adverse price move after entry, in paise per unit (positive = in favour). */
+    val mfePaise: Long? = null,
+    val maePaise: Long? = null,
+    /** Statutory charges + brokerage for one lot round trip, and slippage, both in paise. costPaise = fees + slippage. */
+    val feesPaise: Long? = null,
+    val slippagePaise: Long? = null,
 )
 
 
@@ -245,4 +254,55 @@ data class SignalTakeEntity(
     val createdAtMillis: Long,
     val voided: Boolean = false,
     val replacesId: Long? = null,
+)
+
+
+/**
+ * A spot price alert linked to one position leg ([legKey] = the leg's instrument key). Insert-only:
+ * an edit voids the old row and inserts a new one. When the leg is closed or changed the alert is
+ * flagged ([orphanedAtMillis]) rather than deleted, so the owner sees it no longer matches. Added in DB v7.
+ */
+@Entity(tableName = "price_alerts", indices = [Index("legKey")])
+data class PriceAlertEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val legKey: String,
+    val underlying: String,
+    /** Instrument whose last price is watched (normally the underlying's spot). */
+    val watchKey: String,
+    /** ABOVE or BELOW. */
+    val direction: String,
+    val levelPaise: Long,
+    val note: String,
+    /** Open quantity of the leg (signed, buy positive) when the alert was set; a later change flags the alert. */
+    val legQuantityAtCreate: Int,
+    val createdAtMillis: Long,
+    val firedAtMillis: Long? = null,
+    val orphanedAtMillis: Long? = null,
+    val orphanReason: String? = null,
+    val voided: Boolean = false,
+    val voidReason: String? = null,
+    val replacesId: Long? = null,
+)
+
+/**
+ * Dated F&O charge rates. Rates are parts per billion of turnover (1% = 10,000,000). The row with the
+ * latest [effectiveFromEpochDay] on or before a trade day applies, so old results keep the rates of
+ * their day. Insert-only; added in DB v7.
+ */
+@Entity(tableName = "fee_schedule", indices = [Index(value = ["segment", "effectiveFromEpochDay"], unique = true)])
+data class FeeScheduleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** FUT or OPT. */
+    val segment: String,
+    val effectiveFromEpochDay: Long,
+    val brokeragePerOrderPaise: Long,
+    val sttSellPpb: Long,
+    val exchangePpb: Long,
+    val sebiPpb: Long,
+    val stampBuyPpb: Long,
+    val ipftPpb: Long,
+    val gstPpb: Long,
+    /** Where the numbers came from, shown on tap. */
+    val sourceNote: String,
+    val createdAtMillis: Long,
 )

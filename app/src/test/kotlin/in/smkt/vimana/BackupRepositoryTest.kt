@@ -94,6 +94,27 @@ class BackupRepositoryTest {
         assertEquals(509000L, db.signalTakes().active(id).single().exitPaise)
     }
 
+    @Test fun priceAlertsChargeRatesAndSlippageSurviveARestore() = runTest {
+        val alertId = db.priceAlerts().save(`in`.smkt.vimana.data.db.PriceAlertEntity(legKey = "HAL:FUTURE:$expiry", underlying = "HAL",
+            watchKey = "NSE_EQ|HAL", direction = "BELOW", levelPaise = 480000, note = "stop", legQuantityAtCreate = 150, createdAtMillis = 0), null, 1)
+        db.priceAlerts().flagOrphan(alertId, "Leg closed", 2)
+        `in`.smkt.vimana.data.ChargesRepository(db) { 1L }.ensureSeeded()
+        val settings = SettingsRepository(ApplicationProvider.getApplicationContext())
+        settings.setSlippageTicks(3)
+        val file = backup.export(pw, "test")
+        db.openHelper.writableDatabase.execSQL("DELETE FROM price_alerts")
+        db.openHelper.writableDatabase.execSQL("DELETE FROM fee_schedule")
+        settings.setSlippageTicks(1)
+        val (preview, root) = backup.read(file, pw)
+        assertEquals(1, preview.counts["price_alerts"])
+        assertEquals(`in`.smkt.vimana.core.charges.FeeRates.DEFAULTS.size, preview.counts["fee_schedule"])
+        backup.restore(root)
+        val a = db.priceAlerts().active().single()
+        assertEquals(480000L, a.levelPaise); assertEquals("Leg closed", a.orphanReason)
+        assertEquals(`in`.smkt.vimana.core.charges.FeeRates.DEFAULTS.size, db.feeSchedule().all().size)
+        assertEquals(3, settings.settings.first().slippageTicks)
+    }
+
     @Test fun wrongPasswordChangesNothing() = runTest {
         portfolio.import(csv)
         val file = backup.export(pw, "test")

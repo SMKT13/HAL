@@ -43,12 +43,13 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         /** Order matters for restore (parents first). */
         val TABLES = listOf(
             "transactions", "realised_adjustments", "trade_plans", "journal_entries", "audit_log", "announcements", "chat_messages",
-            "signals", "signal_takes",
+            "signals", "signal_takes", "price_alerts", "fee_schedule",
         )
         val LABELS = mapOf(
             "transactions" to "Transactions", "realised_adjustments" to "Historical P&L entries", "trade_plans" to "Trade plans",
             "journal_entries" to "Journal notes", "audit_log" to "Audit entries", "announcements" to "News items", "chat_messages" to "Ask Vimana messages",
             "signals" to "Signal ledger", "signal_takes" to "Your signal trades",
+            "price_alerts" to "Price alerts", "fee_schedule" to "Charge rates",
         )
     }
 
@@ -64,6 +65,7 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
                 s.monthlyLossCapPaise?.let { put("monthlyLossCapPaise", it) }
                 s.recoveryTargetEpochDay?.let { put("recoveryTargetEpochDay", it) }
                 put("signalCostPaise", s.signalCostPaise)
+                put("slippageTicks", s.slippageTicks)
             })
             put("tables", buildJsonObject { TABLES.forEach { t -> put(t, dumpTable(t)) } })
         }
@@ -150,5 +152,6 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         str("monthlyLossCapPaise")?.toLongOrNull()?.let { settings.setMonthlyLossCap(it) }
         str("recoveryTargetEpochDay")?.toLongOrNull()?.let { settings.setRecoveryTarget(it) }
         str("signalCostPaise")?.toLongOrNull()?.let { settings.setSignalCost(it) }
+        str("slippageTicks")?.toIntOrNull()?.let { settings.setSlippageTicks(it) }
     }
 }

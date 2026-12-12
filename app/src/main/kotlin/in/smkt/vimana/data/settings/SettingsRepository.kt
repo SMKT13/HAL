@@ -33,7 +33,12 @@ data class AppSettings(
     val recoveryTargetEpochDay: Long? = null,
     /** Estimated charges per signal round trip, in paise, deducted when a signal result is locked. 0 = before charges. */
     val signalCostPaise: Long = 0,
+    /** Slippage assumed per side when scoring ideas, in ticks (0.05 each). Default 1; 0 = none. */
+    val slippageTicks: Int = DEFAULT_SLIPPAGE_TICKS,
 )
+
+const val DEFAULT_SLIPPAGE_TICKS = 1
+const val MAX_SLIPPAGE_TICKS = 20
 
 const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
@@ -56,6 +61,7 @@ class SettingsRepository(private val context: Context) {
         val lossCap = androidx.datastore.preferences.core.longPreferencesKey("monthly_loss_cap_paise")
         val target = androidx.datastore.preferences.core.longPreferencesKey("recovery_target_epoch_day")
         val signalCost = androidx.datastore.preferences.core.longPreferencesKey("signal_cost_paise")
+        val slippage = androidx.datastore.preferences.core.intPreferencesKey("slippage_ticks")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -74,6 +80,7 @@ class SettingsRepository(private val context: Context) {
             monthlyLossCapPaise = p[K.lossCap]?.takeIf { it > 0 },
             recoveryTargetEpochDay = p[K.target],
             signalCostPaise = p[K.signalCost]?.coerceAtLeast(0) ?: 0,
+            slippageTicks = p[K.slippage]?.coerceIn(0, MAX_SLIPPAGE_TICKS) ?: DEFAULT_SLIPPAGE_TICKS,
         )
     }
 
@@ -95,6 +102,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSignalCost(paise: Long) = context.dataStore.edit {
         if (paise <= 0) it.remove(K.signalCost) else it[K.signalCost] = paise
     }
+    suspend fun setSlippageTicks(ticks: Int) = context.dataStore.edit { it[K.slippage] = ticks.coerceIn(0, MAX_SLIPPAGE_TICKS) }
     suspend fun setRecoveryTarget(epochDay: Long?) = context.dataStore.edit {
         if (epochDay == null) it.remove(K.target) else it[K.target] = epochDay
     }

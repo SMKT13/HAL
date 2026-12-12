@@ -39,6 +39,7 @@ class AppContainer(
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
     val market by lazy { MarketDataRepository(database, upstox) }
     val signals by lazy { `in`.smkt.vimana.data.SignalRepository(database, { settings.settings.first().signalCostPaise }) }
+    val charges by lazy { `in`.smkt.vimana.data.ChargesRepository(database) }
     private val refreshLock = Mutex()
     @Volatile private var lastLiveAlertCheck = 0L
     val alerts by lazy {

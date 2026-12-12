@@ -1,5 +1,11 @@
 # Changelog
 
+
+## Unreleased (Briefings, Trade Tracker, F&O Positions: step 1 of 5)
+- Database v7 (additive migration): signal audit columns (T1 hit time, MFE, MAE, fees, slippage); `price_alerts` (linked to a position leg, edits void and replace, orphan flag, all audited); `fee_schedule` (dated NSE F&O rates, seeded with STT before and after 1 Apr 2026 and ₹20 per order brokerage).
+- SAMPLE transaction source and "clear samples" (voids sample rows only, audited).
+- Slippage setting (ticks per side, default 1).
+- Backups now include price alerts, charge rates and the slippage setting.
 ## 0.21.1 (2026-12-12)
 - Fix: backups did not include the signal ledger, your signal trades or the charges-per-trade setting, so a restore on a new phone would lose the forward test. Now included (regression test).
 - Fix: a live (paper) signal was scored from the minute after the break even when the app only found it on a later refresh, counting fills you could not have taken. It now starts when found (regression test).
