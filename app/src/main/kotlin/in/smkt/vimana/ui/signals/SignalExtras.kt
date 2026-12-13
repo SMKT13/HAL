@@ -138,7 +138,7 @@ internal fun LiveCard(l: `in`.smkt.vimana.core.signals.LiveBriefing) {
         ValueRow("VWAP", l.vwap?.let { "${rs(it)} · price ${if (l.last >= it) "above" else "below"}" })
         ValueRow("Opening range 09:15–09:30", if (!l.openingRangeDone) "Forming" else "${rs(l.openingLow!!)} – ${rs(l.openingHigh!!)}")
         ValueRow("OI change vs yesterday", l.oiChange?.let { (if (it >= 0) "+" else "−") + IndianFormat.group(kotlin.math.abs(it)) })
-        ValueRow("ATM IV change today", l.ivChange?.let { String.format(java.util.Locale.ROOT, "%+.1f pts", it) })
+        ValueRow("ATM IV change today", l.ivChange?.let { `in`.smkt.vimana.core.money.IndianFormat.signed(it, 1) + " pts" })
         if (l.breaks.isEmpty()) Text("No pivot level crossed yet today.", style = MaterialTheme.typography.bodySmall)
         l.breaks.forEach {
             val at = it.time.atZone(IST).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))

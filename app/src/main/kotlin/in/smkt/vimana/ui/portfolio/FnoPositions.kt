@@ -39,7 +39,7 @@ internal fun sourceLabel(sources: Set<String>) = sources.joinToString(" + ") {
     when (it) { "BROKER" -> "Broker"; "CSV" -> "Manual (CSV)"; "SAMPLE" -> "Sample"; else -> "Manual" }
 }.ifEmpty { "Manual" }
 
-internal fun deltaText(d: Double?) = d?.let { String.format(Locale.ROOT, "%+.1f", it) }
+internal fun deltaText(d: Double?) = d?.let { `in`.smkt.vimana.core.money.IndianFormat.signed(it, 1) }
 
 /** Net delta of the HAL legs, and margin status. */
 @Composable
@@ -48,9 +48,9 @@ internal fun ExposureCard(p: PortfolioState) {
     SectionCard("Exposure") {
         val lot = p.legs.firstOrNull()?.position?.instrument?.lotSize ?: 1
         ValueRow("Net delta (HAL units)", deltaText(p.netDelta) ?: "Unavailable")
-        p.netDelta?.let { ValueRow("Net delta (lots of $lot)", String.format(Locale.ROOT, "%+.2f", it / lot)) }
+        p.netDelta?.let { ValueRow("Net delta (lots of $lot)", `in`.smkt.vimana.core.money.IndianFormat.signed(it / lot)) }
         Note("Sum of each leg's delta × quantity. Futures count 1 per unit; options use Black-76 with the chain's IV. Tap a position for its formula.")
-        ValueRow("Net gamma (per ₹1 move)", p.netGamma?.let { String.format(Locale.ROOT, "%+.4f", it) } ?: "Unavailable")
+        ValueRow("Net gamma (per ₹1 move)", p.netGamma?.let { `in`.smkt.vimana.core.money.IndianFormat.signed(it, 4) } ?: "Unavailable")
         ValueRow("Net theta (₹ per day)", p.netTheta?.let(::rs) ?: "Unavailable")
         ValueRow("Net vega (₹ per vol point)", p.netVega?.let(::rs) ?: "Unavailable")
         Note("Black-76 at rate 0, summed over legs (per-unit value × signed quantity). Theta is one calendar day of decay; vega is a 1-point IV change.")
@@ -67,14 +67,16 @@ internal fun LegDetails(v: LegView) {
     ValueRow("Source", sourceLabel(v.sources))
     ValueRow("Entry (average)", v.entry?.let(IndianFormat::price))
     ValueRow("Mark", v.mark?.let(IndianFormat::price) ?: "No price")
-    val pct = v.mtmPct?.let { String.format(Locale.ROOT, " (%+.2f%%)", it) } ?: ""
+    val pct = v.mtmPct?.let { " (" + `in`.smkt.vimana.core.money.IndianFormat.percent(it) + ")" } ?: ""
     ValueRow("MTM", v.mtm?.let { IndianFormat.rupees(it, showPaise = false, signed = true) + pct },
         v.mtm?.let { pnlColor(it) })
     Note("MTM = (mark − entry) × quantity for a long, reversed for a short; % of the open cost.")
     ValueRow("Delta", deltaText(v.delta) ?: "Unavailable")
     Note(v.deltaFormula)
-    ValueRow("Gamma / theta / vega", if (v.gamma == null) "Unavailable" else
-        String.format(Locale.ROOT, "%+.4f / ₹%+.0f / ₹%+.0f", v.gamma, v.theta ?: 0.0, v.vega ?: 0.0))
+    val fmt = `in`.smkt.vimana.core.money.IndianFormat
+    ValueRow("Gamma / theta / vega", v.gamma?.let {
+        fmt.signed(it, GAMMA_DECIMALS) + " / ₹" + fmt.signed(v.theta ?: 0.0, 0) + " / ₹" + fmt.signed(v.vega ?: 0.0, 0)
+    } ?: "Unavailable")
     Note(v.greeksFormula)
 }
 
@@ -112,7 +114,7 @@ internal fun maxProfit(p: PortfolioState) = `in`.smkt.vimana.core.risk.ExpiryPay
 @Composable
 internal fun LegLine(p: PortfolioState, key: String) {
     val l = p.legs.firstOrNull { it.position.instrument.key == key } ?: return
-    Text(listOfNotNull(sourceLabel(l.sources), l.mtmPct?.let { String.format(Locale.ROOT, "%+.2f%%", it) }, deltaText(l.delta)?.let { "Δ $it" })
+    Text(listOfNotNull(sourceLabel(l.sources), l.mtmPct?.let { `in`.smkt.vimana.core.money.IndianFormat.percent(it) }, deltaText(l.delta)?.let { "Δ $it" })
         .joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -166,7 +168,7 @@ internal fun AlertDialog(legLabel: String, onDismiss: () -> Unit, onSave: (Boole
                 OutlinedTextField(price, { price = it }, label = { Text("HAL price (₹)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                error?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
             }
         },
         confirmButton = { TextButton(onClick = { error = onSave(above, price, note) }) { Text("Save") } },
@@ -175,4 +177,6 @@ internal fun AlertDialog(legLabel: String, onDismiss: () -> Unit, onSave: (Boole
 }
 
 private const val PAISE = 100.0
+private const val GAMMA_DECIMALS = 4
 private fun rs(x: Double) = IndianFormat.rupees(Paise(Math.round(x * PAISE)), showPaise = false, signed = true)
+

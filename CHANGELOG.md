@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.0 (2026-12-13): Equity Desk integration, step 7 of 7 (polish)
+- Tabular figures on every text style, so prices, Greeks and P&L line up in columns.
+- Negative numbers now use a true minus sign (−) everywhere, and gains carry an explicit +. Greeks, deltas, % changes and points all go through one Indian-format helper.
+- Error and warning messages on the new screens (lab, AI briefing, manual ideas, alerts, rollover, trade and plan dialogs, financials) are now announced by TalkBack when they appear. Card titles were already headings.
+- Tablets and wide screens (600 dp and up) get a side navigation rail instead of the bottom bar. Phones are unchanged.
+- No changes to accounting, data or the database.
+
 ## 0.30.0 (2026-12-13): Equity Desk integration, step 6 of 7 (peers and financials)
 - New Defence peers table on Analysis: HAL, BEL, MAZDOCK, SOLARINDS, BDL and COCHINSHIP.
   - Columns: price, 1D %, 1Y %, market cap, P/E and ROE. HAL is highlighted.

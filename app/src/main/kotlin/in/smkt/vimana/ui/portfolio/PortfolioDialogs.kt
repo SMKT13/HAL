@@ -92,7 +92,7 @@ fun TransactionDialog(
                 if (type != "EQ") Field("Lot size", lot, { lot = it }, number = true)
                 Field("Notes", notes, { notes = it })
                 if (reasonRequired) Field("Reason for change (required)", reason, { reason = it })
-                errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                errors.forEach { `in`.smkt.vimana.ui.common.ErrorText(it) }
             }
         },
         confirmButton = {

@@ -77,7 +77,7 @@ internal fun FuturesCards(quotes: Map<String, QuoteEntity>, lotSize: Int?, onTra
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("${names.getOrNull(i) ?: ""} · ${exp.format(EXPIRY)}", style = MaterialTheme.typography.bodyMedium)
-                Text(listOfNotNull(IndianFormat.price(ltp), chg?.let { String.format(Locale.ROOT, "%+.2f%%", it) },
+                Text(listOfNotNull(IndianFormat.price(ltp), chg?.let { `in`.smkt.vimana.core.money.IndianFormat.percent(it) },
                     q.openInterest?.let { "OI ${IndianFormat.compact(it)}" }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

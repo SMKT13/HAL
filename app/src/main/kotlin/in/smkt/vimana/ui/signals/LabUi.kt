@@ -74,7 +74,7 @@ internal fun LabCard(ui: LabUi) {
                     isError = ui.error != null)
             }
         }
-        ui.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        ui.error?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
         Text(note(period, interval), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val p = period
         OutlinedButton(onClick = { if (p == null) ui.runCustom(from, to, interval) else ui.run(p, interval) }, enabled = !ui.running) {
@@ -103,7 +103,7 @@ private fun LabResultView(r: LabResult) {
     val to = r.replay.to
     ValueRow("Result for", "${r.label} · ${r.interval.label}${if (r.spotProxy) " · spot proxy" else " · HAL future"} · rule ${r.replay.rules.id}")
     ValueRow("Period", if (from == null || to == null) null else "${from.format(DAY)} – ${to.format(DAY)}")
-    r.coverageNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    r.coverageNote?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
     ValueRow("Sessions / no-trade days", "${r.replay.sessions} / ${r.replay.noTradeDays}")
     Dashboard.metrics(sc).forEach { MetricRow(it) }
     EquityChart(r.equity)

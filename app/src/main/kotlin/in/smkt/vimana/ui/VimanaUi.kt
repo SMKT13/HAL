@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -56,6 +57,17 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val onTab = Tab.entries.any { it.route == route }
+    // Tablets and landscape foldables (600dp and wider) get a side rail instead of the bottom bar.
+    val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    val wide = with(androidx.compose.ui.platform.LocalDensity.current) { windowWidth.toDp() } >= RAIL_MIN_WIDTH
+    val goTo: (Tab) -> Unit = { tab ->
+        nav.navigate(tab.route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    val isSelected: (Tab) -> Boolean = { tab -> entry?.destination?.hierarchy?.any { it.route == tab.route } == true }
 
     // Aurora backdrop behind every screen; bars and cards are drawn over it.
     androidx.compose.foundation.layout.Box(
@@ -93,19 +105,13 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             )
         },
         bottomBar = {
-            if (onTab) Column {
+            if (onTab && !wide) Column {
                 androidx.compose.material3.HorizontalDivider(color = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.cardBorder)
                 NavigationBar(containerColor = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.barFill, tonalElevation = 0.dp) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
-                        selected = entry?.destination?.hierarchy?.any { it.route == tab.route } == true,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        selected = isSelected(tab),
+                        onClick = { goTo(tab) },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                         label = { Text(tab.label) },
                     )
@@ -113,8 +119,10 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             } }
         },
     ) { padding ->
+        androidx.compose.foundation.layout.Row(Modifier.padding(padding)) {
+        if (onTab && wide) TabRail(isSelected, goTo)
         NavHost(
-            nav, startDestination = Tab.ANALYSIS.route, modifier = Modifier.padding(padding),
+            nav, startDestination = Tab.ANALYSIS.route, modifier = Modifier.weight(1f),
             enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
             exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
         ) {
@@ -134,7 +142,27 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             composable(SETTINGS) { SettingsScreen(factory) }
             composable(NOTIFICATIONS) { NotificationsScreen(factory) }
         }
+        }
     }
+    }
+}
+
+private val RAIL_MIN_WIDTH = 600.dp
+
+@Composable
+private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
+    androidx.compose.material3.NavigationRail(
+        containerColor = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.barFill,
+        modifier = Modifier.testTag("tab_rail"),
+    ) {
+        Tab.entries.forEach { tab ->
+            androidx.compose.material3.NavigationRailItem(
+                selected = isSelected(tab),
+                onClick = { goTo(tab) },
+                icon = { Icon(painterResource(tab.icon), contentDescription = null) },
+                label = { Text(tab.label) },
+            )
+        }
     }
 }
 

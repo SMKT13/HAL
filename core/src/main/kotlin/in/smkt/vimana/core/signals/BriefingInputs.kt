@@ -99,7 +99,7 @@ data class BriefingInputs(
 
         private const val PCT = 100.0
         private fun num(x: Double) = String.format(Locale.ROOT, "%.2f", x)
-        private fun signed(x: Double) = String.format(Locale.ROOT, "%+.2f", x)
+        private fun signed(x: Double) = `in`.smkt.vimana.core.money.IndianFormat.signed(x)
         private fun signedL(x: Long) = if (x > 0) "+$x" else "$x"
     }
 }

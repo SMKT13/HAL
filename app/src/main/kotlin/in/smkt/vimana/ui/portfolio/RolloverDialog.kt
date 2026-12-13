@@ -53,7 +53,7 @@ internal fun RolloverDialog(p: Position, expiries: List<LocalDate>, onDismiss: (
                 Field("Entry price (new expiry)", openPx) { openPx = it }
                 Field("Charges on exit (₹)", closeCh) { closeCh = it }
                 Field("Charges on entry (₹)", openCh) { openCh = it }
-                errors.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                errors.forEach { `in`.smkt.vimana.ui.common.ErrorText(it) }
             }
         },
         confirmButton = {

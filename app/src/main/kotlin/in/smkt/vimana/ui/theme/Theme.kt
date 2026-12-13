@@ -137,17 +137,26 @@ private val Amoled = Dark.copy(
     outlineVariant = Color(0xFF1C2026),
 )
 
+// Tabular figures on every style, so prices, Greeks and P&L line up wherever they appear.
 private val VimanaTypography = Typography().let { t ->
     t.copy(
+        displayLarge = t.displayLarge.tnum(), displayMedium = t.displayMedium.tnum(),
+        headlineLarge = t.headlineLarge.tnum(), headlineMedium = t.headlineMedium.tnum(),
+        bodyLarge = t.bodyLarge.tnum(), bodySmall = t.bodySmall.tnum(),
+        labelLarge = t.labelLarge.tnum(), labelSmall = t.labelSmall.tnum(),
+    ).let { u -> u.copy(
         displaySmall = t.displaySmall.copy(fontWeight = FontWeight.Bold, fontSize = 40.sp, letterSpacing = (-1).sp, fontFeatureSettings = "tnum"),
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-        titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        bodyMedium = t.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-        labelMedium = t.labelMedium.copy(fontWeight = FontWeight.Medium),
-    )
+        headlineSmall = t.headlineSmall.copy(fontFeatureSettings = TNUM, fontWeight = FontWeight.SemiBold, fontSize = 22.sp),
+        titleLarge = t.titleLarge.copy(fontFeatureSettings = TNUM, fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
+        titleMedium = t.titleMedium.copy(fontFeatureSettings = TNUM, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+        titleSmall = t.titleSmall.copy(fontFeatureSettings = TNUM, fontWeight = FontWeight.SemiBold),
+        bodyMedium = t.bodyMedium.copy(fontFeatureSettings = TNUM, fontSize = 14.sp, lineHeight = 20.sp),
+        labelMedium = t.labelMedium.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = TNUM),
+    ) }
 }
+
+private const val TNUM = "tnum"
+private fun TextStyle.tnum() = copy(fontFeatureSettings = TNUM)
 
 private val VimanaShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),

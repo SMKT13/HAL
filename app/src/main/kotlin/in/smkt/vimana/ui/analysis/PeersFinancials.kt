@@ -126,7 +126,7 @@ private fun finFormat(m: FinMetric, x: Double) = when (m.unit) {
 
 private fun width(s: PeerSort) = if (s == PeerSort.SYMBOL) SYMBOL_WIDTH else if (s == PeerSort.MCAP) WIDE else CELL_WIDTH
 
-private fun pct(x: Double?) = x?.let { (if (it > 0) "+" else if (it < 0) "−" else "") + "%.2f%%".format(Locale.ROOT, kotlin.math.abs(it)) }
+private fun pct(x: Double?) = x?.let { `in`.smkt.vimana.core.money.IndianFormat.percent(it) }
 
 /** Revenue, operating profit, margin, PAT and EPS as bar charts, quarterly or annual, with the stale-quarter warning. */
 @Composable
@@ -151,7 +151,7 @@ internal fun FinancialsCard(fundamentals: List<FundamentalEntity>) {
         }
         Text(note(metric), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         `in`.smkt.vimana.core.market.FinancialsFreshness.warning(Financials.latestQuarter(rows), java.time.LocalDate.now(IST))?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            `in`.smkt.vimana.ui.common.ErrorText(it)
         }
     }
 }

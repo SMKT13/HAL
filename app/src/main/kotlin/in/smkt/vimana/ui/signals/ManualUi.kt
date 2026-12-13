@@ -86,7 +86,7 @@ private fun ManualDialog(contract: Instrument, onSave: (ManualIdea) -> Unit, onD
                     Validity.entries.forEach { v -> FilterChip(validity == v, { validity = v }, label = { Text(v.label) }) }
                 }
                 OutlinedTextField(f.note.value, { f.note.value = it.take(NOTE_MAX) }, Modifier.fillMaxWidth(), label = { Text("Note (optional)") })
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                error?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
             }
         },
         confirmButton = {

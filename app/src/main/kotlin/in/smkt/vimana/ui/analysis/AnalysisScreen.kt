@@ -212,7 +212,10 @@ private fun Hero(
     }
 }
 
-private fun signed(x: Double) = (if (x > 0) "+" else if (x < 0) "−" else "") + "₹" + "%,.2f".format(kotlin.math.abs(x))
+private const val PAISE_PER_RUPEE = 100.0
+private fun signed(x: Double) = `in`.smkt.vimana.core.money.IndianFormat.rupees(
+    `in`.smkt.vimana.core.money.Paise(kotlin.math.round(x * PAISE_PER_RUPEE).toLong()), signed = true,
+)
 
 @Composable
 private fun RangeTabs(selected: ChartRange, onRange: (ChartRange) -> Unit) {
