@@ -1,0 +1,30 @@
+package `in`.smkt.vimana
+
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.upstox.RefreshWorker
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZonedDateTime
+
+/** 0.31.1: background refresh skips NSE trading holidays as well as weekends. */
+class RefreshWindowTest {
+    private fun at(date: String, time: String) = ZonedDateTime.of(LocalDate.parse(date), java.time.LocalTime.parse(time), IST)
+    private val holidays = mapOf(LocalDate.parse("2026-12-25") to "Christmas")
+
+    @Test fun tradingDayInsideWindowRuns() = assertTrue(RefreshWorker.isWorkWindow(at("2026-12-24", "10:00"), holidays))
+
+    @Test fun holidaySkipped() = assertFalse(RefreshWorker.isWorkWindow(at("2026-12-25", "10:00"), holidays))
+
+    @Test fun weekendSkippedEvenWithoutHolidayList() = assertFalse(RefreshWorker.isWorkWindow(at("2026-12-26", "10:00"), null))
+
+    @Test fun unknownHolidaysFallBackToWeekdays() = assertTrue(RefreshWorker.isWorkWindow(at("2026-12-25", "10:00"), null))
+
+    @Test fun windowEdges() {
+        assertTrue(RefreshWorker.isWorkWindow(at("2026-12-24", "08:15"), holidays))
+        assertTrue(RefreshWorker.isWorkWindow(at("2026-12-24", "16:30"), holidays))
+        assertFalse(RefreshWorker.isWorkWindow(at("2026-12-24", "08:14"), holidays))
+        assertFalse(RefreshWorker.isWorkWindow(at("2026-12-24", "16:31"), holidays))
+    }
+}

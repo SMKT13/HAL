@@ -421,6 +421,9 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
 private const val CALENDAR_TICK_MS = 30_000L
 
 class PlanViewModel(private val c: AppContainer) : ViewModel() {
+    /** HAL lot size from the latest Upstox option chain; null until one is stored. NSE revises lot sizes. */
+    val lotSize: StateFlow<Int?> = c.database.market().observeLotSize(`in`.smkt.vimana.core.market.MarketKeys.UNDERLYING)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val report: StateFlow<Loadable<`in`.smkt.vimana.core.planning.PlanningReport>> = c.planning.report
         .map<`in`.smkt.vimana.core.planning.PlanningReport, Loadable<`in`.smkt.vimana.core.planning.PlanningReport>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)

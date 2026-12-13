@@ -80,6 +80,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit) {
     val vm: PlanViewModel = viewModel(factory = factory)
     val state by vm.report.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val liveLot by vm.lotSize.collectAsStateWithLifecycle()
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
     var settingLoss by rememberSaveable { mutableStateOf(false) }
@@ -100,6 +101,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit) {
                 onEditCap = { editCap = true },
                 onEditTarget = { editTarget = true },
                 onExplain = { vm.prefillAsk(EXPLAIN_QUESTION); onExplain() },
+                liveLot = liveLot,
                 events = st?.summary?.realisedEvents.orEmpty(),
             )
         }
@@ -133,6 +135,7 @@ fun PlanContent(
     onEditTarget: () -> Unit,
     onExplain: () -> Unit,
     events: List<`in`.smkt.vimana.core.accounting.RealisedEvent> = emptyList(),
+    liveLot: Int? = null,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -146,7 +149,7 @@ fun PlanContent(
             RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false, events = events) { PaceRows(r, onEditTarget) }
         }
         item { ZonesCard(r) }
-        item { SizeCheckCard() }
+        item { SizeCheckCard(liveLot) }
         item {
             OutlinedButton(onClick = onExplain, modifier = Modifier.fillMaxWidth()) { Text("Explain with Ask Vimana") }
             Text("Opens Ask with a question ready. Nothing is sent until you press Send, and Ask asks before sharing your portfolio.",
@@ -276,11 +279,13 @@ private fun ZonesCard(r: PlanningReport) {
 }
 
 @Composable
-private fun SizeCheckCard() {
+private fun SizeCheckCard(liveLot: Int?) {
     var entry by rememberSaveable { mutableStateOf("") }
     var stop by rememberSaveable { mutableStateOf("") }
     var lots by rememberSaveable { mutableStateOf("1") }
-    var lotSize by rememberSaveable { mutableStateOf("150") }
+    var lotSize by rememberSaveable { mutableStateOf("") }
+    // Filled from Upstox once known, unless you have typed your own value.
+    androidx.compose.runtime.LaunchedEffect(liveLot) { if (lotSize.isBlank() && liveLot != null) lotSize = liveLot.toString() }
     var premium by rememberSaveable { mutableStateOf("") }
     var hedgeQty by rememberSaveable { mutableStateOf("") }
     var long by rememberSaveable { mutableStateOf(true) }
@@ -302,6 +307,14 @@ private fun SizeCheckCard() {
             Num("Lots", lots, Modifier.weight(1f), decimal = false) { lots = it }
             Num("Lot size", lotSize, Modifier.weight(1f), decimal = false) { lotSize = it }
         }
+        Text(
+            when {
+                liveLot == null -> "Lot size not loaded yet. Refresh on Analysis, or type it."
+                lotSize == liveLot.toString() -> "Lot size $liveLot, from Upstox."
+                else -> "Upstox lot size is $liveLot; you entered your own."
+            },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Num("Put premium ₹", premium, Modifier.weight(1f)) { premium = it }
             Num("Put qty", hedgeQty, Modifier.weight(1f), decimal = false) { hedgeQty = it }

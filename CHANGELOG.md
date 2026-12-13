@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.31.1 (2026-12-13): fixes (feature freeze)
+- Background refresh now skips NSE trading holidays as well as weekends. Until the holiday list is loaded, only weekends are skipped. The code comment now matches the real window, 08:15 to 16:30.
+- Plan, Size check: the lot size fills in from the latest Upstox option chain instead of a fixed 150, and says where it came from. You can still type your own.
+- The APK now ships ARM libraries only (arm64-v8a, armeabi-v7a), dropping about 4.5 MB of x86 libraries that phones don't use.
+- No changes to accounting, data or the database.
+
 ## 0.31.0 (2026-12-13): Equity Desk integration, step 7 of 7 (polish)
 - Tabular figures on every text style, so prices, Greeks and P&L line up in columns.
 - Negative numbers now use a true minus sign (−) everywhere, and gains carry an explicit +. Greeks, deltas, % changes and points all go through one Indian-format helper.

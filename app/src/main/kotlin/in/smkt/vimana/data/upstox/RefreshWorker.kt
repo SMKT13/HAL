@@ -10,19 +10,21 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import `in`.smkt.vimana.VimanaApp
 import `in`.smkt.vimana.data.IST
+import kotlinx.coroutines.flow.first
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * Background refresh every 15 minutes (the WorkManager minimum) during NSE hours on weekdays.
- * Outside market hours it does nothing, so it costs almost no battery or data.
+ * Background refresh every 15 minutes (the WorkManager minimum), 08:15 to 16:30 on NSE trading days.
+ * On weekends, exchange holidays and outside that window it does nothing, so it costs almost no battery or data.
  */
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val c = (applicationContext as VimanaApp).container
-        if (!isWorkWindow(ZonedDateTime.now(IST))) return Result.success()
+        val holidays = c.settings.settings.first().holidays
+        if (!isWorkWindow(ZonedDateTime.now(IST), holidays)) return Result.success()
         c.refreshNow(includeSlow = false)
         return Result.success()
     }
@@ -33,9 +35,13 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         /** End of the post-market briefing window. */
         private val WORK_TO: LocalTime = LocalTime.parse("16:30")
 
-        /** Background refresh window: from 08:30 so the pre-market signal can be issued, until 15:45. */
-        fun isWorkWindow(t: ZonedDateTime): Boolean =
-            t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY &&
+        /**
+         * Background refresh window: 08:15 (so the pre-market idea can be issued) to 16:30 (end of the
+         * post-market briefing), on NSE trading days only. Until the holiday list is loaded
+         * ([holidays] null), only weekends are skipped.
+         */
+        fun isWorkWindow(t: ZonedDateTime, holidays: Map<java.time.LocalDate, String>? = null): Boolean =
+            `in`.smkt.vimana.core.market.MarketCalendar.isTradingDay(t.toLocalDate(), holidays) &&
                 !t.toLocalTime().isBefore(WORK_FROM) && !t.toLocalTime().isAfter(WORK_TO)
 
         fun isMarketWindow(t: ZonedDateTime): Boolean =

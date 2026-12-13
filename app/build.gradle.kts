@@ -8,6 +8,10 @@ plugins {
 }
 
 android {
+    lint {
+        // ARM-only on purpose (phones); x86 ChromeOS devices are not a target.
+        disable += "ChromeOsAbiSupport"
+    }
     namespace = "in.smkt.vimana"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
@@ -17,8 +21,10 @@ android {
         applicationId = "in.smkt.vimana"
         minSdk = 24
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.31.0"
+        versionCode = 40
+        versionName = "0.31.1"
+        // Phones only: ARM builds. Drops the x86/x86_64 SQLCipher libraries (about 4.5 MB) that only emulators use.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
