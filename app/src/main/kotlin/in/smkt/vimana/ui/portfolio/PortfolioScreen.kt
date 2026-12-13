@@ -470,6 +470,8 @@ internal fun RecoveryCard(
     onSet: () -> Unit,
     /** False where a summary strip already shows what is left and the progress. */
     showHeadline: Boolean = true,
+    /** Realised events for the CSV export; the button is hidden when empty. */
+    events: List<`in`.smkt.vimana.core.accounting.RealisedEvent> = emptyList(),
     extra: @Composable () -> Unit = {},
 ) {
     SectionCard("Loss recovery", trailing = r.startDate?.let { "since $it" }) {
@@ -484,11 +486,19 @@ internal fun RecoveryCard(
             add { m -> StatTile("Recovered so far", IndianFormat.rupees(r.recoveredSoFar, showPaise = false, signed = true), m) }
             add { m -> StatTile("If open trades closed now", r.remainingIncludingOpen?.let { if (it.value == 0L) "Zero left" else "${rs(it)} left" }, m) }
             r.averageMonthly?.let { a -> add { m -> StatTile("Average per month", IndianFormat.rupees(a, showPaise = false, signed = true), m) } }
+            add { m -> StatTile("Peak lifetime drawdown", rs(r.peakDrawdown), m) }
+            add { m -> StatTile("Net lifetime P&L (incl. open)", r.lifetimeNet?.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, m) }
         })
+        Note("Peak drawdown: largest fall of cumulative realised P&L from its high point (starting at ₹0), in date order.")
         PaceNotes(r)
         if (r.monthly.isNotEmpty()) MonthlyBars(r.monthly)
         extra()
         TextButton(onClick = onSet) { Text(if (r.startingLoss.value > 0) "Update lifetime loss" else "Set lifetime loss") }
+        if (events.isNotEmpty()) {
+            `in`.smkt.vimana.ui.common.CsvExportButton("Export recovery entries (CSV)", "vimana-recovery-${java.time.LocalDate.now()}.csv") {
+                `in`.smkt.vimana.data.export.CsvExports.recovery(events)
+            }
+        }
     }
 }
 

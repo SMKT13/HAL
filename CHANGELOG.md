@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.27.0 (2026-12-13): Equity Desk integration, step 3 of 7 (recovery planner, CSV export)
+- Loss recovery now shows the peak lifetime drawdown: the largest fall of cumulative realised P&L from its high point, starting at ₹0. It also shows net lifetime P&L including open positions.
+- The target pace adds a per-trading-day figure (about 21 sessions a month) next to the monthly amount.
+- CSV export through the system file picker, so you can save to Drive, Downloads or similar:
+  - Realised ledger (Portfolio)
+  - Recovery entries with a running lifetime total (Plan)
+  - Signal tracker ledger (Signals)
+- Every CSV starts with a UTF-8 BOM and uses CRLF line endings. Cells starting with = + - @ tab or CR are prefixed with an apostrophe so spreadsheets can't run them as formulas. Plain numbers such as -1500.50 stay as numbers.
+
 ## 0.26.0 (2026-12-13): Equity Desk integration, step 2 of 7 (Greeks, rollover, payoff, daily P&L)
 - The Exposure card shows net gamma, theta (₹ per day) and vega (₹ per volatility point) alongside delta. These use Black-76 at rate 0, with formulas in each position sheet. It also shows premium paid for open long options and futures notional at entry.
 - Fixed: options in a later expiry now take their IV from that expiry's chain. Before, only the nearest chain was used, so their delta showed as Unavailable.

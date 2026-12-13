@@ -100,6 +100,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit) {
                 onEditCap = { editCap = true },
                 onEditTarget = { editTarget = true },
                 onExplain = { vm.prefillAsk(EXPLAIN_QUESTION); onExplain() },
+                events = st?.summary?.realisedEvents.orEmpty(),
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -131,6 +132,7 @@ fun PlanContent(
     onEditCap: () -> Unit,
     onEditTarget: () -> Unit,
     onExplain: () -> Unit,
+    events: List<`in`.smkt.vimana.core.accounting.RealisedEvent> = emptyList(),
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -141,7 +143,7 @@ fun PlanContent(
         item { ActionsCard(r.actions) }
         item { TodayCard(r, onEditCap) }
         if (recovery != null) item {
-            RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false) { PaceRows(r, onEditTarget) }
+            RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false, events = events) { PaceRows(r, onEditTarget) }
         }
         item { ZonesCard(r) }
         item { SizeCheckCard() }
@@ -197,7 +199,12 @@ private fun RecoveryStrip(r: PlanningReport, recovery: LossRecovery?) {
 @Composable
 private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit) {
     val g = r.gap
-    g.neededPerMonth?.let { ValueRow("Needed per month to target", rs(it)) }
+    g.neededPerMonth?.let {
+        ValueRow("Needed per month to target", rs(it))
+        val perSession = Paise((it.value + `in`.smkt.vimana.core.accounting.RecoveryPlanner.SESSIONS_PER_MONTH - 1) /
+            `in`.smkt.vimana.core.accounting.RecoveryPlanner.SESSIONS_PER_MONTH)
+        ValueRow("Per trading day (≈21 a month)", rs(perSession))
+    }
     g.monthsToTarget?.let { ValueRow("Months to target", "$it") }
     Text("Pace is simple division of what is left; it is not a forecast.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

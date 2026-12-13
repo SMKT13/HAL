@@ -33,6 +33,10 @@ data class LossRecovery(
     val averageMonthly: Paise?,
     /** Months to zero at [averageMonthly]; null if the average is not positive or nothing remains. */
     val monthsAtAverage: Int?,
+    /** Largest fall from a running peak of lifetime realised P&L (see [RecoveryPlanner.peakDrawdown]). */
+    val peakDrawdown: Paise = Paise.ZERO,
+    /** Lifetime net including open positions at current prices; null when a price is missing. */
+    val lifetimeNet: Paise? = null,
 ) {
     val goalReached: Boolean get() = remainingRealised.value == 0L && (startingLoss.value > 0 || recoveredSoFar.value != 0L)
 
@@ -58,7 +62,8 @@ data class LossRecovery(
             val monthly = months.map { it to (byMonth[it] ?: Paise.ZERO) }
             val avg = if (monthly.isEmpty()) null else Paise(monthly.sumOf { it.second.value } / monthly.size)
             val monthsAt = if (avg != null && avg.value > 0 && remaining.value > 0) ((remaining.value + avg.value - 1) / avg.value).toInt() else null
-            return LossRecovery(startingLoss, startDate, recovered, remaining, remainingOpen, progress, monthly, avg, monthsAt)
+            return LossRecovery(startingLoss, startDate, recovered, remaining, remainingOpen, progress, monthly, avg, monthsAt,
+                RecoveryPlanner.peakDrawdown(summary.realisedEvents), summary.lifetimeNet)
         }
     }
 }

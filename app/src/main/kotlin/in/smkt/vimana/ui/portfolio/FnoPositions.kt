@@ -132,6 +132,9 @@ internal fun RealisedCard(p: PortfolioState) {
     if (p.realised.isEmpty()) return
     SectionCard("Realised ledger", trailing = IndianFormat.rupees(Paise(p.realised.sumOf { it.net.value }), showPaise = false, signed = true)) {
         Note("Net = gross − charges for each closing trade, matched by your cost method in the accounting engine.")
+        `in`.smkt.vimana.ui.common.CsvExportButton("Export ledger (CSV)", "vimana-realised-${p.today}.csv") {
+            `in`.smkt.vimana.data.export.CsvExports.realised(p.realised)
+        }
         p.realised.forEach { r ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${r.date} · ${r.kind.label} · ${r.instrumentLabel} · ${r.qty} qty", style = MaterialTheme.typography.bodyMedium)

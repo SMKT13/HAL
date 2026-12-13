@@ -117,6 +117,11 @@ internal fun SignalsContent(
         item { CostCard(costPaise, onCost) }
         if (s.ledger.isNotEmpty()) {
             item { Text("Ledger", style = MaterialTheme.typography.titleMedium) }
+            item {
+                `in`.smkt.vimana.ui.common.CsvExportButton("Export tracker (CSV)", "vimana-tracker-${java.time.LocalDate.now(IST)}.csv") {
+                    `in`.smkt.vimana.data.export.CsvExports.tracker(s.ledger)
+                }
+            }
             items(s.ledger, key = { it.signal.id }) { LedgerRow(it) }
         }
     }
