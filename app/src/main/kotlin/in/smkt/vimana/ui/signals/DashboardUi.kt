@@ -44,10 +44,9 @@ import java.util.Locale
 internal class DashboardUi(val filter: DashboardFilter, val onFilter: (DashboardFilter) -> Unit, val today: LocalDate = LocalDate.now(IST))
 
 /** Lab state and callbacks. */
-internal class LabUi(val result: LabResult?, val running: Boolean, val run: (Period) -> Unit)
 
 @Composable
-private fun Chips(content: @Composable () -> Unit) {
+internal fun Chips(content: @Composable () -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
@@ -100,7 +99,7 @@ internal fun MetricRow(m: Metric) {
 internal fun CompareCard(ledger: List<ScoredSignal>, ui: DashboardUi) {
     val items = Dashboard.filter(ledger, ui.filter.copy(source = null), ui.today)
     val by = Dashboard.byMode(items)
-    SectionCard("Pre vs Live vs Post", trailing = "${ui.filter.kind.label} · ${ui.filter.period.label}") {
+    SectionCard("Compare sources", trailing = "${ui.filter.kind.label} · ${ui.filter.period.label}") {
         TableRow("", by.keys.map { if (it == SignalSource.LIVE) "Live" else it.label }, header = true)
         TableRow("Closed", by.values.map { it.trades.toString() })
         TableRow("Win : loss", by.values.map { "${it.wins}:${it.losses}" })
@@ -122,35 +121,6 @@ private fun TableRow(label: String, cells: List<String>, header: Boolean = false
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(LABEL_WIDTH.dp))
         cells.forEach { Text(it, style = style, textAlign = TextAlign.End, modifier = Modifier.weight(1f)) }
-    }
-}
-
-@Composable
-internal fun LabCard(ui: LabUi) {
-    var period by rememberSaveable { mutableStateOf(Period.D90) }
-    SectionCard("Backtest lab", trailing = "replay, not the forward test") {
-        Text("Replays today's rule day by day on stored history, using only data available before each morning, with NSE charges and " +
-            "slippage. Results are never added to the ledger. Options are not replayed (past option prices are not stored).",
-            style = MaterialTheme.typography.bodySmall)
-        Chips { Period.entries.filter { it != Period.ALL }.forEach { p -> FilterChip(period == p, { period = p }, label = { Text(p.label) }) } }
-        if (period == Period.D180 || period == Period.Y1) {
-            Text("Spot proxy: 180D and 1Y use HAL share prices in place of the future (no futures premium, no rollover), sized as 1 lot. " +
-                "The first run downloads about a year of one-minute history.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
-        androidx.compose.material3.OutlinedButton(onClick = { ui.run(period) }, enabled = !ui.running) {
-            Text(if (ui.running) "Loading data and replaying…" else "Run ${period.label}")
-        }
-        val r = ui.result ?: return@SectionCard
-        val sc = Scorecard.of(r.replay.items)
-        val from = r.replay.from
-        val to = r.replay.to
-        ValueRow("Result for", "${r.period.label}${if (r.spotProxy) " · spot proxy" else " · HAL future"} · rule ${r.replay.rules.id}")
-        ValueRow("Period", if (from == null || to == null) null else "${from.format(DAY)} – ${to.format(DAY)}")
-        r.coverageNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        ValueRow("Sessions / no-trade days", "${r.replay.sessions} / ${r.replay.noTradeDays}")
-        Dashboard.metrics(sc).forEach { MetricRow(it) }
-        RegimeRows(r.replay.items)
     }
 }
 

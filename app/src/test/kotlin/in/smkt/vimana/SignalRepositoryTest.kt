@@ -215,6 +215,35 @@ class SignalRepositoryTest {
         assertEquals("v3.0", s.ruleVersion); assertEquals("CLOSED", s.status); assertEquals("STOP", s.exitReason)
         assertEquals(25_000L, s.feesPaise); assertEquals(0L, s.slippagePaise); assertEquals(25_000L, s.costPaise)
     }
+
+    @Test fun manualIdeasAreImportedOncePerDayAndKind() = runTest {
+        seed()
+        now = day.atTime(LocalTime.of(16, 0)).atZone(`in`.smkt.vimana.data.IST)
+        val csv = "date,instrument,expiry,strike,entry_low,entry_high,stop,target1,target2,validity,note\n" +
+            "2026-12-10,FUT,2026-12-29,,5000,5010,4950,5060,5100,,mine\n" +
+            "2026-12-10,FUT,2026-12-29,,5001,5011,4950,5060,5100,,again\n" +
+            "2026-12-10,CE,2026-12-29,5100,5000,5010,4950,5060,5100,,call\n" +
+            "bad,FUT,2026-12-29,,5000,5010,4950,5060,5100,,\n"
+        val msg = repo.importManual(csv)
+        assertTrue(msg, msg.startsWith("Imported 2 ideas."))
+        assertTrue(msg, msg.contains("Line 5") && msg.contains("already had a Manual idea"))
+        val rows = db.signals().all()
+        assertEquals(listOf("MANUAL", "MANUAL"), rows.map { it.source })
+        assertEquals(now.toInstant().toEpochMilli(), rows.first().issuedAtMillis) // today: issued when imported, not back-dated
+    }
+
+    @Test fun labWindowRunsOnStoredThirtyMinuteBars() = runTest {
+        seed()
+        now = day.plusDays(1).atTime(LocalTime.of(16, 0)).atZone(`in`.smkt.vimana.data.IST)
+        db.market().upsertCandles((0 until 13).map { i -> c(fut.key, "30m", ms(day, 9, 15) + 1_800_000L * i, 5080.0, 5085.0, 5075.0, 5080.0) })
+        val w = `in`.smkt.vimana.core.signals.LabWindow(day, day)
+        val r = repo.labWindow(w, `in`.smkt.vimana.core.signals.LabInterval.M30)
+        assertNotNull(r)
+        assertEquals(w, r!!.window)
+        assertEquals(false, r.spotProxy)
+        assertEquals(day, r.replay.from)
+        assertEquals("2026-12-10 to 2026-12-10", r.label)
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

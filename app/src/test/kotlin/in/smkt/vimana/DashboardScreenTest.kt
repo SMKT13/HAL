@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Column
@@ -46,14 +47,32 @@ class DashboardScreenTest {
             MaterialTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     CompareCard(emptyList(), DashboardUi(DashboardFilter(), {}, LocalDate.of(2026, 12, 12)))
-                    LabCard(LabUi(null, false) { ran = it })
+                    LabCard(LabUi(null, false) { p, _ -> ran = p })
                 }
             }
         }
-        rule.onNodeWithText("Pre vs Live vs Post").assertIsDisplayed()
+        rule.onNodeWithText("Compare sources").assertIsDisplayed()
         rule.onNodeWithText("1Y").performScrollTo().performClick()
         rule.onNodeWithText("Spot proxy", substring = true).assertExists()
         rule.onNodeWithText("Run 1Y").performScrollTo().performClick()
         assertEquals(Period.Y1, ran)
+    }
+
+    @Test fun labCustomRangeShowsInlineErrorAndPassesDates() {
+        var asked: Triple<String, String, `in`.smkt.vimana.core.signals.LabInterval>? = null
+        rule.setContent {
+            MaterialTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    LabCard(LabUi(null, false, "Start date is after the end date.", { f, t, i -> asked = Triple(f, t, i) }) { _, _ -> })
+                }
+            }
+        }
+        rule.onNodeWithText("Custom").performScrollTo().performClick()
+        rule.onNodeWithText("30 min").performScrollTo().performClick()
+        rule.onNodeWithText("From (YYYY-MM-DD)").performScrollTo().performTextInput("2026-12-05")
+        rule.onNodeWithText("To (YYYY-MM-DD)").performScrollTo().performTextInput("2026-12-01")
+        rule.onNodeWithText("Start date is after the end date.").assertExists()
+        rule.onNodeWithText("Run custom range").performScrollTo().performClick()
+        assertEquals(Triple("2026-12-05", "2026-12-01", `in`.smkt.vimana.core.signals.LabInterval.M30), asked)
     }
 }

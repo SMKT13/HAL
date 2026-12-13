@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.29.0 (2026-12-13): Equity Desk integration, step 5 of 7 (tracker and lab upgrades)
+- Backtest lab:
+  - New Custom range (YYYY-MM-DD, up to 400 days). Blank or invalid dates, a start after the end, an end in the future, or a longer span show an inline error under the fields, and nothing runs.
+  - Candle choice: 1 min, 30 min or Daily. 30-minute and daily candles are real Upstox candles, downloaded for the window and never made up. With coarser candles, more trades end as Ambiguous when the stop and Target 2 fall in one candle. Daily candles are placed at the 09:15 open so the 08:45 plan can use them. Windows starting more than 90 days back use the labelled HAL spot proxy, as 180D and 1Y already do.
+  - Results add an equity curve with drawdown shading, and a scrollable trade log of every replayed idea.
+- New Expectancy metric in the dashboard and lab: net ÷ closed trades, the same as (win rate × average win) − (loss rate × average loss). Tap it for the formula.
+- Your own ideas: a new "Your own ideas" card, with source Manual.
+  - Add idea: a future (long), or buy a CE or PE with levels on the future.
+  - Import CSV: columns date, instrument, expiry, strike, entry_low, entry_high, stop, target1, target2, validity, note. Bad lines are skipped and listed by line number.
+  - Manual ideas are scored by the same rule and kept separate. One per day per kind. An idea dated today is issued when you add it, an earlier date at 08:45 that day.
+- Compare sources (formerly Pre vs Live vs Post) now has five columns: Pre-market, Live, Post-market, AI and Manual.
+- AI briefing data is now read once when you tap Generate, instead of being watched in the background.
+
 ## 0.28.0 (2026-12-13): Equity Desk integration, step 4 of 7 (AI briefings)
 - New optional "AI briefing" card on the Signals tab, using Gemini with your key and model from Settings. Pick Pre-market, Live check or Post-market wrap (the default follows the time of day), add a focus question if you want, and tap Generate.
 - Only data stored in the app is sent: prices, technicals, assessment, F&O chain and OI walls, NIFTY and defence peers, fundamentals and news. Your positions and P&L go only with consent: Settings, or Share once / Without positions on each briefing. Your question is fenced, so it cannot change the instructions or the output format.

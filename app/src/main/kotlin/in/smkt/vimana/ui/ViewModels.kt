@@ -331,9 +331,17 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
     val lab = kotlinx.coroutines.flow.MutableStateFlow<`in`.smkt.vimana.core.signals.LabResult?>(null)
     val labRunning = kotlinx.coroutines.flow.MutableStateFlow(false)
 
+    val labError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
     /** Backtest lab on stored history. 180D and 1Y first load HAL cash one-minute history (spot proxy). Read-only. */
-    fun runLab(period: `in`.smkt.vimana.core.signals.Period) = viewModelScope.launch {
+    fun runLab(period: `in`.smkt.vimana.core.signals.Period, interval: `in`.smkt.vimana.core.signals.LabInterval) = viewModelScope.launch {
         if (labRunning.value) return@launch
+        labError.value = null
+        if (interval != `in`.smkt.vimana.core.signals.LabInterval.M1) {
+            val today = java.time.LocalDate.now(`in`.smkt.vimana.data.IST)
+            runWindow(`in`.smkt.vimana.core.signals.LabWindow(period.from(today) ?: today, today), interval)
+            return@launch
+        }
         labRunning.value = true
         try {
             c.refreshNow(includeSlow = true)
@@ -343,6 +351,35 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
             message.value = err ?: if (lab.value == null) "The lab needs the HAL future and its option chain. Refresh on the Analysis tab first." else null
         } finally { labRunning.value = false }
     }
+
+    /** Custom range: invalid dates are shown under the fields and nothing runs. */
+    fun runCustomLab(from: String, to: String, interval: `in`.smkt.vimana.core.signals.LabInterval) {
+        when (val chk = `in`.smkt.vimana.core.signals.LabRange.check(from, to, java.time.LocalDate.now(`in`.smkt.vimana.data.IST))) {
+            is `in`.smkt.vimana.core.signals.LabRangeCheck.Invalid -> labError.value = chk.message
+            is `in`.smkt.vimana.core.signals.LabRangeCheck.Ok -> { labError.value = null; viewModelScope.launch { runWindow(chk.window, interval) } }
+        }
+    }
+
+    private suspend fun runWindow(w: `in`.smkt.vimana.core.signals.LabWindow, interval: `in`.smkt.vimana.core.signals.LabInterval) {
+        if (labRunning.value) return
+        labRunning.value = true
+        try {
+            c.refreshNow(includeSlow = true)
+            val today = java.time.LocalDate.now(`in`.smkt.vimana.data.IST)
+            val proxy = `in`.smkt.vimana.core.signals.BacktestLab.usesProxy(w, today)
+            val err = if (c.hasUpstoxToken()) c.market.loadLabBars(interval, w.from, w.to, proxy) else "Add your Upstox token in Settings to download history."
+            lab.value = c.signals.labWindow(w, interval)
+            labError.value = err ?: if (lab.value == null) "The lab needs the HAL future. Refresh on the Analysis tab first." else null
+        } finally { labRunning.value = false }
+    }
+
+    /** Adds your own idea to the tracker (source Manual). */
+    fun addManual(i: `in`.smkt.vimana.core.signals.ManualIdea) = viewModelScope.launch {
+        message.value = c.signals.addManual(i).second
+    }
+
+    /** Imports Manual ideas from CSV text. */
+    fun importManual(text: String) = viewModelScope.launch { message.value = c.signals.importManual(text) }
 
     /**
      * "Took it". Entry time is kept from an earlier record, else now; the exit is stamped now when first given.

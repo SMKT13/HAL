@@ -14,6 +14,8 @@ enum class SignalSource(val label: String) {
     POST_MARKET_DRAFT("Post-market"),
     /** A plan from an AI briefing that the user sent to the tracker. Scored by the same rules, kept apart from rule ideas. */
     AI("AI"),
+    /** An idea you entered yourself or imported from CSV. Scored by the same rules, kept apart from the rest. */
+    MANUAL("Manual"),
 }
 
 /** How long the entry order stays valid. Once filled, a trade is held until it exits (see [ExitRule]). */

@@ -35,20 +35,16 @@ class AiBriefingViewModel(private val c: AppContainer) : ViewModel() {
     /** Set when positions would be shared and the user has not agreed in Settings: the screen asks first. */
     val consent = MutableStateFlow<Pair<BriefingKind, String>?>(null)
 
-    private val analysis = `in`.smkt.vimana.ui.analysis.analysisStateFlow(c.database, flowOf(`in`.smkt.vimana.core.analysis.ChartRange.M3))
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    private val portfolio = c.portfolio.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    private val plans = c.plans.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    private val signals = c.signals.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
     fun generate(kind: BriefingKind, focus: String, choice: ShareChoice = ShareChoice.ASK) {
         if (busy.value) return
         consent.value = null
         viewModelScope.launch {
             busy.value = true
             try {
+                // Read once, when asked: nothing is watched in the background.
+                val analysis = `in`.smkt.vimana.ui.analysis.analysisStateFlow(c.database, flowOf(`in`.smkt.vimana.core.analysis.ChartRange.M3)).first()
                 val data = withContext(Dispatchers.Default) {
-                    BriefingDataBuilder.build(analysis.value, portfolio.value, plans.value, signals.value?.inputs)
+                    BriefingDataBuilder.build(analysis, c.portfolio.state.first(), c.plans.state.first(), c.signals.state.first().inputs)
                 }
                 message.value = when (val o = c.aiBriefings.generate(kind, focus, c.settings.settings.first(), data, choice)) {
                     is BriefingOutcome.Saved -> null

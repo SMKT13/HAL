@@ -153,6 +153,44 @@ class SignalRepository(
             if (proxy) bars(MarketKeys.SPOT, "1m") else emptyList(), today, rules, nseCosts())
     }
 
+    /** Backtest lab on a Custom window and candle length, from stored candles. Null without a stored HAL future. */
+    suspend fun labWindow(w: `in`.smkt.vimana.core.signals.LabWindow, interval: `in`.smkt.vimana.core.signals.LabInterval): LabResult? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val today = clock().toLocalDate()
+            val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return@withContext null
+            val contract = nearestContract(db.market().allQuoteKeys(), today, lot) ?: return@withContext null
+            suspend fun bars(key: String, iv: String) = db.market().candles(key, iv).map { it.toCore() }
+            val k = interval.storedAs
+            `in`.smkt.vimana.core.signals.BacktestLab.runWindow(w, interval, contract, bars(contract.key, "1d"), bars(contract.key, k),
+                bars(MarketKeys.SPOT, "1d"), bars(MarketKeys.SPOT, k), today, rules, nseCosts())
+        }
+
+    /** Adds your own idea (source Manual). Returns 1 when added, or null with the reason. */
+    suspend fun addManual(i: `in`.smkt.vimana.core.signals.ManualIdea): Pair<Long?, String> {
+        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return null to "No HAL lot size is stored. Refresh on the Analysis tab first."
+        val built = `in`.smkt.vimana.core.signals.ManualIdeas.build(i, MarketKeys.UNDERLYING, lot, clock().toLocalDate(), clock().toInstant(), rules)
+        val s = built.getOrNull()
+        val (n, dup) = if (s != null) insertManual(listOf(s)) else 0 to (built.exceptionOrNull()?.message ?: "Invalid idea")
+        return if (n == 1 && s != null) 1L to "Added as Manual: ${s.instrument.label}." else null to dup
+    }
+
+    /** Imports ideas from CSV (source Manual). Returns a short summary with any skipped lines. */
+    suspend fun importManual(text: String): String {
+        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return "No HAL lot size is stored. Refresh on the Analysis tab first."
+        val r = `in`.smkt.vimana.core.signals.ManualIdeas.parseCsv(text, MarketKeys.UNDERLYING, lot, clock().toLocalDate(), clock().toInstant(), rules)
+        val (n, dup) = insertManual(r.signals)
+        val skipped = r.errors + listOfNotNull(dup.takeIf { n < r.signals.size })
+        return "Imported $n idea${if (n == 1) "" else "s"}." + if (skipped.isEmpty()) "" else " Skipped: " + skipped.take(MAX_ERRORS).joinToString("; ")
+    }
+
+    private suspend fun insertManual(signals: List<`in`.smkt.vimana.core.signals.Signal>): Pair<Int, String> {
+        val inp = currentInputs()
+        val added = signals.count { s ->
+            db.signals().insert(s.withInputs(inp).toEntity(s.issuedAt.atZone(IST).toLocalDate(), late = false)) != -1L
+        }
+        return added to "${signals.size - added} already had a Manual idea of that kind on that day (one per day per kind)"
+    }
+
     /** "Took it": records or replaces your trade on a signal. Throws IllegalArgumentException on invalid input. */
     suspend fun recordTake(t: `in`.smkt.vimana.core.signals.YourTrade) {
         db.signalTakes().record(SignalTakeEntity(signalId = t.signalId, entryTimeMillis = t.entryTime.toEpochMilli(), entryPaise = t.entry.value,
@@ -340,6 +378,8 @@ class SignalRepository(
          * False when one-minute bars show a session after the last stored daily bar (and before today):
          * the daily data is behind, so levels would come from the wrong day. No signal is issued then.
          */
+        private const val MAX_ERRORS = 5
+
         fun dailyIsCurrent(daily: List<`in`.smkt.vimana.core.market.Candle>, minute: List<`in`.smkt.vimana.core.market.Candle>, today: LocalDate): Boolean {
             val lastDaily = daily.maxOfOrNull { date(it.time) } ?: return false
             return minute.none { val d = date(it.time); d > lastDaily && d < today }

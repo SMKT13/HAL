@@ -236,6 +236,37 @@ class MarketDataRepository(
         e.message ?: "Could not load HAL history"
     }
 
+    /**
+     * Loads real Upstox candles for a lab Custom window: 30-minute bars in 90-day requests, daily bars of the
+     * near future, or one-minute spot bars for the proxy. Returns an error message, or null when done.
+     */
+    suspend fun loadLabBars(interval: `in`.smkt.vimana.core.signals.LabInterval, from: LocalDate, to: LocalDate, proxy: Boolean): String? = try {
+        val r = resolve()
+        val near = r.futures.filter { it.expiry != null }.minByOrNull { it.expiry!! }
+        val now = Instant.now()
+        val (key, stored) = if (proxy || near == null) r.equityKey to MarketKeys.SPOT
+        else near.instrumentKey to Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, near.expiry, lotSize = near.lotSize).key
+        when (interval) {
+            `in`.smkt.vimana.core.signals.LabInterval.M1 -> if (proxy) loadSpotProxy() else null
+            `in`.smkt.vimana.core.signals.LabInterval.D1 -> {
+                // Spot daily history is already stored for five years; the future's daily bars are fetched for the window.
+                if (!proxy) store(stored, "1d", candles(key, "days", 1, from, to), now)
+                null
+            }
+            `in`.smkt.vimana.core.signals.LabInterval.M30 -> {
+                var end = to
+                while (!end.isBefore(from)) {
+                    val start = maxOf(from, end.minusDays(LAB_CHUNK_DAYS - 1))
+                    store(stored, "30m", candles(key, "minutes", LAB_MINUTES, start, end), now)
+                    end = start.minusDays(1)
+                }
+                null
+            }
+        }
+    } catch (e: UpstoxException) {
+        e.message ?: "Could not load HAL history"
+    }
+
     private suspend fun candles(key: String, unit: String, interval: Int, from: LocalDate, to: LocalDate): List<Candle> =
         UpstoxParser.candles(client.get("/v3/historical-candle/${enc(key)}/$unit/$interval/$to/$from"))
 
@@ -251,6 +282,9 @@ class MarketDataRepository(
         private const val REPLAY_MONTHS = 3
         private const val REPLAY_CHUNK_DAYS = 30L
         private const val SPOT_PROXY_MONTHS = 13
+        /** Upstox serves up to a quarter of 30-minute candles per request. */
+        private const val LAB_CHUNK_DAYS = 90L
+        private const val LAB_MINUTES = 30
         private const val MAX_EXPIRIES = 3
         /** Five years of daily bars for the 5Y chart. */
         private const val SPOT_DAILY_DAYS = 1830L

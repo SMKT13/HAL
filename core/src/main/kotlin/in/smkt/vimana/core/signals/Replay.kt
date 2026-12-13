@@ -34,6 +34,8 @@ object Replay {
         rules: RuleVersion = RuleVersion.V3_0,
         cost: Paise = Paise.ZERO,
         costModel: CostModel = CostModel.flat(cost),
+        /** Bar length of [minuteBars]: 1, 30 or [SignalScorer.DAILY_BAR]. */
+        barMinutes: Int = 1,
     ): ReplayResult {
         fun date(c: Candle) = c.time.atZone(SignalScorer.IST).toLocalDate()
         val days = minuteBars.map(::date).distinct().sorted().filter { it < today }
@@ -51,7 +53,7 @@ object Replay {
             sessions++
             b.signal?.let(signals::add) ?: noTrade++
         }
-        val items = SignalLedger.resolve(signals, emptyMap()) { SignalScorer.score(it, minuteBars, costModel = costModel) }
+        val items = SignalLedger.resolve(signals, emptyMap()) { SignalScorer.score(it, minuteBars, costModel = costModel, barMinutes = barMinutes) }
         return ReplayResult(rules, days.firstOrNull(), days.lastOrNull(), sessions, noTrade, items)
     }
 

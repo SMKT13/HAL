@@ -153,6 +153,8 @@ object SignalScorer {
     fun score(
         signal: Signal, candles: List<Candle>, costPerTrade: Paise = Paise.ZERO, optionBars: List<Candle> = emptyList(),
         costModel: CostModel = CostModel.flat(costPerTrade),
+        /** Bar length of [candles] in minutes: 1 (default), 30, or [DAILY_BAR] for daily bars (backtest lab only). */
+        barMinutes: Int = 1,
     ): Outcome {
         if (!signal.isOption && signal.side == Direction.SHORT && !signal.rules.shortsEnabled) {
             return Outcome.NotTaken("Short futures signals are off in ${signal.rules.id}")
@@ -166,7 +168,7 @@ object SignalScorer {
         val expiry = signal.instrument.expiry
         val held = if (expiry == null) bars else bars.filter { date(it.time) <= expiry }
         val expired = expiry != null && bars.any { date(it.time) > expiry }
-        val raw = trade(signal, entryWindow, entryOver, held, expired, bars, costModel)
+        val raw = trade(signal, entryWindow, entryOver, held, expired, bars, costModel, barMinutes)
         return if (signal.isOption) toOption(signal, raw, optionBars.filter { it.time >= signal.issuedAt }.sortedBy { it.time }, costModel) else raw
     }
 
@@ -214,6 +216,7 @@ object SignalScorer {
     @Suppress("ReturnCount", "LongParameterList", "CyclomaticComplexMethod")
     private fun trade(
         s: Signal, entryWindow: List<Candle>, entryOver: Boolean, held: List<Candle>, expired: Boolean, all: List<Candle>, model: CostModel,
+        barMinutes: Int,
     ): Outcome {
         val long = s.levelSide == Direction.LONG
         var entryBar: Candle? = null
@@ -235,13 +238,13 @@ object SignalScorer {
         var t1At: Instant? = null
         val start = held.indexOf(entryBar)
         if (start < 0) return Outcome.NotTaken("Contract had expired")
-        val ctx = Ctx(s, entryBar.time, entry, all, model)
+        val ctx = Ctx(s, entryBar.time, entry, all, model, barMinutes)
         for (i in start until held.size) {
             val c = held[i]
             val hitStop = if (long) rp(c.low) <= stop else rp(c.high) >= stop
             val hitT2 = i != start && beyond(c, s.target2.value)
             if (hitStop && hitT2 && s.rules.ambiguity == AmbiguityRule.MARK_AMBIGUOUS) {
-                return Outcome.Ambiguous(entryBar.time, Paise(entry), c.time, completeness(all, s.issuedAt, c.time))
+                return Outcome.Ambiguous(entryBar.time, Paise(entry), c.time, completeness(all, s.issuedAt, c.time, barMinutes))
             }
             if (hitStop) {
                 val px = if (i == start) stop else if (long) minOf(stop, rp(c.open)) else maxOf(stop, rp(c.open))
@@ -257,9 +260,9 @@ object SignalScorer {
         return ctx.closed(path, last.time, rp(last.close), ExitReason.EXPIRY, t1At)
     }
 
-    private class Ctx(val s: Signal, val entryTime: Instant, val entry: Long, val all: List<Candle>, val model: CostModel) {
+    private class Ctx(val s: Signal, val entryTime: Instant, val entry: Long, val all: List<Candle>, val model: CostModel, val barMinutes: Int) {
         fun closed(path: List<Candle>, exitTime: Instant, exit: Long, reason: ExitReason, t1At: Instant?): Outcome {
-            val completeness = completeness(all, s.issuedAt, exitTime)
+            val completeness = completeness(all, s.issuedAt, exitTime, barMinutes)
             if (completeness < s.rules.minCompleteness) return Outcome.Unscored(completeness)
             val long = s.levelSide == Direction.LONG
             val perUnit = if (long) exit - entry else entry - exit
@@ -287,15 +290,23 @@ object SignalScorer {
         return Excursion(Paise(mfe), Paise(mae))
     }
 
+    /** Bar length that means one bar per session (daily candles). */
+    const val DAILY_BAR = 375
+
     /**
-     * Share of expected one-minute bars present between [from] and [to], counting only session minutes
+     * Share of expected bars present between [from] and [to], counting only session minutes
      * (09:15–15:30 IST) on days that have at least one bar (holidays have none, so they are not expected).
+     * [barMinutes] is the bar length: a 30-minute session part expects 30 one-minute bars or one 30-minute bar.
      */
-    fun completeness(candles: List<Candle>, from: Instant, to: Instant): Double {
+    fun completeness(candles: List<Candle>, from: Instant, to: Instant, barMinutes: Int = 1): Double {
         val inRange = candles.filter { it.time >= from && it.time <= to }
         val days = inRange.map { date(it.time) }.distinct()
         if (days.isEmpty()) return 0.0
-        val expected = days.sumOf { d -> sessionMinutes(d, from, to) }
+        val step = barMinutes.coerceAtLeast(1).toLong()
+        val expected = days.sumOf { d ->
+            val m = sessionMinutes(d, from, to)
+            if (step >= DAILY_BAR) minOf(m, 1L) else (m + step - 1) / step
+        }
         return if (expected <= 0) 1.0 else (inRange.map { it.time }.distinct().size.toDouble() / expected).coerceAtMost(1.0)
     }
 

@@ -61,6 +61,9 @@ object Dashboard {
         Metric("Win : loss", "${sc.wins} : ${sc.losses}", "Closed ideas with net > ₹0 : closed ideas with net < ₹0. Ties count in neither."),
         Metric("Win rate", sc.winRate?.let { pct(it) + range(sc) },
             "Wins ÷ closed = ${sc.wins} ÷ ${sc.trades}. Range is the Wilson 95% interval; it is wide until there are many trades."),
+        Metric("Expectancy", if (sc.trades > 0) money(Paise(sc.net.value / sc.trades)) else null,
+            "Average net per closed idea = net ÷ closed = ${money(sc.net)} ÷ ${sc.trades}. " +
+                "The same as (win rate × average win) − (loss rate × average loss)."),
         Metric("Average R", sc.averageR?.let { fmt(it) },
             "Mean over closed ideas of net result ÷ risk at the actual entry (1R = |entry − stop| × quantity)."),
         Metric("Profit factor", sc.profitFactor?.let { fmt(it) },

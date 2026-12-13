@@ -59,6 +59,7 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
         is Loadable.Ready -> {
             val lab by vm.lab.collectAsState()
             val labRunning by vm.labRunning.collectAsState()
+            val labError by vm.labError.collectAsState()
             val filter by vm.filter.collectAsState()
             val calendar by vm.calendar.collectAsState()
             val finding by vm.finding.collectAsState()
@@ -68,9 +69,11 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
             val aiMsg by aiVm.message.collectAsState()
             val aiConsent by aiVm.consent.collectAsState()
             SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost,
-                TakeActions(vm::recordTake, vm::removeTake), LabUi(lab, labRunning, vm::runLab), BriefingUi(calendar, finding, vm::findLive),
+                TakeActions(vm::recordTake, vm::removeTake), LabUi(lab, labRunning, labError, vm::runCustomLab, vm::runLab),
+                BriefingUi(calendar, finding, vm::findLive),
                 DashboardUi(filter, vm::setFilter),
-                AiBriefingUi(aiHistory, aiBusy, aiMsg, aiConsent, aiVm::generate, aiVm::cancelConsent) { item, option -> aiVm.send(item, option) })
+                AiBriefingUi(aiHistory, aiBusy, aiMsg, aiConsent, aiVm::generate, aiVm::cancelConsent) { item, option -> aiVm.send(item, option) },
+                ManualUi(s.value.contract, vm::addManual, vm::importManual))
         }
     }
 }
@@ -86,6 +89,7 @@ internal fun SignalsContent(
     s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, onCost: (Long) -> Unit, takes: TakeActions,
     lab: LabUi, briefing: BriefingUi = BriefingUi(null, false) {}, dashboard: DashboardUi = DashboardUi(`in`.smkt.vimana.core.signals.DashboardFilter(), {}),
     ai: AiBriefingUi? = null,
+    manual: ManualUi? = null,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -118,6 +122,7 @@ internal fun SignalsContent(
                     s.events[x.signal.issuedAt.atZone(IST).toLocalDate()])
             }
         }
+        manual?.let { m -> item(key = "manual") { ManualCard(m) } }
         item { DashboardCard(s.ledger, dashboard, s.events) }
         item { CompareCard(s.ledger, dashboard) }
         item { YourScorecard(s) }
