@@ -17,8 +17,8 @@ android {
         applicationId = "in.smkt.vimana"
         minSdk = 24
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.24.0"
+        versionCode = 32
+        versionName = "0.24.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

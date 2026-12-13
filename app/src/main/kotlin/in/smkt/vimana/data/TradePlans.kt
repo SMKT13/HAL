@@ -56,8 +56,9 @@ class TradePlanRepository(
         db.market().observeAllCandles("1d"),
         db.journal().observeAll(),
         costMethod,
-    ) { plans, txnRows, candles, notes, method ->
-        val txns = txnRows.map { it.toCore() }
+    ) { plans, allRows, candles, notes, method ->
+        // Sample rows never enter real accounting (they would share FIFO lots with real trades).
+        val txns = allRows.filter { it.source != SAMPLE }.map { it.toCore() }
         val ledger = AccountingEngine(method).process(txns)
         val byKey = candles.groupBy { it.instrumentKey }
         val views = plans.map { e ->

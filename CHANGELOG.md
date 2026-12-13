@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.1 (2026-12-13): fifth code review fixes
+- Price alerts no longer fire on a quote taken before the alert was set. Before this fix, an old price (for example yesterday's close already past the level) could trigger a new alert at once.
+- Sample rows are kept out of trade plan accounting, where they could have shared FIFO lots with real trades.
+- Removing a real position no longer voids sample rows on the same contract.
+- Price alert titles show the contract name instead of the internal key.
+- Checked: the NSE charge rates, including IPFT at ₹0.01 per crore, match published schedules.
+
 ## 0.24.0 (2026-12-12): Briefings, Trade Tracker, F&O Positions, step 5 of 5
 
 ### Step 5 of 5: Dashboards and backtest lab

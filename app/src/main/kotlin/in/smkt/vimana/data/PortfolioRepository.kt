@@ -202,7 +202,7 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
 
     /** What removing a position would void: only its current open cycle. Earlier completed cycles are never touched. */
     suspend fun removalPlan(instrumentKey: String): RemovalPlan {
-        val rows = db.transactions().activeFor(instrumentKey)
+        val rows = db.transactions().activeFor(instrumentKey).filter { it.source != SAMPLE }
         val cycle = AccountingEngine.currentCycle(rows.map { it.toCore() })
         val byId = rows.associateBy { it.id }
         return RemovalPlan(instrumentKey, cycle.tradeIds.mapNotNull(byId::get), cycle.realising.mapNotNull(byId::get), rows.size - cycle.tradeIds.size)

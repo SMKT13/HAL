@@ -93,13 +93,19 @@ class AlertRepository(
         val core = active.map { it.toLegAlert() }
         val orphans = `in`.smkt.vimana.core.portfolio.LegAlerts.orphans(core, open)
         orphans.forEach { (id, why) -> dao.flagOrphan(id, why, nowMillis) }
-        val live = core.filter { it.id !in orphans && active.first { a -> a.id == it.id }.firedAtMillis == null }
+        val byId = active.associateBy { it.id }
+        // Only a quote taken after the alert was set can fire it: an older price says nothing about a crossing since.
+        val live = core.filter {
+            val row = byId.getValue(it.id)
+            it.id !in orphans && row.firedAtMillis == null && (quotes[it.watchKey]?.asOfMillis ?: 0) >= row.createdAtMillis
+        }
         val prices = quotes.mapValues { Paise(it.value.lastPaise) }
         return `in`.smkt.vimana.core.portfolio.LegAlerts.triggered(live, prices).filter { dao.markFired(it.id, nowMillis) == 1 }.map { a ->
             val q = quotes.getValue(a.watchKey)
-            val title = "${a.legKey}: HAL ${if (a.above) "above" else "below"} ${IndianFormat.price(a.level)}"
+            val leg = runCatching { TradePlanRepository.instrumentFromKey(a.legKey).label }.getOrDefault(a.legKey)
+            val title = "$leg: HAL ${if (a.above) "above" else "below"} ${IndianFormat.price(a.level)}"
             NotificationEntity(atMillis = nowMillis, kind = PRICE_ALERT, title = title,
-                body = "Price ${IndianFormat.price(Paise(q.lastPaise))} (${q.source}). Alert linked to your ${a.legKey} position.", dedupeKey = "price:${a.id}")
+                body = "Price ${IndianFormat.price(Paise(q.lastPaise))} (${q.source}). Alert linked to your $leg position.", dedupeKey = "price:${a.id}")
         }
     }
 

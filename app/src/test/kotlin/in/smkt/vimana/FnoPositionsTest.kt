@@ -92,4 +92,23 @@ class FnoPositionsTest {
         trade(Side.BUY, 150, "4000", source = "SAMPLE")
         try { repo.addAlert(fut.key, above = true, level = Paise.of("5200"), note = ""); fail() } catch (_: IllegalArgumentException) { }
     }
+
+    @Test fun alertIgnoresAQuoteOlderThanTheAlert() = runTest {
+        trade(Side.BUY, 150, "5000")
+        // Price from before the alert was set (e.g. yesterday's close) already below the level.
+        db.market().upsertQuotes(listOf(QuoteEntity(MarketKeys.SPOT, Paise.of("4800").value, null, null, null, null, "test",
+            System.currentTimeMillis() - 86_400_000)))
+        repo.addAlert(fut.key, above = false, level = Paise.of("4900"), note = "")
+        assertTrue("stale quote must not fire", alerts.check().none { it.kind == AlertRepository.PRICE_ALERT })
+        quote(MarketKeys.SPOT, "4850")
+        assertEquals(1, alerts.check().count { it.kind == AlertRepository.PRICE_ALERT && it.title.startsWith("HAL") && !it.title.contains(":FUTURE:") })
+    }
+
+    @Test fun removingARealPositionNeverVoidsSampleRows() = runTest {
+        trade(Side.BUY, 150, "5000")
+        trade(Side.BUY, 150, "4000", source = "SAMPLE")
+        val plan = repo.removalPlan(fut.key)
+        assertEquals(1, plan.trades.size)
+        assertTrue(plan.trades.none { it.source == "SAMPLE" })
+    }
 }
