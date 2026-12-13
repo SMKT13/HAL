@@ -103,7 +103,8 @@ class MarketDataRepository(
         part("Option chain") {
             val held = db.transactions().all().filter { !it.voided }.map { it.instrument() }
                 .filter { it.underlying == MarketKeys.UNDERLYING && it.type.isOption }.mapNotNull { it.expiry }.toSet()
-            val expiries = (listOfNotNull(r.futures.firstOrNull()?.expiry) + held).filter { !it.isBefore(LocalDate.now(IST)) }.toSortedSet()
+            // Near, next and far monthly expiries (the futures' expiries), plus any expiry an option position is held in.
+            val expiries = (r.futures.take(MAX_EXPIRIES).mapNotNull { it.expiry } + held).filter { !it.isBefore(LocalDate.now(IST)) }.toSortedSet()
             for (exp in expiries) {
                 val chain = UpstoxParser.optionChain(
                     client.get("/v2/option/chain", mapOf("instrument_key" to r.equityKey, "expiry_date" to exp.toString())),
@@ -167,7 +168,7 @@ class MarketDataRepository(
         if (includeSlow) {
             part("Daily prices") {
                 val today = LocalDate.now(IST)
-                store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(800), today), now)
+                store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SPOT_DAILY_DAYS), today), now)
                 store(MarketKeys.SPOT, "30m", candles(r.equityKey, "minutes", 30, today.minusDays(14), today), now)
                 for ((key, inst) in futInstruments) store(inst.key, "1d", candles(key, "days", 1, today.minusDays(90), today), now)
             }
@@ -250,6 +251,9 @@ class MarketDataRepository(
         private const val REPLAY_MONTHS = 3
         private const val REPLAY_CHUNK_DAYS = 30L
         private const val SPOT_PROXY_MONTHS = 13
+        private const val MAX_EXPIRIES = 3
+        /** Five years of daily bars for the 5Y chart. */
+        private const val SPOT_DAILY_DAYS = 1830L
         /** A month chunk with more bars than this (about 10 sessions) counts as already stored. */
         private const val MIN_STORED_BARS = 3_500
         const val VIX = "NSE_INDEX|India VIX"

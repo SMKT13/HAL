@@ -240,6 +240,17 @@ interface DerivativesDao {
         ORDER BY strikePaise""")
     fun observeLatestChain(underlying: String, todayEpochDay: Long): Flow<List<OptionChainRowEntity>>
 
+    /** Expiries on or after [todayEpochDay] that have a stored chain, nearest first. */
+    @Query("SELECT DISTINCT expiryEpochDay FROM option_chain WHERE underlying = :underlying AND expiryEpochDay >= :todayEpochDay ORDER BY expiryEpochDay")
+    fun observeChainExpiries(underlying: String, todayEpochDay: Long): Flow<List<Long>>
+
+    /** Rows of the most recent snapshot for one expiry. */
+    @Query("""
+        SELECT * FROM option_chain WHERE underlying = :underlying AND expiryEpochDay = :expiry
+          AND asOfMillis = (SELECT MAX(asOfMillis) FROM option_chain WHERE underlying = :underlying AND expiryEpochDay = :expiry)
+        ORDER BY strikePaise""")
+    fun observeLatestChainFor(underlying: String, expiry: Long): Flow<List<OptionChainRowEntity>>
+
     @Upsert
     suspend fun upsertChain(rows: List<OptionChainRowEntity>)
 

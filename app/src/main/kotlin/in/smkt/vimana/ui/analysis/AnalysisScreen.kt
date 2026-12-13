@@ -84,11 +84,13 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val live by vm.live.collectAsStateWithLifecycle()
     val marketStatus by vm.marketStatus.collectAsStateWithLifecycle()
     val myPnl by vm.todayPnl.collectAsStateWithLifecycle()
+    var prefill by remember { mutableStateOf<Prefill?>(null) }
+    prefill?.let { p -> PrefillDialog(p, { prefill = null }, vm::addTrade) }
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Hero(a, style, live, connected, marketStatus, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }, myPnl = myPnl) }
         item { OverviewCard(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
         item { AssessmentCard(a) }
-        if (a.derivatives != null) item { DerivativesCard(a) }
+        if (a.derivatives != null) item { DerivativesCard(a, { vm.expiry.value = it }) { prefill = it } }
         if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
         if (a.news.isNotEmpty()) item { NewsCard(a, vm::setSaved) }
         // Sections with no data are listed in one line instead of three empty cards.
@@ -349,10 +351,11 @@ private fun rsiNote(r: Double) = when {
 }
 
 @Composable
-private fun DerivativesCard(a: AnalysisState) {
+private fun DerivativesCard(a: AnalysisState, onExpiry: (java.time.LocalDate) -> Unit = {}, onTrack: (Prefill) -> Unit = {}) {
     val d = a.derivatives
     SectionCard("Futures & options", trailing = d?.let { "Expiry ${it.expiry} · ${stamp(it.stamp.source, it.stamp.asOf.toEpochMilli())}" }) {
         if (d == null) return@SectionCard
+        ExpiryChips(a.expiries, a.expiry, onExpiry)
         ValueRow("Futures basis", d.basis?.let { "${IndianFormat.price(it)} (${IndianFormat.percent(d.basisPct ?: 0.0)})" })
         ValueRow("Put-call ratio (OI)", d.pcrOi?.let { "%.2f".format(it) })
         ValueRow("Put-call ratio (volume)", d.pcrVolume?.let { "%.2f".format(it) })
@@ -364,29 +367,8 @@ private fun DerivativesCard(a: AnalysisState) {
         ValueRow("OI change calls / puts", if (callChg != null && putChg != null)
             "${IndianFormat.compact(callChg)} / ${IndianFormat.compact(putChg)}" else null)
         ValueRow("Futures positioning", d.buildUp?.description)
-        a.chain?.let { OptionChainTable(it) }
-    }
-}
-
-@Composable
-private fun OptionChainTable(chain: `in`.smkt.vimana.core.market.OptionChain) {
-    var show by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { show = !show }) { Text(if (show) "Hide option chain" else "Show option chain") }
-    if (!show) return
-    val near = chain.rows.sortedBy { kotlin.math.abs(it.strike.value - chain.underlyingPrice.value) }.take(11).sortedBy { it.strike.value }
-    Row(Modifier.fillMaxWidth()) {
-        listOf("Call OI", "Call LTP", "Strike", "Put LTP", "Put OI").forEach {
-            Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    near.forEach { r ->
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-            listOf(
-                r.callOi?.let(IndianFormat::compact), r.callLtp?.let(IndianFormat::price), IndianFormat.price(r.strike),
-                r.putLtp?.let(IndianFormat::price), r.putOi?.let(IndianFormat::compact),
-            ).forEach { Text(it ?: "–", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall) }
-        }
+        FuturesCards(a.quotes, a.chain?.lotSize, onTrack)
+        a.chain?.let { ChainTable(it, onTrack) }
     }
 }
 

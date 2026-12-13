@@ -5,12 +5,18 @@ import `in`.smkt.vimana.core.market.Candle
 import java.time.Duration
 import java.time.Instant
 
+private const val HALF_YEAR_DAYS = 183L
+private const val FIVE_YEAR_DAYS = 1827L
+
 enum class ChartRange(val label: String, val interval: String, val window: Duration) {
     D1("1D", "5m", Duration.ofDays(1)),
-    W1("1W", "30m", Duration.ofDays(7)),
+    /** Five sessions (a calendar week) of 30-minute bars. */
+    W1("5D", "30m", Duration.ofDays(7)),
     M1("1M", "1d", Duration.ofDays(31)),
     M3("3M", "1d", Duration.ofDays(92)),
+    M6("6M", "1d", Duration.ofDays(HALF_YEAR_DAYS)),
     Y1("1Y", "1d", Duration.ofDays(366)),
+    Y5("5Y", "1d", Duration.ofDays(FIVE_YEAR_DAYS)),
 }
 
 /**

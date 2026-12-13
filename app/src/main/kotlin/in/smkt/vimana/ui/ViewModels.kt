@@ -265,8 +265,22 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
 
     private val db = c.database
 
+    /** Expiry chip picked on the F&O card; null = nearest. */
+    val expiry = kotlinx.coroutines.flow.MutableStateFlow<java.time.LocalDate?>(null)
+
+    /** Saves a trade prefilled from the chain or a futures card. Returns validation errors, empty when saved. */
+    fun addTrade(draft: `in`.smkt.vimana.core.portfolio.TransactionDraft): List<String> =
+        when (val r = draft.validate()) {
+            is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Invalid -> r.errors
+            is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok -> {
+                viewModelScope.launch { c.portfolio.add(r.transaction) }
+                emptyList()
+            }
+        }
+
     val state: StateFlow<Loadable<`in`.smkt.vimana.ui.analysis.AnalysisState>> =
-        `in`.smkt.vimana.ui.analysis.analysisStateFlow(db, range).map<`in`.smkt.vimana.ui.analysis.AnalysisState, Loadable<`in`.smkt.vimana.ui.analysis.AnalysisState>> { Loadable.Ready(it) }
+        `in`.smkt.vimana.ui.analysis.analysisStateFlow(db, range, expiry)
+            .map<`in`.smkt.vimana.ui.analysis.AnalysisState, Loadable<`in`.smkt.vimana.ui.analysis.AnalysisState>> { Loadable.Ready(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
 
     fun setSaved(id: String, saved: Boolean) = viewModelScope.launch { db.announcements().setSaved(id, saved) }

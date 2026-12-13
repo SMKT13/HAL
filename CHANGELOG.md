@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0 (2026-12-13): Equity Desk integration, step 1 of 7 (F&O view)
+- The Analysis F&O card has expiry chips (Near, Next, Far). The chain, PCR, max pain, ATM IV and basis follow the chosen expiry, and basis uses that expiry's future.
+- Chains are fetched for up to 3 monthly expiries, plus any expiry you hold an option in.
+- Near, Next and Far futures cards show price, change and OI, with a Track position button.
+- The full option chain table shows Call OI, Chg, IV, LTP | Strike | Put LTP, IV, Chg, OI, with ATM highlighted. Tap a strike, pick CE or PE, and the trade form opens prefilled (date, expiry, strike, 1 lot). You enter your traded price; the last price is shown for reference.
+- Chart ranges are now 1D, 5D, 1M, 3M, 6M, 1Y and 5Y. Five years of daily HAL prices are fetched for 5Y. Real candles only.
+
 ## 0.24.1 (2026-12-13): fifth code review fixes
 - Price alerts no longer fire on a quote taken before the alert was set. Before this fix, an old price (for example yesterday's close already past the level) could trigger a new alert at once.
 - Sample rows are kept out of trade plan accounting, where they could have shared FIFO lots with real trades.
