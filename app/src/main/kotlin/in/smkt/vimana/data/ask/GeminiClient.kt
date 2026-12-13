@@ -32,13 +32,16 @@ class GeminiClient(
     private val baseUrl: String = "https://generativelanguage.googleapis.com",
     private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build(),
 ) {
-    suspend fun generate(model: String, system: String, prompt: String, webSearch: Boolean): GeminiAnswer = withContext(Dispatchers.IO) {
+    suspend fun generate(model: String, system: String, prompt: String, webSearch: Boolean, json: Boolean = false): GeminiAnswer = withContext(Dispatchers.IO) {
         val k = key() ?: throw GeminiException("No Gemini API key saved")
         val body = buildJsonObject {
             putJsonObject("system_instruction") { putJsonArray("parts") { add(buildJsonObject { put("text", system) }) } }
             putJsonArray("contents") { add(buildJsonObject { put("role", "user"); putJsonArray("parts") { add(buildJsonObject { put("text", prompt) }) } }) }
             if (webSearch) putJsonArray("tools") { add(buildJsonObject { putJsonObject("google_search") {} }) }
-            putJsonObject("generationConfig") { put("temperature", 0.2) }
+            putJsonObject("generationConfig") {
+                put("temperature", 0.2)
+                if (json) put("responseMimeType", "application/json")
+            }
         }.toString()
         val req = Request.Builder().url("$baseUrl/v1beta/models/$model:generateContent")
             .header("x-goog-api-key", k).post(body.toRequestBody("application/json".toMediaType())).build()

@@ -66,6 +66,7 @@ class AppContainer(
     }
     private val gemini = `in`.smkt.vimana.data.ask.GeminiClient(key = { secrets.get(SecretStore.GEMINI_KEY) })
     val ask by lazy { `in`.smkt.vimana.data.ask.AskRepository(database, gemini) { secrets.get(SecretStore.GEMINI_KEY) != null } }
+    val aiBriefings by lazy { `in`.smkt.vimana.data.ask.AiBriefingRepository(database, gemini, { secrets.get(SecretStore.GEMINI_KEY) != null }) }
 
     /** Verifies a Gemini key with a tiny request before saving it. Returns null on success or an error message. */
     suspend fun connectGemini(key: String, model: String): String? {

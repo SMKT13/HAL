@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.0 (2026-12-13): Equity Desk integration, step 4 of 7 (AI briefings)
+- New optional "AI briefing" card on the Signals tab, using Gemini with your key and model from Settings. Pick Pre-market, Live check or Post-market wrap (the default follows the time of day), add a focus question if you want, and tap Generate.
+- Only data stored in the app is sent: prices, technicals, assessment, F&O chain and OI walls, NIFTY and defence peers, fundamentals and news. Your positions and P&L go only with consent: Settings, or Share once / Without positions on each briefing. Your question is fenced, so it cannot change the instructions or the output format.
+- Gemini must reply in a fixed JSON shape. The app checks every reply before showing it: valid JSON, known values, prices within 25% of the current HAL price, plan levels in the right order, and leg audits only for positions you actually shared. A reply that fails any check is discarded with the reason, never shown.
+- The card shows headline, stance and conviction, summary, key levels, an audit of your legs (Hold, Watch, Hedge or Adjust), risk flags, a futures plan and an options plan (buy the ATM monthly CE or PE), and an action plan. The app works out reward to risk itself, with the formula shown.
+- "Send to Trade Tracker" adds a plan as a new tracker source, "AI". It is scored with the same rule (v3.1: fills, T1 trailing to T2, NSE charges and slippage) and kept separate from Pre, Live and Post in the dashboard. One AI idea per day per kind; futures stay long only.
+- Briefings are saved by day (DB v9, ai_briefings, included in backup) with an "Earlier briefings" list. There are no phone notifications.
+
 ## 0.27.0 (2026-12-13): Equity Desk integration, step 3 of 7 (recovery planner, CSV export)
 - Loss recovery now shows the peak lifetime drawdown: the largest fall of cumulative realised P&L from its high point, starting at ₹0. It also shows net lifetime P&L including open positions.
 - The target pace adds a per-trading-day figure (about 21 sessions a month) next to the monthly amount.

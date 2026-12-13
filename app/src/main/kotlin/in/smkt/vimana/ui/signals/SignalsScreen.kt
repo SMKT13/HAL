@@ -62,9 +62,15 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
             val filter by vm.filter.collectAsState()
             val calendar by vm.calendar.collectAsState()
             val finding by vm.finding.collectAsState()
+            val aiVm: AiBriefingViewModel = viewModel(factory = factory)
+            val aiHistory by aiVm.history.collectAsState()
+            val aiBusy by aiVm.busy.collectAsState()
+            val aiMsg by aiVm.message.collectAsState()
+            val aiConsent by aiVm.consent.collectAsState()
             SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost,
                 TakeActions(vm::recordTake, vm::removeTake), LabUi(lab, labRunning, vm::runLab), BriefingUi(calendar, finding, vm::findLive),
-                DashboardUi(filter, vm::setFilter))
+                DashboardUi(filter, vm::setFilter),
+                AiBriefingUi(aiHistory, aiBusy, aiMsg, aiConsent, aiVm::generate, aiVm::cancelConsent) { item, option -> aiVm.send(item, option) })
         }
     }
 }
@@ -79,6 +85,7 @@ internal class TakeActions(
 internal fun SignalsContent(
     s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, onCost: (Long) -> Unit, takes: TakeActions,
     lab: LabUi, briefing: BriefingUi = BriefingUi(null, false) {}, dashboard: DashboardUi = DashboardUi(`in`.smkt.vimana.core.signals.DashboardFilter(), {}),
+    ai: AiBriefingUi? = null,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -103,6 +110,7 @@ internal fun SignalsContent(
         s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
         item { BriefingCard(s.briefing, s.contract?.label) }
         item { InputsCard(s.inputs, briefing.calendar?.status == `in`.smkt.vimana.core.market.DayStatus.OPEN) }
+        ai?.let { a -> item(key = "ai-briefing") { AiBriefingCard(a) } }
         val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()
         s.ledger.filter { it.signal.issuedAt.atZone(IST).toLocalDate() == latestDay }.forEach { x ->
             item(key = "card-${x.signal.id}") {

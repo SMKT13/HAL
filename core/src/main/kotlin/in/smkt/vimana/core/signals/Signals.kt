@@ -12,6 +12,8 @@ enum class SignalSource(val label: String) {
     LIVE("Live (paper)"),
     /** Made after the close for the next session. Tracked like the others from rule v3.1 (name kept for stored rows). */
     POST_MARKET_DRAFT("Post-market"),
+    /** A plan from an AI briefing that the user sent to the tracker. Scored by the same rules, kept apart from rule ideas. */
+    AI("AI"),
 }
 
 /** How long the entry order stays valid. Once filled, a trade is held until it exits (see [ExitRule]). */

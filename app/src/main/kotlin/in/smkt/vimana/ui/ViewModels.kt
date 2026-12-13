@@ -479,4 +479,5 @@ fun vimanaViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewMod
     initializer { AnalysisViewModel(c) }
     initializer { PlanViewModel(c) }
     initializer { SignalsViewModel(c) }
+    initializer { `in`.smkt.vimana.ui.signals.AiBriefingViewModel(c) }
 }

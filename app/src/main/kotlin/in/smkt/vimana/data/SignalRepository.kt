@@ -251,6 +251,33 @@ class SignalRepository(
         }
     }
 
+    /**
+     * Sends an AI plan to the tracker as source AI, on the nearest HAL future (or its ATM option). Returns the new
+     * signal id, or null with the reason it was not added. One AI idea per day per instrument kind is tracked.
+     */
+    suspend fun trackAi(
+        plan: `in`.smkt.vimana.core.ai.AiPlan, kind: `in`.smkt.vimana.core.ai.BriefingKind, option: Boolean, reason: String,
+    ): Pair<Long?, String> {
+        val today = clock().toLocalDate()
+        val contract = db.market().latestLotSize(MarketKeys.UNDERLYING)?.let { nearestContract(db.market().allQuoteKeys(), today, it) }
+            ?: return null to "No HAL future is stored. Refresh on the Analysis tab first."
+        val at = clock().toInstant()
+        val send = if (option) {
+            val strikes = db.derivatives().latestStrikes(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay()).map(::Paise)
+            `in`.smkt.vimana.core.ai.AiTracker.option(plan, kind, contract, strikes, at, rules, reason)
+        } else {
+            `in`.smkt.vimana.core.ai.AiTracker.futures(plan, kind, contract, at, rules, reason)
+        }
+        return when (send) {
+            is `in`.smkt.vimana.core.ai.AiSend.Refused -> null to send.reason
+            is `in`.smkt.vimana.core.ai.AiSend.Ready -> {
+                val id = db.signals().insert(send.signal.withInputs(currentInputs()).toEntity(today, late = false))
+                if (id == -1L) null to "An AI ${if (option) "options" else "futures"} idea like this was already sent today. One per day per kind is tracked."
+                else id to "Added to the tracker as AI: ${send.signal.instrument.label}."
+            }
+        }
+    }
+
     private suspend fun score() {
         val rows = db.signals().all()
         val open = rows.filter { it.lockedAtMillis == null }

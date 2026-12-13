@@ -1,0 +1,28 @@
+package `in`.smkt.vimana.data.ask
+
+import `in`.smkt.vimana.core.ask.Section
+import `in`.smkt.vimana.core.ask.Topic
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.signals.BriefingInputs
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.PlansState
+import `in`.smkt.vimana.data.PortfolioState
+import `in`.smkt.vimana.ui.analysis.AnalysisState
+import java.time.LocalDate
+
+/** Builds what an AI briefing may use, from the same stored data the screens show. */
+object BriefingDataBuilder {
+    fun build(a: AnalysisState?, p: PortfolioState?, plans: PlansState?, inputs: BriefingInputs?, today: LocalDate = LocalDate.now(IST)): BriefingData {
+        val sections = AskContext.build(a, p, plans).toMutableMap()
+        val extra = inputs?.items.orEmpty().filter { it.value != null }.map { "${it.label}: ${it.value}" }
+        if (extra.isNotEmpty()) {
+            val old = sections[Topic.ASSESSMENT]
+            sections[Topic.ASSESSMENT] = Section(Topic.ASSESSMENT, old?.lines.orEmpty() + extra.map { "Briefing input, $it" }, old?.stamp)
+        }
+        val legs = p?.summary?.valuations.orEmpty().filter { it.position.isOpen }.map { it.position.instrument.label }
+        val fut = a?.let { MarketKeys.nearestFuture(it.quotes.values, today) { q -> q.instrumentKey } }
+        val reference = (fut ?: a?.quotes?.get(MarketKeys.SPOT))?.lastPaise?.takeIf { it > 0 }?.let(::Paise)
+        return BriefingData(sections, legs, reference)
+    }
+}

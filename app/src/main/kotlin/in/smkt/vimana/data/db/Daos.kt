@@ -472,3 +472,18 @@ interface DailyMtmDao {
     @Query("SELECT * FROM daily_mtm WHERE epochDay >= :fromDay ORDER BY epochDay")
     fun observeSince(fromDay: Long): Flow<List<DailyMtmEntity>>
 }
+
+@Dao
+interface AiBriefingDao {
+    @Insert
+    suspend fun insert(row: AiBriefingEntity): Long
+
+    @Query("SELECT * FROM ai_briefings ORDER BY createdAtMillis DESC, id DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<AiBriefingEntity>>
+
+    @Query("UPDATE ai_briefings SET futuresSignalId = :signalId WHERE id = :id AND futuresSignalId IS NULL")
+    suspend fun markFuturesSent(id: Long, signalId: Long)
+
+    @Query("UPDATE ai_briefings SET optionSignalId = :signalId WHERE id = :id AND optionSignalId IS NULL")
+    suspend fun markOptionSent(id: Long, signalId: Long)
+}

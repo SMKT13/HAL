@@ -315,3 +315,19 @@ data class DailyMtmEntity(
     val lifetimeNetPaise: Long?,
     val asOfMillis: Long,
 )
+
+/** A validated AI briefing (DB v9). [json] is the checked briefing re-encoded by the app, never the raw reply. */
+@Entity(tableName = "ai_briefings", indices = [androidx.room.Index(value = ["epochDay"])])
+data class AiBriefingEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val epochDay: Long,
+    val kind: String,
+    val createdAtMillis: Long,
+    val model: String,
+    val json: String,
+    val sharedPortfolio: Boolean,
+    val focus: String?,
+    /** Tracker rows created from this briefing's plans with "Send to Trade Tracker". */
+    val futuresSignalId: Long? = null,
+    val optionSignalId: Long? = null,
+)
