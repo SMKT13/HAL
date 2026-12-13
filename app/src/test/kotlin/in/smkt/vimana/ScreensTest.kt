@@ -40,7 +40,7 @@ import java.time.LocalDate
 /** Renders the real UI on an in-memory database and checks each screen plus basic accessibility. */
 @RunWith(RobolectricTestRunner::class)
 class ScreensTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private lateinit var db: VimanaDatabase
     private lateinit var container: AppContainer
     private val expiry = LocalDate.now().plusYears(1).withDayOfMonth(28)
@@ -62,7 +62,11 @@ class ScreensTest {
         }
         rule.setContent { VimanaTheme(ThemeMode.AMOLED) { VimanaUi(vimanaViewModelFactory(container)) } }
     }
-    @After fun tearDown() = db.close()
+    /** Destroys the activity first, so its view models stop reading before the database closes. */
+    @After fun tearDown() {
+        rule.activityRule.scenario.close()
+        db.close()
+    }
 
     private fun waitForText(t: String, substring: Boolean = true) =
         rule.waitUntil(10_000) { rule.onAllNodesWithText(t, substring = substring).fetchSemanticsNodes().isNotEmpty() }

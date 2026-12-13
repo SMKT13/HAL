@@ -331,3 +331,13 @@ data class AiBriefingEntity(
     val futuresSignalId: Long? = null,
     val optionSignalId: Long? = null,
 )
+
+/** Key ratios of a defence peer (P/E, ROE) from Upstox fundamentals (DB v10). Market data, not part of backup. */
+@Entity(tableName = "peer_ratios", primaryKeys = ["symbol", "metric"])
+data class PeerRatioEntity(
+    val symbol: String,
+    val metric: String,
+    val value: Double,
+    val source: String,
+    val asOfMillis: Long,
+)

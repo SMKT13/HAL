@@ -165,6 +165,24 @@ object UpstoxParser {
         }
     }
 
+    /** Annual line items from income-statement with fs=true (e.g. "EPS - Basic"); category = the particular. */
+    fun fullStatement(body: String): List<Statement> =
+        root(body)["data"]!!.jsonObject["full_statement"]?.jsonArray.orEmpty().flatMap { c -> history(c.jsonObject, "particular") }
+
+    /** Share holdings by category (promoters, fii, mutual_funds, other_dii, retail_and_other); value = % of shares. */
+    fun shareHoldings(body: String): List<Statement> =
+        root(body)["data"]?.jsonArray.orEmpty().flatMap { c -> history(c.jsonObject, "category") }
+
+    private fun history(o: JsonObject, nameKey: String): List<Statement> {
+        val name = o.s(nameKey) ?: return emptyList()
+        return o["history"]?.jsonArray.orEmpty().mapNotNull { h ->
+            val ho = h.jsonObject
+            val value = ho.d("value") ?: ho.s("value")?.replace(",", "")?.toDoubleOrNull()
+            val period = ho.s("period")
+            if (value == null || period == null) null else Statement(name, period, value)
+        }
+    }
+
     fun news(body: String): List<NewsItem> = root(body)["data"]!!.jsonObject.values.flatMap { it.jsonArray }.mapNotNull { e ->
         val o = e.jsonObject
         NewsItem(o.s("heading")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null, o.s("summary"), o.s("article_link"), o.l("published_time") ?: return@mapNotNull null)

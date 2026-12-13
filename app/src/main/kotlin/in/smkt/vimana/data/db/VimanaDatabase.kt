@@ -13,7 +13,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         JournalEntryEntity::class, AuditEntryEntity::class, CandleEntity::class, QuoteEntity::class,
         AnnouncementEntity::class, ChatMessageEntity::class, OptionChainRowEntity::class, FundamentalEntity::class,
         NotificationEntity::class, SignalEntity::class, SignalTakeEntity::class, PriceAlertEntity::class,
-        FeeScheduleEntity::class, DailyMtmEntity::class, AiBriefingEntity::class,
+        FeeScheduleEntity::class, DailyMtmEntity::class, AiBriefingEntity::class, PeerRatioEntity::class,
     ],
     version = VimanaDatabase.VERSION,
     exportSchema = true,
@@ -21,6 +21,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
     ],
 )
 @Suppress("TooManyFunctions") // one accessor per DAO
@@ -41,9 +42,10 @@ abstract class VimanaDatabase : RoomDatabase() {
     abstract fun feeSchedule(): FeeScheduleDao
     abstract fun dailyMtm(): DailyMtmDao
     abstract fun aiBriefings(): AiBriefingDao
+    abstract fun peerRatios(): PeerRatioDao
 
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
         const val NAME = "vimana.db"
 
         /** All migrations, in order. Destructive migration is never enabled: portfolio history must survive upgrades. */

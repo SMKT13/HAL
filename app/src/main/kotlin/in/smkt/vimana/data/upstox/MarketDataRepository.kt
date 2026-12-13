@@ -10,6 +10,8 @@ import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.db.AnnouncementEntity
 import `in`.smkt.vimana.data.db.CandleEntity
 import `in`.smkt.vimana.data.db.FundamentalEntity
+import `in`.smkt.vimana.data.db.PeerRatioEntity
+import `in`.smkt.vimana.core.fundamentals.Shareholding
 import `in`.smkt.vimana.data.db.OptionChainRowEntity
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
@@ -44,6 +46,7 @@ class MarketDataRepository(
 ) {
     /** Upstox keys of the defence peers, found once by instrument search. */
     private val peerKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val peerIsins = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     data class Resolved(val equityKey: String, val isin: String?, val futures: List<UpstoxParser.SearchResult>)
 
@@ -87,7 +90,8 @@ class MarketDataRepository(
             for (sym in MarketKeys.PEERS) {
                 if (peerKeys.containsKey(sym)) continue
                 UpstoxParser.search(client.get("/v2/instruments/search", mapOf("query" to sym, "exchanges" to "NSE", "segments" to "EQ", "records" to "10")))
-                    .firstOrNull { it.tradingSymbol.equals(sym, true) && it.instrumentType.equals("EQ", true) }?.let { peerKeys[sym] = it.instrumentKey }
+                    .firstOrNull { it.tradingSymbol.equals(sym, true) && it.instrumentType.equals("EQ", true) }
+                    ?.let { peerKeys[sym] = it.instrumentKey; it.isin?.let { i -> peerIsins[sym] = i } }
             }
             val keyMap = peerKeys.entries.associate { (sym, k) -> k to MarketKeys.peerKey(sym) }
             if (keyMap.isNotEmpty()) {
@@ -198,11 +202,32 @@ class MarketDataRepository(
                 db.derivatives().upsertFundamentals(
                     ratios.map { FundamentalEntity(it.name, "Latest", it.value, if (it.name.startsWith("RO")) "%" else "×", UpstoxParser.SOURCE, now.toEpochMilli()) } +
                         income.mapNotNull { s ->
-                            val label = when (s.category) { "revenue" -> "Revenue"; "operating_profit" -> "Operating profit"; "net_profit" -> "Net profit"; else -> return@mapNotNull null }
+                            val label = label(s.category) ?: return@mapNotNull null
                             FundamentalEntity("$label (₹ cr, quarterly)", period(s.period), s.value, "", UpstoxParser.SOURCE, now.toEpochMilli())
                         }
                 )
             }
+            part("Financials") {
+                val isin = r.isin ?: throw UpstoxException("No ISIN for HAL")
+                val at = now.toEpochMilli()
+                val yearly = UpstoxParser.incomeStatement(client.get("/v2/fundamentals/$isin/income-statement",
+                    mapOf("type" to "consolidated", "time_period" to "yearly")))
+                val full = UpstoxParser.fullStatement(client.get("/v2/fundamentals/$isin/income-statement",
+                    mapOf("type" to "consolidated", "time_period" to "yearly", "fs" to "true")))
+                val holdings = UpstoxParser.shareHoldings(client.get("/v2/fundamentals/$isin/share-holdings"))
+                db.derivatives().upsertFundamentals(
+                    yearly.mapNotNull { s ->
+                        label(s.category)?.let { FundamentalEntity("$it (₹ cr, annual)", period(s.period), s.value, "", UpstoxParser.SOURCE, at) }
+                    } +
+                        full.filter { it.category.equals("EPS - Basic", true) }
+                            .map { FundamentalEntity("EPS basic (₹, annual)", period(it.period), it.value, "", UpstoxParser.SOURCE, at) } +
+                        holdings.map {
+                            val name = "${Shareholding.PREFIX}${Shareholding.label(it.category)} (%)"
+                            FundamentalEntity(name, period(it.period), it.value, "%", UpstoxParser.SOURCE, at)
+                        },
+                )
+            }
+            part("Peer fundamentals") { refreshPeerFundamentals(now) }
             part("News") {
                 val items = UpstoxParser.news(client.get("/v2/news", mapOf("category" to "instrument_keys", "instrument_keys" to r.equityKey, "page_size" to "30")))
                 db.announcements().insertNew(items.map {
@@ -267,6 +292,24 @@ class MarketDataRepository(
         e.message ?: "Could not load HAL history"
     }
 
+    /** P/E and ROE from each peer's key ratios, and a year of daily closes for its 1Y change. Upstox only. */
+    private suspend fun refreshPeerFundamentals(now: Instant) {
+        val today = LocalDate.now(IST)
+        for (sym in MarketKeys.PEERS) {
+            peerIsins[sym]?.let { isin ->
+                val ratios = UpstoxParser.keyRatios(client.get("/v2/fundamentals/$isin/key-ratios"))
+                val rows = ratios.filter { it.name in PEER_RATIOS }.map { PeerRatioEntity(sym, it.name, it.value, UpstoxParser.SOURCE, now.toEpochMilli()) }
+                db.peerRatios().upsert(rows)
+            }
+            val key = peerKeys[sym] ?: continue
+            val stored = MarketKeys.peerKey(sym)
+            val since = today.minusDays(PEER_DAILY_DAYS).atStartOfDay(IST).toInstant().toEpochMilli()
+            if (db.market().countCandles(stored, "1d", since, now.toEpochMilli()) < PEER_MIN_DAILY) {
+                store(stored, "1d", candles(key, "days", 1, today.minusDays(PEER_DAILY_DAYS), today), now)
+            }
+        }
+    }
+
     private suspend fun candles(key: String, unit: String, interval: Int, from: LocalDate, to: LocalDate): List<Candle> =
         UpstoxParser.candles(client.get("/v3/historical-candle/${enc(key)}/$unit/$interval/$to/$from"))
 
@@ -295,6 +338,15 @@ class MarketDataRepository(
         private val MON = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 
         /** "Mar 2026" -> "2026-03" so periods sort correctly; unknown formats are kept as-is. */
+        private val PEER_RATIOS = setOf("P/E", "ROE")
+        /** A year and a week of daily bars, so the close a year ago is always present. */
+        private const val PEER_DAILY_DAYS = 375L
+        private const val PEER_MIN_DAILY = 240
+
+        fun label(category: String): String? = when (category) {
+            "revenue" -> "Revenue"; "operating_profit" -> "Operating profit"; "net_profit" -> "Net profit"; else -> null
+        }
+
         fun period(p: String): String = runCatching { YearMonth.parse(p.trim(), MON).toString() }.getOrDefault(p)
 
         fun hash(s: String): String = MessageDigest.getInstance("SHA-256")

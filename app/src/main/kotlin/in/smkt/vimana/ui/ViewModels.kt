@@ -273,6 +273,9 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
 
     private val db = c.database
 
+    val peers: StateFlow<`in`.smkt.vimana.data.PeersView> = `in`.smkt.vimana.data.PeersData.flow(c.database)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), `in`.smkt.vimana.data.PeersView(emptyList(), null))
+
     /** Expiry chip picked on the F&O card; null = nearest. */
     val expiry = kotlinx.coroutines.flow.MutableStateFlow<java.time.LocalDate?>(null)
 

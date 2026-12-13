@@ -84,6 +84,7 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val live by vm.live.collectAsStateWithLifecycle()
     val marketStatus by vm.marketStatus.collectAsStateWithLifecycle()
     val myPnl by vm.todayPnl.collectAsStateWithLifecycle()
+    val peers by vm.peers.collectAsStateWithLifecycle()
     var prefill by remember { mutableStateOf<Prefill?>(null) }
     prefill?.let { p -> PrefillDialog(p, { prefill = null }, vm::addTrade) }
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -92,6 +93,9 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
         item { AssessmentCard(a) }
         if (a.derivatives != null) item { DerivativesCard(a, { vm.expiry.value = it }) { prefill = it } }
         if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
+        item(key = "peers") { PeersCard(peers) }
+        if (a.fundamentals.isNotEmpty()) item(key = "financials") { FinancialsCard(a.fundamentals) }
+        item(key = "shareholding") { ShareholdingCard(a.fundamentals) }
         if (a.news.isNotEmpty()) item { NewsCard(a, vm::setSaved) }
         // Sections with no data are listed in one line instead of three empty cards.
         val missing = listOfNotNull(
@@ -376,16 +380,13 @@ private fun DerivativesCard(a: AnalysisState, onExpiry: (java.time.LocalDate) ->
 private fun FundamentalsCard(a: AnalysisState) {
     SectionCard("Fundamentals") {
         if (a.fundamentals.isEmpty()) { Note("No verified fundamentals stored yet."); return@SectionCard }
-        a.fundamentals.groupBy { it.metric }.forEach { (metric, rows) ->
+        // Key ratios only here; quarterly and annual results are charted in Financials.
+        a.fundamentals.filter { it.period == "Latest" }.groupBy { it.metric }.forEach { (metric, rows) ->
             val latest = rows.first()
             ValueRow("$metric (${latest.period})", "%,.2f".format(latest.value) + latest.unit)
         }
         val src = a.fundamentals.maxBy { it.asOfMillis }
         Note("Source: ${src.source}, updated ${TIME.format(Instant.ofEpochMilli(src.asOfMillis))}.")
-        val latestQuarter = a.fundamentals.mapNotNull { runCatching { java.time.YearMonth.parse(it.period) }.getOrNull() }.maxOrNull()
-        `in`.smkt.vimana.core.market.FinancialsFreshness.warning(latestQuarter, java.time.LocalDate.now(`in`.smkt.vimana.data.IST))?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        }
     }
 }
 

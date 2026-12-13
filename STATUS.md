@@ -86,6 +86,9 @@ See docs/AUDIT.md. Fixed: D1 position removal voided completed cycles; D2 lifeti
 ## Spec gaps (2026-12-11, 0.10.0)
 - Debt/equity: Upstox balance sheet exposes total assets/liabilities only, no borrowings line; not shown rather than approximated.
 - Order book and order announcements: no permitted read-only source found (Upstox and NSE MCP have none; NSE/BSE websites would be scraping).
+- Peer market cap (Analysis peers table): Upstox gives only sector market cap and NSE MCP quotes have no market cap or share count, so the column shows Unavailable (0.30.0).
+- EBITDA: Upstox income statement gives revenue, operating profit and net profit only; EBITDA is shown as Unavailable rather than approximated (0.30.0).
+- Shareholding is now shown from Upstox share holdings (0.30.0); quarterly EPS is not provided (annual EPS only).
 - Official HAL/NSE/BSE announcements: same; news comes from Upstox news API only.
 - Broker portfolio sync: Analytics token cannot read holdings without static IP; manual/CSV entry.
 - Not yet verified on device: notifications, market status, live feed, backup/restore, NSE fallback, TalkBack, upgrade install.

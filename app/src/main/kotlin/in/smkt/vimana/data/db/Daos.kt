@@ -180,6 +180,9 @@ interface MarketDao {
     @Query("SELECT * FROM candles WHERE instrumentKey = :key AND interval = :interval ORDER BY timeMillis")
     suspend fun candles(key: String, interval: String): List<CandleEntity>
 
+    @Query("SELECT * FROM candles WHERE instrumentKey IN (:keys) AND interval = '1d' AND timeMillis >= :sinceMillis ORDER BY timeMillis")
+    fun observeDaily(keys: List<String>, sinceMillis: Long): Flow<List<CandleEntity>>
+
     @Query("SELECT COUNT(*) FROM candles WHERE instrumentKey = :key AND interval = :interval AND timeMillis BETWEEN :from AND :to")
     suspend fun countCandles(key: String, interval: String, from: Long, to: Long): Int
 
@@ -486,4 +489,13 @@ interface AiBriefingDao {
 
     @Query("UPDATE ai_briefings SET optionSignalId = :signalId WHERE id = :id AND optionSignalId IS NULL")
     suspend fun markOptionSent(id: Long, signalId: Long)
+}
+
+@Dao
+interface PeerRatioDao {
+    @Upsert
+    suspend fun upsert(rows: List<PeerRatioEntity>)
+
+    @Query("SELECT * FROM peer_ratios")
+    fun observeAll(): Flow<List<PeerRatioEntity>>
 }

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.30.0 (2026-12-13): Equity Desk integration, step 6 of 7 (peers and financials)
+- New Defence peers table on Analysis: HAL, BEL, MAZDOCK, SOLARINDS, BDL and COCHINSHIP.
+  - Columns: price, 1D %, 1Y %, market cap, P/E and ROE. HAL is highlighted.
+  - Tap a column heading to sort, and tap again to reverse. TalkBack reads the sort state (sorted ascending, sorted descending or not sorted). Unavailable values always sort last.
+  - Values come only from Upstox: quotes, a year of daily candles, and each peer's key ratios. 1Y % = (price − close a year ago) ÷ close a year ago.
+  - Market cap shows Unavailable, because neither Upstox nor NSE gives a per-company figure.
+- New Financials card: bar charts of revenue, operating profit, operating margin, net profit (PAT) and EPS, quarterly or annual (consolidated, from Upstox).
+  - Tap a period label to read its value.
+  - Operating margin = operating profit ÷ revenue, worked out by the app.
+  - EPS is annual only. Upstox gives no EBITDA figure, so EBITDA is shown as Unavailable rather than approximated.
+  - The stale-quarter warning now checks the quarterly results only.
+- New Shareholding and order book card: the latest quarter's split from Upstox (promoters, FII, mutual funds, other DII, retail), with the change since the previous quarter. Order book shows Unavailable, because there is no permitted source (listed in STATUS.md).
+- The Fundamentals card now shows key ratios only. Results moved to Financials.
+- DB v10 adds the peer_ratios table (market data, not part of backup).
+
 ## 0.29.0 (2026-12-13): Equity Desk integration, step 5 of 7 (tracker and lab upgrades)
 - Backtest lab:
   - New Custom range (YYYY-MM-DD, up to 400 days). Blank or invalid dates, a start after the end, an end in the future, or a longer span show an inline error under the fields, and nothing runs.
