@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0 (2026-12-13): Equity Desk integration, step 2 of 7 (Greeks, rollover, payoff, daily P&L)
+- The Exposure card shows net gamma, theta (₹ per day) and vega (₹ per volatility point) alongside delta. These use Black-76 at rate 0, with formulas in each position sheet. It also shows premium paid for open long options and futures notional at entry.
+- Fixed: options in a later expiry now take their IV from that expiry's chain. Before, only the nearest chain was used, so their delta showed as Unavailable.
+- Roll over to next expiry, from the position sheet: closes the whole position and opens the same quantity and direction in a later expiry. Both trades are saved in one database transaction, each audited, and the realised list tags the close as Rollover.
+- The payoff chart responds to touch: tap or drag to read the expiry P&L at any HAL price.
+- New "Daily P&L, last 30 days" bar chart, green above ₹0 and red below. Tap a bar for its value; the card also shows the total and the best and worst day. One snapshot is saved per trading day (DB v8, daily_mtm, included in backup). Days without a refresh stay blank; nothing is filled in.
+
 ## 0.25.0 (2026-12-13): Equity Desk integration, step 1 of 7 (F&O view)
 - The Analysis F&O card has expiry chips (Near, Next, Far). The chain, PCR, max pain, ATM IV and basis follow the chosen expiry, and basis uses that expiry's future.
 - Chains are fetched for up to 3 monthly expiries, plus any expiry you hold an option in.

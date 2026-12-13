@@ -36,6 +36,15 @@ interface TransactionDao {
         return id
     }
 
+    /** Inserts several trades as one unit (e.g. a rollover's close and open); all or none are saved, each audited. */
+    @Transaction
+    suspend fun insertAllWithAudit(rows: List<TransactionEntity>, now: Long, note: String): List<Long> = rows.map { t ->
+        val id = insert(t)
+        audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "CREATE",
+            detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source} ($note)"))
+        id
+    }
+
     /** Imports rows, skipping duplicates, and audits each row actually added. Returns the number added. */
     @Transaction
     suspend fun importWithAudit(rows: List<TransactionEntity>, now: Long): Int {
@@ -239,6 +248,13 @@ interface DerivativesDao {
                 AND expiryEpochDay = (SELECT MIN(expiryEpochDay) FROM option_chain WHERE underlying = :underlying AND expiryEpochDay >= :todayEpochDay))
         ORDER BY strikePaise""")
     fun observeLatestChain(underlying: String, todayEpochDay: Long): Flow<List<OptionChainRowEntity>>
+
+    /** The latest snapshot of every expiry on or after [todayEpochDay]. */
+    @Query("""
+        SELECT * FROM option_chain c WHERE c.underlying = :underlying AND c.expiryEpochDay >= :todayEpochDay
+          AND c.asOfMillis = (SELECT MAX(c2.asOfMillis) FROM option_chain c2 WHERE c2.underlying = c.underlying AND c2.expiryEpochDay = c.expiryEpochDay)
+        ORDER BY c.expiryEpochDay, c.strikePaise""")
+    fun observeLatestChains(underlying: String, todayEpochDay: Long): Flow<List<OptionChainRowEntity>>
 
     /** Expiries on or after [todayEpochDay] that have a stored chain, nearest first. */
     @Query("SELECT DISTINCT expiryEpochDay FROM option_chain WHERE underlying = :underlying AND expiryEpochDay >= :todayEpochDay ORDER BY expiryEpochDay")
@@ -446,4 +462,13 @@ interface FeeScheduleDao {
         }
         return added
     }
+}
+
+@Dao
+interface DailyMtmDao {
+    @Upsert
+    suspend fun upsert(row: DailyMtmEntity)
+
+    @Query("SELECT * FROM daily_mtm WHERE epochDay >= :fromDay ORDER BY epochDay")
+    fun observeSince(fromDay: Long): Flow<List<DailyMtmEntity>>
 }

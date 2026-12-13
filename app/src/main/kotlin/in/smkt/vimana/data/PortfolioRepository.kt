@@ -55,6 +55,16 @@ data class PortfolioState(
     val legs: List<`in`.smkt.vimana.core.portfolio.LegView> = emptyList(),
     /** Sum of leg deltas in HAL units; null if any leg's delta is unavailable. */
     val netDelta: Double? = null,
+    /** Net gamma, theta (₹/day) and vega (₹ per vol point) of HAL legs; null if any leg's value is unavailable. */
+    val netGamma: Double? = null,
+    val netTheta: Double? = null,
+    val netVega: Double? = null,
+    /** Open futures at entry price (notional), HAL only. */
+    val futuresNotional: Paise = Paise.ZERO,
+    /** HAL futures expiries with a quote, nearest first (choices for a rollover). */
+    val futureExpiries: List<LocalDate> = emptyList(),
+    /** Daily P&L snapshots of the last 30 days, oldest first. */
+    val mtmHistory: List<`in`.smkt.vimana.core.portfolio.DailyMtm> = emptyList(),
     val realised: List<`in`.smkt.vimana.core.portfolio.RealisedRow> = emptyList(),
     /** Active price alerts (including flagged ones). */
     val alerts: List<`in`.smkt.vimana.data.db.PriceAlertEntity> = emptyList(),
@@ -97,9 +107,11 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
         combine(db.transactions().observeActive(), db.priceAlerts().observeActive()) { t, a -> t to a },
         db.adjustments().observeActive(),
         db.market().observeQuotes(),
-        db.derivatives().observeLatestChain(MarketKeys.UNDERLYING, today().toEpochDay()),
+        combine(db.derivatives().observeLatestChains(MarketKeys.UNDERLYING, today().toEpochDay()),
+            db.dailyMtm().observeSince(today().minusDays(MTM_DAYS).toEpochDay())) { c, m -> c to m },
         settings.settings,
-    ) { (allTxns, alerts), adjs, quotes, chainRows, s ->
+    ) { (allTxns, alerts), adjs, quotes, (allChains, mtmRows), s ->
+        val chainRows = allChains.filter { it.expiryEpochDay == allChains.minOfOrNull { r -> r.expiryEpochDay } }
         val today = today()
         // Sample data never mixes with real positions or totals.
         val (samples, txnRows) = allTxns.partition { it.source == SAMPLE }
@@ -141,8 +153,42 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
                 Rollover(pos, days, next?.instrumentKey, prices[pos.instrument.key], next?.let { Paise(it.lastPaise) })
             },
             today = today,
-        ).withLegs(txnRows, prices, chainRows, s.costMethod, today).copy(alerts = alerts, samples = samples, alertIssues = alertIssues(alerts, txnRows))
+        ).withLegs(txnRows, prices, allChains, s.costMethod, today).copy(
+            alerts = alerts, samples = samples, alertIssues = alertIssues(alerts, txnRows),
+            futureExpiries = quotes.mapNotNull { q ->
+                q.instrumentKey.takeIf { it.startsWith("${MarketKeys.UNDERLYING}:FUTURE:") }?.substringAfterLast(':')
+                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            }.filter { !it.isBefore(today) }.sorted(),
+            mtmHistory = `in`.smkt.vimana.core.portfolio.MtmHistory.last30(mtmRows.map {
+                `in`.smkt.vimana.core.portfolio.DailyMtm(LocalDate.ofEpochDay(it.epochDay), Paise(it.dayPnlPaise), it.lifetimeNetPaise?.let(::Paise))
+            }, today),
+        )
     }.flowOn(Dispatchers.Default)
+
+    private fun netOf(legs: List<`in`.smkt.vimana.core.portfolio.LegView>, f: (`in`.smkt.vimana.core.portfolio.LegView) -> Double?): Double? =
+        if (legs.isNotEmpty() && legs.all { f(it) != null }) legs.sumOf { f(it)!! } else null
+
+    /**
+     * Rolls an open position to [nextExpiry]: closes it and opens the same quantity and direction in the later
+     * expiry, in one database transaction, each trade audited. Returns validation errors (nothing saved), or empty.
+     */
+    suspend fun rollover(p: Position, date: String, nextExpiry: LocalDate?, closePrice: String, openPrice: String, closeCharges: String,
+        openCharges: String): List<String> =
+        when (val r = `in`.smkt.vimana.core.portfolio.Rollover.plan(p, date, nextExpiry, closePrice, openPrice, closeCharges, openCharges)) {
+            is `in`.smkt.vimana.core.portfolio.Rollover.Result.Invalid -> r.errors
+            is `in`.smkt.vimana.core.portfolio.Rollover.Result.Ok -> {
+                val now = now()
+                db.transactions().insertAllWithAudit(listOf(r.close.toEntity("MANUAL", null, now), r.open.toEntity("MANUAL", null, now)), now, "rollover")
+                emptyList()
+            }
+        }
+
+    /** Stores today's P&L snapshot (overwrites earlier snapshots of the same day). Skipped when today's P&L is unknown. */
+    suspend fun recordDailyMtm(nowMillis: Long = now()) {
+        val s = state.first()
+        val day = s.summary.todayPnl ?: return
+        db.dailyMtm().upsert(`in`.smkt.vimana.data.db.DailyMtmEntity(s.today.toEpochDay(), day.value, s.summary.lifetimeNet?.value, nowMillis))
+    }
 
     private fun PortfolioState.withLegs(
         txnRows: List<TransactionEntity>, prices: Map<String, Paise>, chainRows: List<`in`.smkt.vimana.data.db.OptionChainRowEntity>,
@@ -160,6 +206,10 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
         return copy(
             legs = legs,
             netDelta = if (hal.isNotEmpty() && hal.all { it.delta != null }) hal.sumOf { it.delta!! } else null,
+            netGamma = netOf(hal) { it.gamma },
+            netTheta = netOf(hal) { it.theta },
+            netVega = netOf(hal) { it.vega },
+            futuresNotional = Paise(hal.filter { it.position.instrument.type == InstrumentType.FUTURE }.sumOf { it.position.openCost.value }),
             realised = `in`.smkt.vimana.core.portfolio.RealisedLedger.of(txnRows.map { it.toCore() }, method),
         )
     }
@@ -260,3 +310,4 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
 
 /** Transaction source for demo rows. */
 const val SAMPLE = "SAMPLE"
+private const val MTM_DAYS = 30L

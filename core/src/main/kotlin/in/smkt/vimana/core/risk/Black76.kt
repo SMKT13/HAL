@@ -14,6 +14,30 @@ object Black76 {
 
     data class Greeks(val price: Double, val delta: Double)
 
+    /** Per unit of the contract: gamma per ₹1 move, theta per calendar day, vega per 1 volatility point (1%). */
+    data class Sensitivities(val gamma: Double, val thetaPerDay: Double, val vegaPerPoint: Double)
+
+    /**
+     * Black-76 gamma, theta and vega at rate 0 (the same for calls and puts):
+     * gamma = φ(d1) / (F σ √T); theta = −F φ(d1) σ / (2 √T) per year ÷ 365; vega = F φ(d1) √T ÷ 100.
+     * At or after expiry, or with zero volatility, all three are 0.
+     */
+    fun sensitivities(forward: Double, strike: Double, years: Double, vol: Double): Sensitivities {
+        require(forward > 0 && strike > 0 && vol >= 0)
+        if (years <= 0.0 || vol == 0.0) return Sensitivities(0.0, 0.0, 0.0)
+        val rootT = sqrt(years)
+        val d1 = (ln(forward / strike) + 0.5 * vol * vol * years) / (vol * rootT)
+        val pdf = exp(-0.5 * d1 * d1) / sqrt(2 * Math.PI)
+        return Sensitivities(
+            gamma = pdf / (forward * vol * rootT),
+            thetaPerDay = -forward * pdf * vol / (2 * rootT) / DAYS_PER_YEAR,
+            vegaPerPoint = forward * pdf * rootT / VOL_POINTS,
+        )
+    }
+
+    private const val DAYS_PER_YEAR = 365.0
+    private const val VOL_POINTS = 100.0
+
     fun price(isCall: Boolean, forward: Double, strike: Double, years: Double, vol: Double, rate: Double): Double =
         greeks(isCall, forward, strike, years, vol, rate).price
 

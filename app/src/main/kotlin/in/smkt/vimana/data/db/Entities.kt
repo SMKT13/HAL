@@ -306,3 +306,12 @@ data class FeeScheduleEntity(
     val sourceNote: String,
     val createdAtMillis: Long,
 )
+
+/** One snapshot per day of the day's P&L and lifetime net, overwritten by each refresh that day (DB v8). Market-derived, not an edit of any trade. */
+@Entity(tableName = "daily_mtm")
+data class DailyMtmEntity(
+    @PrimaryKey val epochDay: Long,
+    val dayPnlPaise: Long,
+    val lifetimeNetPaise: Long?,
+    val asOfMillis: Long,
+)

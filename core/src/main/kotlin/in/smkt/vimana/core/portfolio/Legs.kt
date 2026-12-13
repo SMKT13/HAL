@@ -28,6 +28,11 @@ data class LegView(
     /** unitDelta × signed quantity: underlying units this leg behaves like. */
     val delta: Double?,
     val deltaFormula: String,
+    /** Position gamma, theta (₹ per day) and vega (₹ per volatility point): per-unit values × signed quantity. */
+    val gamma: Double? = null,
+    val theta: Double? = null,
+    val vega: Double? = null,
+    val greeksFormula: String = "",
 ) {
     companion object {
         private const val DAYS_PER_YEAR = 365.0
@@ -48,7 +53,24 @@ data class LegView(
                 InstrumentType.FUTURE, InstrumentType.EQUITY -> 1.0 to "Futures: delta 1 per unit × $qty"
                 InstrumentType.CALL, InstrumentType.PUT -> optionDelta(p, forward, iv, today)
             }
-            return LegView(p, sources, entry, mark, mtm, mtmPct, unit, unit?.let { it * qty }, formula)
+            val s = when (p.instrument.type) {
+                InstrumentType.FUTURE, InstrumentType.EQUITY -> Black76.Sensitivities(0.0, 0.0, 0.0)
+                InstrumentType.CALL, InstrumentType.PUT -> optionSensitivities(p, forward, iv, today)
+            }
+            val gFormula = if (s == null) "Unavailable: needs the futures price and the option's IV from the chain"
+                else if (!p.instrument.type.isOption) "Futures: gamma, theta and vega are 0"
+                else String.format(Locale.ROOT, "Black-76 per unit: gamma %.5f, theta ₹%.2f/day, vega ₹%.2f per vol point; × %d",
+                    s.gamma, s.thetaPerDay, s.vegaPerPoint, qty)
+            return LegView(p, sources, entry, mark, mtm, mtmPct, unit, unit?.let { it * qty }, formula,
+                s?.gamma?.times(qty), s?.thetaPerDay?.times(qty), s?.vegaPerPoint?.times(qty), gFormula)
+        }
+
+        private fun optionSensitivities(p: Position, forward: Paise?, iv: Double?, today: LocalDate): Black76.Sensitivities? {
+            val exp = p.instrument.expiry
+            val strike = p.instrument.strike
+            if (listOf(forward, iv, exp, strike).any { it == null }) return null
+            val years = maxOf(ChronoUnit.DAYS.between(today, exp!!), 0) / DAYS_PER_YEAR
+            return Black76.sensitivities(forward!!.rupees, strike!!.rupees, years, iv!!)
         }
 
         private fun optionDelta(p: Position, forward: Paise?, iv: Double?, today: LocalDate): Pair<Double?, String> {

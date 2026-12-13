@@ -3,6 +3,13 @@ package `in`.smkt.vimana.ui.portfolio
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -22,6 +29,7 @@ import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.LegView
 import `in`.smkt.vimana.data.PortfolioState
+import `in`.smkt.vimana.ui.common.MoneyRow
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
@@ -42,6 +50,12 @@ internal fun ExposureCard(p: PortfolioState) {
         ValueRow("Net delta (HAL units)", deltaText(p.netDelta) ?: "Unavailable")
         p.netDelta?.let { ValueRow("Net delta (lots of $lot)", String.format(Locale.ROOT, "%+.2f", it / lot)) }
         Note("Sum of each leg's delta × quantity. Futures count 1 per unit; options use Black-76 with the chain's IV. Tap a position for its formula.")
+        ValueRow("Net gamma (per ₹1 move)", p.netGamma?.let { String.format(Locale.ROOT, "%+.4f", it) } ?: "Unavailable")
+        ValueRow("Net theta (₹ per day)", p.netTheta?.let(::rs) ?: "Unavailable")
+        ValueRow("Net vega (₹ per vol point)", p.netVega?.let(::rs) ?: "Unavailable")
+        Note("Black-76 at rate 0, summed over legs (per-unit value × signed quantity). Theta is one calendar day of decay; vega is a 1-point IV change.")
+        MoneyRow("Premium paid (open long options)", p.summary.investedPremium, signed = false)
+        MoneyRow("Futures notional at entry", p.futuresNotional, signed = false)
         ValueRow("Estimated margin", "Unavailable")
         Note("No permitted margin source is connected (your Upstox Analytics token is read-only market data), so margin is not estimated.")
     }
@@ -59,6 +73,9 @@ internal fun LegDetails(v: LegView) {
     Note("MTM = (mark − entry) × quantity for a long, reversed for a short; % of the open cost.")
     ValueRow("Delta", deltaText(v.delta) ?: "Unavailable")
     Note(v.deltaFormula)
+    ValueRow("Gamma / theta / vega", if (v.gamma == null) "Unavailable" else
+        String.format(Locale.ROOT, "%+.4f / ₹%+.0f / ₹%+.0f", v.gamma, v.theta ?: 0.0, v.vega ?: 0.0))
+    Note(v.greeksFormula)
 }
 
 /** Price alerts linked to legs; ones that no longer match a position are flagged. */
@@ -153,3 +170,6 @@ internal fun AlertDialog(legLabel: String, onDismiss: () -> Unit, onSave: (Boole
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+private const val PAISE = 100.0
+private fun rs(x: Double) = IndianFormat.rupees(Paise(Math.round(x * PAISE)), showPaise = false, signed = true)

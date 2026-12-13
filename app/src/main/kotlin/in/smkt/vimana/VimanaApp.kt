@@ -110,6 +110,9 @@ class AppContainer(
         settings.recordRefresh(r.at.toEpochMilli(), errors.joinToString("; ").ifEmpty { null })
         runCatching { alerts.check() }
         runCatching { signals.update() }
+        if (`in`.smkt.vimana.core.market.MarketCalendar.isTradingDay(java.time.LocalDate.now(`in`.smkt.vimana.data.IST), settings.settings.first().holidays)) {
+            runCatching { portfolio.recordDailyMtm() }
+        }
         r
     }
 

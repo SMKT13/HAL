@@ -96,6 +96,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     var prefill by remember { mutableStateOf<Pair<String, `in`.smkt.vimana.core.portfolio.TransactionDraft>?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var alerting by remember { mutableStateOf<Position?>(null) }
+    var rolling by remember { mutableStateOf<Position?>(null) }
     var section by rememberSaveable { mutableStateOf(PortfolioSection.POSITIONS) }
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -121,6 +122,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                             if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
                             item { PositionsCard(p, onOpen = { acting = it }) }
                             item { ExposureCard(p) }
+                            item { MtmSparklineCard(p.mtmHistory) }
                             item { AlertsCard(p, vm::removeAlert) }
                             item { SamplesCard(p, vm::clearSamples) }
                         }
@@ -183,12 +185,16 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
             pos, trades = st?.transactions?.filter { it.instrumentKey == pos.instrument.key }.orEmpty(),
             leg = st?.legs?.firstOrNull { it.position.instrument.key == pos.instrument.key },
             onAlert = { acting = null; alerting = pos },
+            onRoll = { acting = null; rolling = pos }.takeIf { pos.instrument.expiry != null },
             onDismiss = { acting = null },
             onAddMore = { acting = null; prefill = "Add to position" to draftFor(pos, if (pos.isLong) "BUY" else "SELL") },
             onClose = { acting = null; prefill = "Close position" to draftFor(pos, if (pos.isLong) "SELL" else "BUY", kotlin.math.abs(pos.netQty)) },
             onEdit = { t -> acting = null; editing = t },
             onRemove = { acting = null; vm.prepareRemoval(pos.instrument.key) },
         )
+    }
+    rolling?.let { pos ->
+        RolloverDialog(pos, st?.futureExpiries.orEmpty(), onDismiss = { rolling = null }) { vm.rollover(pos, it) }
     }
     alerting?.let { pos ->
         AlertDialog(pos.instrument.label, onDismiss = { alerting = null }) { above, price, note ->
@@ -425,7 +431,7 @@ internal fun Note(text: String) =
 private fun PositionSheet(
     pos: Position, trades: List<TransactionEntity>, onDismiss: () -> Unit,
     onAddMore: () -> Unit, onClose: () -> Unit, onEdit: (TransactionEntity) -> Unit, onRemove: () -> Unit,
-    leg: `in`.smkt.vimana.core.portfolio.LegView? = null, onAlert: () -> Unit = {},
+    leg: `in`.smkt.vimana.core.portfolio.LegView? = null, onAlert: () -> Unit = {}, onRoll: (() -> Unit)? = null,
 ) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -437,7 +443,10 @@ private fun PositionSheet(
                 OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Close / reduce") }
             }
             leg?.let { LegDetails(it) }
-            TextButton(onClick = onAlert) { Text("Add price alert") }
+            Row {
+                TextButton(onClick = onAlert) { Text("Add price alert") }
+                onRoll?.let { TextButton(onClick = it) { Text("Roll over to next expiry") } }
+            }
             Text("Trades in this position", style = MaterialTheme.typography.titleSmall)
             trades.forEach { t ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

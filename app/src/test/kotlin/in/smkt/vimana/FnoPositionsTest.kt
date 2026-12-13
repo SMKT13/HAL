@@ -111,4 +111,47 @@ class FnoPositionsTest {
         assertEquals(1, plan.trades.size)
         assertTrue(plan.trades.none { it.source == "SAMPLE" })
     }
+
+    @Test fun rolloverSavesBothTradesTogetherAndBooksARollover() = runTest {
+        trade(Side.BUY, 300, "5000")
+        val pos = repo.state.first().summary.valuations.single().position
+        val next = fut.expiry!!.plusDays(30)
+        // Invalid: nothing saved.
+        assertTrue(repo.rollover(pos, LocalDate.now().toString(), next, "", "5100", "0", "0").isNotEmpty())
+        assertEquals(1, db.transactions().all().size)
+        assertTrue(repo.rollover(pos, LocalDate.now().toString(), next, "5050", "5100", "40", "40").isEmpty())
+        val s = repo.state.first()
+        val open = s.summary.valuations.single().position
+        assertEquals(next, open.instrument.expiry); assertEquals(300, open.netQty)
+        assertEquals(`in`.smkt.vimana.core.portfolio.RealisedKind.ROLLOVER, s.realised.single().kind)
+        assertEquals(Paise.of("15000"), s.realised.single().gross)
+        assertEquals(2, db.audit().observeAll().first().count { it.detail.contains("(rollover)") })
+    }
+
+    @Test fun dailyMtmSnapshotIsOnePerDayAndShownInHistory() = runTest {
+        trade(Side.BUY, 150, "5000")
+        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("5100").value, Paise.of("5050").value, null, null, null, "test", System.currentTimeMillis())))
+        repo.recordDailyMtm()
+        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("5150").value, Paise.of("5050").value, null, null, null, "test", System.currentTimeMillis())))
+        repo.recordDailyMtm()
+        val h = repo.state.first().mtmHistory
+        assertEquals(1, h.size)
+        assertEquals(repo.state.first().summary.todayPnl, h.single().dayPnl)
+    }
+
+    @Test fun optionInNextExpiryGetsGreeksFromItsOwnChain() = runTest {
+        val next = fut.expiry!!.plusDays(30)
+        val ce = Instrument("HAL", InstrumentType.CALL, next, Paise.of("5000"), 150)
+        db.transactions().insertWithAudit(Transaction(0, ce, Side.BUY, 150, Paise.of("100"), LocalDate.now()).toEntity("MANUAL", null, 1L), 1L)
+        db.derivatives().upsertChain(listOf(
+            `in`.smkt.vimana.data.db.OptionChainRowEntity("HAL", fut.expiry!!.toEpochDay(), 1, Paise.of("5000").value, 500_000, 150,
+                null, null, null, null, 0.3, null, null, null, null, 0.3, "test"),
+            `in`.smkt.vimana.data.db.OptionChainRowEntity("HAL", next.toEpochDay(), 1, Paise.of("5000").value, 500_000, 150,
+                null, null, null, null, 0.3, null, null, null, null, 0.3, "test"),
+        ))
+        quote("HAL:FUTURE:$next", "5000"); quote(ce.key, "110")
+        val leg = repo.state.first().legs.single { it.position.instrument.key == ce.key }
+        assertNotNull(leg.gamma); assertNotNull(leg.delta)
+        assertTrue(leg.theta!! < 0)
+    }
 }

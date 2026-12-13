@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -174,8 +177,22 @@ fun ExpiryPayoffChart(p: PortfolioState) {
     val loss = LocalVimanaColors.current.loss
     val axis = MaterialTheme.colorScheme.outline
     val marker = MaterialTheme.colorScheme.primary
-    Text("Expiry payoff (±25%)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Canvas(Modifier.fillMaxWidth().height(140.dp).semantics {
+    var pick by androidx.compose.runtime.remember(legs) { androidx.compose.runtime.mutableIntStateOf(xs.size / 2) }
+    Text("Expiry payoff (±25%). Touch the chart to read a price.", style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val atPick = Paise(ys[pick].toLong())
+    Text("HAL at ${IndianFormat.price(xs[pick])} on expiry: ${IndianFormat.rupees(atPick, false, signed = true)}",
+        style = MaterialTheme.typography.bodyMedium, color = if (atPick.value >= 0) gain else loss)
+    Canvas(Modifier.fillMaxWidth().height(140.dp)
+        .pointerInput(legs) {
+            fun at(x: Float) = (x / size.width * (xs.size - 1)).toInt().coerceIn(xs.indices)
+            detectTapGestures { pick = at(it.x) }
+        }
+        .pointerInput(legs) {
+            fun at(x: Float) = (x / size.width * (xs.size - 1)).toInt().coerceIn(xs.indices)
+            detectHorizontalDragGestures { change, _ -> pick = at(change.position.x) }
+        }
+        .semantics {
         contentDescription = "Expiry payoff from ${IndianFormat.price(xs.first())} to ${IndianFormat.price(xs.last())}: " +
             "${IndianFormat.rupees(Paise(ys.first().toLong()), false)} to ${IndianFormat.rupees(Paise(ys.last().toLong()), false)}"
     }) {
@@ -185,6 +202,7 @@ fun ExpiryPayoffChart(p: PortfolioState) {
         fun x(i: Int) = size.width * i / (xs.size - 1)
         drawLine(axis, Offset(0f, y(0.0)), Offset(size.width, y(0.0)), 1f)
         drawLine(marker, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 1f)
+        drawCircle(marker, 6f, Offset(x(pick), y(ys[pick])))
         for (i in 1 until xs.size) {
             val c = if ((ys[i] + ys[i - 1]) / 2 >= 0) gain else loss
             drawLine(c, Offset(x(i - 1), y(ys[i - 1])), Offset(x(i), y(ys[i])), 4f)

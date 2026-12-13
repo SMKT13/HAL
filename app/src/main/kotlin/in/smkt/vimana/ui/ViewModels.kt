@@ -165,6 +165,14 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
     /** One-off messages for a snackbar. */
     val messages = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
 
+    /** Rollover: both trades or neither. Returns validation errors; empty when the save was started. */
+    internal fun rollover(p: `in`.smkt.vimana.core.accounting.Position, i: `in`.smkt.vimana.ui.portfolio.RolloverInput): List<String> {
+        val check = `in`.smkt.vimana.core.portfolio.Rollover.plan(p, i.date, i.nextExpiry, i.closePrice, i.openPrice, i.closeCharges, i.openCharges)
+        if (check is `in`.smkt.vimana.core.portfolio.Rollover.Result.Invalid) return check.errors
+        write("Rolled over") { c.portfolio.rollover(p, i.date, i.nextExpiry, i.closePrice, i.openPrice, i.closeCharges, i.openCharges) }
+        return emptyList()
+    }
+
     fun add(draft: `in`.smkt.vimana.core.portfolio.TransactionDraft): List<String> =
         when (val r = draft.validate()) {
             is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Invalid -> r.errors
