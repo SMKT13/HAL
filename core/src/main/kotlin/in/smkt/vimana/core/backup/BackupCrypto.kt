@@ -10,7 +10,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
-class BackupException(message: String) : Exception(message)
+class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
  * Password-based backup encryption: PBKDF2-HMAC-SHA256 → AES-256-GCM.
@@ -48,8 +48,8 @@ object BackupCrypto {
         c.init(Cipher.DECRYPT_MODE, key(password, salt, iterations), GCMParameterSpec(128, iv))
         c.updateAAD(data, 0, headerLen)
         return try { c.doFinal(data, headerLen, data.size - headerLen) } catch (e: AEADBadTagException) {
-            throw BackupException("Wrong password, or the file is damaged")
-        } catch (e: GeneralSecurityException) { throw BackupException("Could not decrypt the backup") }
+            throw BackupException("Wrong password, or the file is damaged", e)
+        } catch (e: GeneralSecurityException) { throw BackupException("Could not decrypt the backup", e) }
     }
 
     private fun key(password: CharArray, salt: ByteArray, iterations: Int): SecretKeySpec {

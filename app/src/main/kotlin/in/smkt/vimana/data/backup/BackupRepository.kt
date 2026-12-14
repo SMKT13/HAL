@@ -96,8 +96,8 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
 
     /** Decrypts and checks a backup without changing anything. */
     suspend fun read(data: ByteArray, password: CharArray): Pair<BackupPreview, JsonObject> = withContext(Dispatchers.Default) {
-        val root = try { Json.parseToJsonElement(BackupCrypto.decrypt(data, password).toString(Charsets.UTF_8)).jsonObject } catch (e: BackupException) { throw e } catch (e: Exception) {
-            throw BackupException("The backup content is not readable")
+        val root = try { Json.parseToJsonElement(BackupCrypto.decrypt(data, password).toString(Charsets.UTF_8)).jsonObject } catch (e: BackupException) { throw e } catch (e: IllegalArgumentException) {
+            throw BackupException("The backup content is not readable", e)
         }
         if (root["format"]?.jsonPrimitive?.contentOrNull != FORMAT) throw BackupException("This is not a Vimana backup file")
         val fv = root["formatVersion"]?.jsonPrimitive?.longOrNull ?: 0

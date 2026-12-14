@@ -48,7 +48,7 @@ class NseMcpClient(
                 if (!r.isSuccessful) throw NseMcpException("NSE server error ${r.code}")
                 s
             }
-        } catch (e: IOException) { throw NseMcpException("NSE network error: ${e.javaClass.simpleName}") }
+        } catch (e: IOException) { throw NseMcpException("NSE network error: ${e.javaClass.simpleName}", e) }
     }
 
     companion object { const val LIVE = "cmmkt"; const val BHAVCOPY = "bhavcopy/cm" }

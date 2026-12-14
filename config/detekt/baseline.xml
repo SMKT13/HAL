@@ -272,6 +272,7 @@
     <ID>MaxLineLength:UpstoxParser.kt:UpstoxParser$OptionChainRow</ID>
     <ID>MaxLineLength:UpstoxParser.kt:UpstoxParser$Statement(cat, ho.s("period") ?: return@mapNotNull null, ho.d("value") ?: ho.s("value")?.replace(",", "")?.toDoubleOrNull() ?: return@mapNotNull null)</ID>
     <ID>MaxLineLength:UpstoxParser.kt:UpstoxParser$return</ID>
+    <ID>MaxLineLength:UpstoxParser.kt:UpstoxParser$val o = try { json.parseToJsonElement(body).jsonObject } catch (e: IllegalArgumentException) { throw UpstoxException("Unreadable response from Upstox", cause = e) }</ID>
     <ID>MaxLineLength:UpstoxParser.kt:UpstoxParser$val ts = o.l("last_trade_time")?.let { Instant.ofEpochMilli(it) } ?: o.s("timestamp")?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }</ID>
     <ID>NestedBlockDepth:LiveFeed.kt:LiveFeed$private suspend fun session: String?</ID>
     <ID>ReturnCount:AskRepository.kt:AskRepository$suspend fun ask: AskOutcome</ID>
@@ -286,21 +287,12 @@
     <ID>ReturnCount:VimanaApp.kt:AppContainer$suspend fun connectGemini: String?</ID>
     <ID>ReturnCount:VimanaApp.kt:AppContainer$suspend fun setGeminiModel: String?</ID>
     <ID>StringShouldBeRawString:AskRepository.kt:AskRepository$"\n\n**Web sources**\n"</ID>
-    <ID>SwallowedException:BackupCrypto.kt:BackupCrypto$e: AEADBadTagException</ID>
-    <ID>SwallowedException:BackupCrypto.kt:BackupCrypto$e: GeneralSecurityException</ID>
-    <ID>SwallowedException:BackupRepository.kt:BackupRepository$e: Exception</ID>
-    <ID>SwallowedException:GeminiClient.kt:GeminiClient$e: IOException</ID>
-    <ID>SwallowedException:NseFallback.kt:NseMcpClient$e: IOException</ID>
-    <ID>SwallowedException:UpstoxClient.kt:UpstoxClient$e: IOException</ID>
-    <ID>SwallowedException:UpstoxParser.kt:UpstoxParser$e: Exception</ID>
     <ID>ThrowsCount:BackupCrypto.kt:BackupCrypto$fun decrypt: ByteArray</ID>
     <ID>ThrowsCount:NseMcpParser.kt:NseMcpParser$fun toolPayload: JsonObject</ID>
     <ID>ThrowsCount:UpstoxParser.kt:UpstoxParser$fun feedAuthorizeUri: String</ID>
-    <ID>TooGenericExceptionCaught:BackupRepository.kt:BackupRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LiveFeed.kt:LiveFeed$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MarketDataRepository.kt:MarketDataRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:SettingsViewModel.kt:SettingsViewModel$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:UpstoxParser.kt:UpstoxParser$e: Exception</ID>
     <ID>TooManyFunctions:AnalysisCards.kt:in.smkt.vimana.ui.analysis.AnalysisCards.kt</ID>
     <ID>TooManyFunctions:Components.kt:in.smkt.vimana.ui.common.Components.kt</ID>
     <ID>TooManyFunctions:PortfolioRepository.kt:PortfolioRepository</ID>

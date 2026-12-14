@@ -35,7 +35,7 @@ class UpstoxClient(
             attempt++
             val resp = try { http.newCall(req).execute() } catch (e: IOException) {
                 if (attempt < 3) { delay(1000L * attempt); continue }
-                throw UpstoxException("Network error: ${e.javaClass.simpleName}")
+                throw UpstoxException("Network error: ${e.javaClass.simpleName}", cause = e)
             }
             resp.use { r ->
                 val body = r.body.string()
