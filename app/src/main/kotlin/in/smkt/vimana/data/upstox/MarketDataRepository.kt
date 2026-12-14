@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.data.upstox
 
+import kotlinx.coroutines.CancellationException
 import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
@@ -75,7 +76,15 @@ class MarketDataRepository(
         val lotSize = r.futures.firstOrNull()?.lotSize ?: 1
 
         suspend fun part(name: String, block: suspend () -> Unit) {
-            try { block() } catch (e: UpstoxException) { errors += "$name: ${e.message}"; failed += name } catch (e: Exception) { errors += "$name: ${e.javaClass.simpleName}"; failed += name }
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: UpstoxException) {
+                errors += "$name: ${e.message}"; failed += name
+            } catch (e: Exception) {
+                errors += "$name: ${e.javaClass.simpleName}"; failed += name
+            }
         }
 
         part("Quotes") {

@@ -31,11 +31,18 @@ object FeedDecoder {
         }
         fun fixed64(): Long { require(pos + 8 <= end) { "truncated" }; var r = 0L; for (i in 0 until 8) r = r or ((b[pos + i].toLong() and 0xff) shl (8 * i)); pos += 8; return r }
         fun double() = java.lang.Double.longBitsToDouble(fixed64())
-        fun bytes(): Reader { val n = varint().toInt(); require(n >= 0 && pos + n <= end) { "bad length" }; val r = Reader(b, pos, pos + n); pos += n; return r }
-        fun string(): String { val n = varint().toInt(); require(n >= 0 && pos + n <= end); val s = String(b, pos, n, Charsets.UTF_8); pos += n; return s }
+        fun bytes(): Reader { val n = varint().toInt(); require(n >= 0 && n <= end - pos) { "bad length" }; val r = Reader(b, pos, pos + n); pos += n; return r }
+        fun string(): String { val n = varint().toInt(); require(n >= 0 && n <= end - pos); val s = String(b, pos, n, Charsets.UTF_8); pos += n; return s }
         fun skip(wire: Int) {
-            when (wire) { 0 -> varint(); 1 -> pos += 8; 2 -> { val n = varint().toInt(); pos += n }; 5 -> pos += 4; else -> throw IllegalArgumentException("wire type $wire") }
-            require(pos <= end) { "truncated" }
+            val n = when (wire) {
+                0 -> { varint(); 0L }
+                1 -> 8L
+                2 -> varint() // a negative or oversized length must never move pos backwards (audit H3)
+                5 -> 4L
+                else -> throw IllegalArgumentException("wire type $wire")
+            }
+            require(n >= 0 && n <= end - pos) { "truncated" }
+            pos += n.toInt()
         }
         /** Iterates fields: (fieldNumber, wireType). */
         inline fun fields(f: (Int, Int) -> Unit) { while (!atEnd()) { val tag = varint().toInt(); f(tag ushr 3, tag and 7) } }

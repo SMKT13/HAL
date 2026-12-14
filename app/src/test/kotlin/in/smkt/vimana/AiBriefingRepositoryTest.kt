@@ -101,6 +101,25 @@ class AiBriefingRepositoryTest {
         assertTrue(AiBriefingRepository.read(row) is ParsedBriefing.Ok)
     }
 
+    /** Audit H1: open positions from the briefing inputs must not ride along in a market section. */
+    @Test fun withoutPositionsNeverSendsOpenPositionsFromBriefingInputs() = runTest {
+        val inputs = `in`.smkt.vimana.core.signals.BriefingInputs(
+            listOf(
+                `in`.smkt.vimana.core.signals.InputItem("NIFTY 50", "+0.40%", "Last price vs previous close", null),
+                `in`.smkt.vimana.core.signals.InputItem("Your open positions", "HAL:FUTURE:2026-12-29 +300", "Open legs from your recorded trades", null, private = true),
+            ),
+            0.4, 0, 0,
+        )
+        val built = `in`.smkt.vimana.data.ask.BriefingDataBuilder.build(null, null, null, inputs).copy(reference = Paise.of("5080"))
+        replyText = answer()
+        assertEquals(BriefingOutcome.NeedsConsent, repo().generate(BriefingKind.PRE_MARKET, "", gemOn, built, ShareChoice.ASK))
+        assertTrue(repo().generate(BriefingKind.PRE_MARKET, "", gemOn, built, ShareChoice.WITHOUT_PORTFOLIO) is BriefingOutcome.Saved)
+        val body = bodies.single()
+        assertTrue("market inputs still sent", body.contains("NIFTY 50"))
+        assertFalse("positions leaked: $body", body.contains("HAL:FUTURE:2026-12-29 +300"))
+        assertFalse(body.contains("Your open positions"))
+    }
+
     @Test fun badOrInventedRepliesAreNeverSaved() = runTest {
         replyText = "HAL looks strong today, buy above 5,100."
         assertTrue(repo().generate(BriefingKind.LIVE_CHECK, "", gemOn, data, ShareChoice.SHARE_ONCE) is BriefingOutcome.Failed)
@@ -150,7 +169,7 @@ class AiBriefingRepositoryTest {
         val stored = db.signals().all()
         assertEquals(listOf("AI", "AI"), stored.map { it.source })
         assertEquals(setOf("FUTURE", "CALL"), stored.map { it.instrumentType }.toSet())
-        assertEquals("NEXT_SESSION", stored.first().validity)
+        assertEquals("INTRADAY", stored.first().validity) // audit M12
         assertEquals(510000L, stored.single { it.instrumentType == "CALL" }.strikePaise)
         assertEquals(id, db.aiBriefings().observeRecent(5).first().single().futuresSignalId)
     }

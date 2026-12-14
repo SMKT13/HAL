@@ -84,11 +84,7 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         return when (val r = draft.validate()) {
             is TransactionDraft.Result.Invalid -> r.errors
             is TransactionDraft.Result.Ok -> {
-                viewModelScope.launch {
-                    runCatching { c.portfolio.edit(oldId, r.transaction, reason) }
-                        .onSuccess { messages.send("Trade corrected. The original is kept in history as voided.") }
-                        .onFailure { messages.send(it.message ?: "Could not edit") }
-                }
+                write("Trade corrected. The original is kept in history as voided.") { c.portfolio.edit(oldId, r.transaction, reason) }
                 emptyList()
             }
         }
@@ -99,16 +95,14 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
     fun prepareRemoval(key: String) = write(null) { removal.value = c.portfolio.removalPlan(key) }
     fun cancelRemoval() { removal.value = null }
 
-    fun removePosition(plan: RemovalPlan, reason: String, confirmRealising: Boolean) = viewModelScope.launch {
+    fun removePosition(plan: RemovalPlan, reason: String, confirmRealising: Boolean) = write(null) {
         removal.value = null
-        runCatching { c.portfolio.removePosition(plan, reason, confirmRealising) }
-            .onSuccess { n -> messages.send(if (n > 0) "Position removed ($n trade(s) voided, kept in history)" else "Nothing to remove") }
-            .onFailure { messages.send(it.message ?: "Could not remove") }
+        val n = c.portfolio.removePosition(plan, reason, confirmRealising)
+        messages.send(if (n > 0) "Position removed ($n trade(s) voided, kept in history)" else "Nothing to remove")
     }
 
-    fun setCarriedLoss(date: LocalDate, loss: Paise, note: String) = viewModelScope.launch {
-        runCatching { c.portfolio.setCarriedForwardLoss(date, loss, note) }
-            .onSuccess { messages.send("Lifetime loss saved") }.onFailure { messages.send(it.message ?: "Could not save") }
+    fun setCarriedLoss(date: LocalDate, loss: Paise, note: String) = write("Lifetime loss saved") {
+        c.portfolio.setCarriedForwardLoss(date, loss, note)
     }
 
     fun voidAdjustment(id: Long, reason: String) = write(null) {

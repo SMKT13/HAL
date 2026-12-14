@@ -120,7 +120,8 @@ private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (
 private fun UpstoxSection(vm: SettingsViewModel, s: AppSettings) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val msg by vm.upstoxMessage.collectAsStateWithLifecycle()
-    var token by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    // Plain remember: a pasted secret must not be written into saved instance state (audit M2).
+    var token by remember { androidx.compose.runtime.mutableStateOf("") }
     val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.of("Asia/Kolkata")) }
     SectionCard("Upstox market data") {
         Text(
@@ -165,7 +166,7 @@ private fun UpstoxSection(vm: SettingsViewModel, s: AppSettings) {
 private fun GeminiSection(vm: SettingsViewModel, s: AppSettings) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val msg by vm.geminiMessage.collectAsStateWithLifecycle()
-    var key by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
+    var key by remember { androidx.compose.runtime.mutableStateOf("") } // not saved state: it is a secret
     var model by androidx.compose.runtime.saveable.rememberSaveable(s.geminiModel) { androidx.compose.runtime.mutableStateOf(s.geminiModel) }
     SectionCard("Gemini (optional)") {
         Text("Used only by Ask Vimana, and only when you turn it on below. The key is encrypted with the Android Keystore. " +

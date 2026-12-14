@@ -57,4 +57,13 @@ class FeedDecoderTest {
         assertEquals("""{"guid":"g1","method":"sub","data":{"mode":"ltpc","instrumentKeys":["NSE_EQ|X","NSE_INDEX|Nifty 50"]}}""",
             String(FeedDecoder.subscribe("g1", listOf("NSE_EQ|X", "NSE_INDEX|Nifty 50"))))
     }
+
+    /** Audit H3: an unknown field with a negative length used to move the reader backwards forever. */
+    @Test fun negativeLengthInUnknownFieldIsRejected() {
+        val tag = (9 shl 3) or 2
+        val minusOne = ByteArray(9) { 0xFF.toByte() } + byteArrayOf(0x01)
+        assertFailsWith<IllegalArgumentException> { FeedDecoder.decode(byteArrayOf(tag.toByte()) + minusOne) }
+        // Oversized length is rejected too.
+        assertFailsWith<IllegalArgumentException> { FeedDecoder.decode(byteArrayOf(tag.toByte(), 0x7F)) }
+    }
 }

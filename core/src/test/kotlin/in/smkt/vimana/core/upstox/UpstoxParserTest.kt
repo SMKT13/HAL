@@ -19,6 +19,15 @@ class UpstoxParserTest {
         assertEquals(Instant.ofEpochMilli(1797141300000), q.timestamp)
     }
 
+    /** Audit M8: Upstox sends "data": null when there is nothing; that is empty, not a crash. */
+    @Test fun nullDataIsEmpty() {
+        val empty = """{"status":"success","data":null}"""
+        assertEquals(0, UpstoxParser.quotes(empty).size)
+        assertEquals(0, UpstoxParser.candles(empty).size)
+        assertEquals(0, UpstoxParser.search(empty).size)
+        assertEquals(0, UpstoxParser.news(empty).size)
+    }
+
     @Test fun errorStatusThrows() {
         val e = assertFailsWith<UpstoxException> { UpstoxParser.quotes("""{"status":"error","errors":[{"errorCode":"UDAPI100050","message":"Invalid token used to access API"}]}""") }
         assertEquals("Invalid token used to access API", e.message)

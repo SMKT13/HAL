@@ -7,7 +7,8 @@ import java.time.Instant
 import java.util.Locale
 
 /** One input to a briefing, with the formula behind it so the owner can check it. Null [value] = unavailable. */
-data class InputItem(val label: String, val value: String?, val formula: String, val asOf: Instant?)
+/** One input a briefing used. [private] items (your positions) are only sent to an AI with your consent. */
+data class InputItem(val label: String, val value: String?, val formula: String, val asOf: Instant?, val private: Boolean = false)
 
 /** Everything a briefing looked at. Built only from stored data; a missing input is shown as unavailable. */
 data class BriefingInputs(
@@ -52,7 +53,7 @@ data class BriefingInputs(
             add("Defence peers", if (known.isEmpty()) null else known.entries.joinToString { "${it.key} ${signed(it.value!!)}%" },
                 "Each peer's last price vs previous close (${peers.keys.joinToString()})", peersAsOf)
             items += chain(derivatives)
-            add("Your open positions", positions.joinToString().ifEmpty { "None" }, "Open legs from your recorded trades", null)
+            items += InputItem("Your open positions", positions.joinToString().ifEmpty { "None" }, "Open legs from your recorded trades", null, private = true)
             return BriefingInputs(items, niftyChangePct, known.count { it.value!! > 0 }, known.size)
         }
 

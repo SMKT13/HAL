@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.data.ask
 
+import `in`.smkt.vimana.core.signals.InputItem
 import `in`.smkt.vimana.core.ask.Section
 import `in`.smkt.vimana.core.ask.Topic
 import `in`.smkt.vimana.core.market.MarketKeys
@@ -15,11 +16,15 @@ import java.time.LocalDate
 object BriefingDataBuilder {
     fun build(a: AnalysisState?, p: PortfolioState?, plans: PlansState?, inputs: BriefingInputs?, today: LocalDate = LocalDate.now(IST)): BriefingData {
         val sections = AskContext.build(a, p, plans).toMutableMap()
-        val extra = inputs?.items.orEmpty().filter { it.value != null }.map { "${it.label}: ${it.value}" }
-        if (extra.isNotEmpty()) {
-            val old = sections[Topic.ASSESSMENT]
-            sections[Topic.ASSESSMENT] = Section(Topic.ASSESSMENT, old?.lines.orEmpty() + extra.map { "Briefing input, $it" }, old?.stamp)
+        // Private inputs (your open positions) go only into the portfolio section, which is sent only with consent.
+        val (mine, market) = inputs?.items.orEmpty().filter { it.value != null }.partition { it.private }
+        fun append(topic: Topic, items: List<InputItem>) {
+            if (items.isEmpty()) return
+            val old = sections[topic]
+            sections[topic] = Section(topic, old?.lines.orEmpty() + items.map { "Briefing input, ${it.label}: ${it.value}" }, old?.stamp)
         }
+        append(Topic.ASSESSMENT, market)
+        append(Topic.PORTFOLIO, mine)
         val legs = p?.summary?.valuations.orEmpty().filter { it.position.isOpen }.map { it.position.instrument.label }
         val fut = a?.let { MarketKeys.nearestFuture(it.quotes.values, today) { q -> q.instrumentKey } }
         val reference = (fut ?: a?.quotes?.get(MarketKeys.SPOT))?.lastPaise?.takeIf { it > 0 }?.let(::Paise)

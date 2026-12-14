@@ -95,7 +95,7 @@ class AiBriefingParserTest {
         val at = Instant.parse("2026-12-14T10:30:00Z")
         val s = assertIs<AiSend.Ready>(AiTracker.futures(b.futuresPlan!!, b.kind, fut, at, RuleVersion.V3_1, b.headline)).signal
         assertEquals(SignalSource.AI, s.source)
-        assertEquals(Validity.NEXT_SESSION, s.validity)
+        assertEquals(Validity.INTRADAY, s.validity) // audit M12: one session, like rule-based post-market ideas
         assertEquals(RuleVersion.V3_1, s.rules)
 
         val shortPlan = b.futuresPlan!!.copy(side = Direction.SHORT, stop = Paise.of("4530"), target1 = Paise.of("4450"), target2 = Paise.of("4400"))

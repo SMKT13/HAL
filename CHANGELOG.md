@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.2 (2026-12-14): fixes from an outside audit
+- Privacy (H1): an AI briefing sent your open positions inside its market data even when you chose "Without positions". Positions now go only in the portfolio section, which is sent only with your consent. A regression test goes through the real briefing builder and checks the request sent to Gemini.
+- Tracker (H2): a signal still open at contract expiry never closed, because an expired contract gets no later prices. That blocked every later signal of the same kind. Scoring now uses today's date, so an open trade closes at the last bar on expiry day once that day has passed.
+- Live feed (H3): a corrupted message with a negative or oversized length could put the decoder in an endless loop. It is now rejected.
+- The Upstox token and Gemini key you type are no longer kept in the screen's saved state (M2).
+- A cancelled refresh or backup no longer shows up as an error (M6).
+- The Signals tab stops its work while the app is in the background (M7).
+- When Upstox sends "no data", that now counts as empty instead of showing "NullPointerException" (M8).
+- Adding a P&L entry and its audit record are saved in one step (M10).
+- New AI post-market ideas are open for one session, the same as rule-based ones (M12). Ideas already stored are unchanged.
+
 ## 1.0.1 (2026-12-14): sixth code review
 - Likely cause of the missing pre-market idea: before 09:15, the request for today's one-minute bars can fail. When it did, the daily bars the pre-market rule needs were not saved either, because both were in the same step. Daily bars are now saved in their own step, first. There is a regression test with a simulated pre-open failure.
 - The live price feed no longer connects on NSE holidays. It used to skip weekends only.

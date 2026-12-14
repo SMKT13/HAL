@@ -65,6 +65,6 @@ class PortfolioViewModelTest {
 
     @Test fun carriedLossMustBePositive() {
         vm.setCarriedLoss(LocalDate.now(), Paise.of("-100"), "")
-        assertEquals("Enter the loss as a positive amount", nextMessage())
+        assertEquals("Not saved: Enter the loss as a positive amount", nextMessage())
     }
 }

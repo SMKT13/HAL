@@ -21,7 +21,8 @@ sealed interface AiSend {
  * exits and costs as the rule-based ideas, so results are comparable, and it is kept in its own mode.
  */
 object AiTracker {
-    fun validity(kind: BriefingKind): Validity = if (kind == BriefingKind.POST_MARKET) Validity.NEXT_SESSION else Validity.INTRADAY
+    /** Every kind gets one session, like the rule-based ideas; a post-market idea's session is the next one (audit M12). */
+    fun validity(@Suppress("UNUSED_PARAMETER") kind: BriefingKind): Validity = Validity.INTRADAY
 
     fun futures(plan: AiPlan, kind: BriefingKind, contract: Instrument, issuedAt: Instant, rules: RuleVersion, reason: String): AiSend =
         if (plan.side == Direction.SHORT && !rules.shortsEnabled) {

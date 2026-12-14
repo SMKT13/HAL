@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.data
 
+import java.time.Instant
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.signals.CostModel
 import `in`.smkt.vimana.core.signals.CostRule
@@ -32,7 +33,8 @@ internal class SignalScoring(
         val resolved = SignalLedger.resolve(rows.map { it.toSignal() }, locked) { s ->
             val levels = s.levelsOn ?: s.instrument
             SignalScorer.score(s, bars[levels.key].orEmpty(), optionBars = if (s.isOption) bars[s.instrument.key].orEmpty() else emptyList(),
-                costModel = if (s.rules.costs == CostRule.CHARGES_AND_SLIPPAGE) nse else flat)
+                costModel = if (s.rules.costs == CostRule.CHARGES_AND_SLIPPAGE) nse else flat,
+                asOf = Instant.now())
         }
         val now = System.currentTimeMillis()
         val byId = rows.associateBy { it.id }

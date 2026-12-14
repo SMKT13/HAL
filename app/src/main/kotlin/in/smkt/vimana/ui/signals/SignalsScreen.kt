@@ -16,7 +16,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,24 +66,24 @@ internal const val PERCENT = 100
 @Composable
 fun SignalsScreen(factory: ViewModelProvider.Factory) {
     val vm: SignalsViewModel = viewModel(factory = factory)
-    val state by vm.state.collectAsState()
-    val settings by vm.settings.collectAsState()
-    val busy by vm.busy.collectAsState()
-    val msg by vm.message.collectAsState()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
+    val msg by vm.message.collectAsStateWithLifecycle()
     when (val s = state) {
         Loadable.Loading -> LoadingSkeleton()
         is Loadable.Ready -> {
-            val lab by vm.lab.collectAsState()
-            val labRunning by vm.labRunning.collectAsState()
-            val labError by vm.labError.collectAsState()
-            val filter by vm.filter.collectAsState()
-            val calendar by vm.calendar.collectAsState()
-            val finding by vm.finding.collectAsState()
+            val lab by vm.lab.collectAsStateWithLifecycle()
+            val labRunning by vm.labRunning.collectAsStateWithLifecycle()
+            val labError by vm.labError.collectAsStateWithLifecycle()
+            val filter by vm.filter.collectAsStateWithLifecycle()
+            val calendar by vm.calendar.collectAsStateWithLifecycle()
+            val finding by vm.finding.collectAsStateWithLifecycle()
             val aiVm: AiBriefingViewModel = viewModel(factory = factory)
-            val aiHistory by aiVm.history.collectAsState()
-            val aiBusy by aiVm.busy.collectAsState()
-            val aiMsg by aiVm.message.collectAsState()
-            val aiConsent by aiVm.consent.collectAsState()
+            val aiHistory by aiVm.history.collectAsStateWithLifecycle()
+            val aiBusy by aiVm.busy.collectAsStateWithLifecycle()
+            val aiMsg by aiVm.message.collectAsStateWithLifecycle()
+            val aiConsent by aiVm.consent.collectAsStateWithLifecycle()
             SignalsContent(s.value, settings.signalCostPaise, busy, msg, vm::update, vm::setCost,
                 TakeActions(vm::recordTake, vm::removeTake), LabUi(lab, labRunning, labError, vm::runCustomLab, vm::runLab),
                 BriefingUi(calendar, finding, vm::findLive),

@@ -71,6 +71,16 @@ class SignalScorerTest {
         assertEquals(p("7500"), o.gross) // entry 5010, (5060 - 5010) × 150
     }
 
+    /** Audit H2: the expired contract has no bars after expiry, so the date must come from the clock. */
+    @Test fun openTradeClosesAtExpiryEvenWithoutLaterBars() {
+        val exp = LocalDate.of(2026, 12, 29)
+        val c = session(day, 5005.0) + session(exp, 5030.0)
+        assertIs<Outcome.Live>(SignalScorer.score(long(), c, asOf = at(exp, 16, 0)))
+        val o = SignalScorer.score(long(), c, asOf = at(exp.plusDays(1), 8, 0))
+        assertIs<Outcome.Closed>(o); assertEquals(ExitReason.EXPIRY, o.reason); assertEquals(p("5030"), o.exitPrice)
+        assertEquals(at(exp, 15, 29), o.exitTime)
+    }
+
     @Test fun touchingT1WithoutPassingDoesNotTrail() {
         val c = session(day, 5005.0, mapOf(bar(day, 20, 5005.0, 5060.0, 5005.0, 5050.0), bar(day, 50, 5050.0, 5050.0, 5040.0, 5045.0)))
         assertIs<Outcome.Live>(SignalScorer.score(long(), c))

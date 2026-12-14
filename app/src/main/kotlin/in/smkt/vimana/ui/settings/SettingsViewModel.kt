@@ -86,8 +86,13 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
                 resolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
             }
             "Backup saved (${bytes.size / 1024} KB). Keep the password safe: it cannot be recovered."
-        } catch (e: BackupException) { e.message } catch (e: Exception) { "Could not save the backup: ${e.javaClass.simpleName}" }
-        finally { pw.fill(' '); busy.value = false }
+        } catch (e: BackupException) {
+            e.message
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "Could not save the backup: ${e.javaClass.simpleName}"
+        } finally { pw.fill(' '); busy.value = false }
     }
 
     fun readBackup(uri: Uri, password: String, resolver: ContentResolver) = viewModelScope.launch {
@@ -98,7 +103,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
             val bytes = kotlinx.coroutines.withContext(Dispatchers.IO) { resolver.openInputStream(uri)!!.use { it.readBytes() } }
             restorePreview.value = c.backup.read(bytes, pw)
             backupMessage.value = null
-        } catch (e: BackupException) { backupMessage.value = e.message } catch (e: Exception) {
+        } catch (e: BackupException) { backupMessage.value = e.message } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
             backupMessage.value = "Could not read the file: ${e.javaClass.simpleName}"
         } finally { pw.fill(' '); busy.value = false }
     }
@@ -107,7 +112,14 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         val p = restorePreview.value ?: return@launch
         restorePreview.value = null
         busy.value = true
-        backupMessage.value = try { c.backup.restore(p.second); "Backup restored." } catch (e: Exception) { "Restore failed and nothing was changed: ${e.javaClass.simpleName}" }
+        backupMessage.value = try {
+            c.backup.restore(p.second)
+            "Backup restored."
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "Restore failed and nothing was changed: ${e.javaClass.simpleName}"
+        }
         busy.value = false
     }
     fun cancelRestore() { restorePreview.value = null }

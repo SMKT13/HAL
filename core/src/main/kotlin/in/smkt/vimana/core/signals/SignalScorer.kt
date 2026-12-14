@@ -155,6 +155,11 @@ object SignalScorer {
         costModel: CostModel = CostModel.flat(costPerTrade),
         /** Bar length of [candles] in minutes: 1 (default), 30, or [DAILY_BAR] for daily bars (backtest lab only). */
         barMinutes: Int = 1,
+        /**
+         * The time scoring happens. Once its date is after the contract's expiry, an open trade closes at the
+         * last bar on or before expiry: an expired contract never gets later bars to show that. Null in replays.
+         */
+        asOf: Instant? = null,
     ): Outcome {
         if (!signal.isOption && signal.side == Direction.SHORT && !signal.rules.shortsEnabled) {
             return Outcome.NotTaken("Short futures signals are off in ${signal.rules.id}")
@@ -167,7 +172,7 @@ object SignalScorer {
         val entryOver = cutoff != null && (bars.any { it.time >= cutoff } || dates.size > sessions)
         val expiry = signal.instrument.expiry
         val held = if (expiry == null) bars else bars.filter { date(it.time) <= expiry }
-        val expired = expiry != null && bars.any { date(it.time) > expiry }
+        val expired = expiry != null && (bars.any { date(it.time) > expiry } || (asOf != null && date(asOf) > expiry))
         val raw = trade(signal, entryWindow, entryOver, held, expired, bars, costModel, barMinutes)
         return if (signal.isOption) toOption(signal, raw, optionBars.filter { it.time >= signal.issuedAt }.sortedBy { it.time }, costModel) else raw
     }

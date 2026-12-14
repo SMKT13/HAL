@@ -308,10 +308,11 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
     suspend fun settleExpiry(position: Position, underlyingSettlement: Paise): Long =
         add(AccountingEngine.expirySettlement(position, underlyingSettlement, 0))
 
-    suspend fun addAdjustment(date: LocalDate, amount: Paise, note: String): Long {
+    /** The entry and its audit record are written in one transaction (audit M10). */
+    suspend fun addAdjustment(date: LocalDate, amount: Paise, note: String): Long = db.withTransaction {
         val id = db.adjustments().insert(RealisedAdjustmentEntity(epochDay = date.toEpochDay(), amountPaise = amount.value, note = note, createdAtMillis = now()))
         db.transactions().audit(AuditEntryEntity(atMillis = now(), entity = "adjustment", entityId = id, action = "CREATE", detail = "$amount: $note"))
-        return id
+        id
     }
 
     private fun now() = System.currentTimeMillis()
