@@ -22,6 +22,10 @@ import `in`.smkt.vimana.data.db.VimanaDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import `in`.smkt.vimana.core.portfolio.LegAlert
+import `in`.smkt.vimana.core.portfolio.LegAlerts
+import `in`.smkt.vimana.data.db.PriceAlertEntity
+import `in`.smkt.vimana.data.db.QuoteEntity
 
 /**
  * Creates alerts for trade-plan exit rules (from live prices and from daily candles) and for
@@ -85,13 +89,13 @@ class AlertRepository(
      * Leg-linked price alerts: first flags alerts whose leg was closed or changed (audited, kept visible,
      * never fired), then fires each remaining alert once when its price condition is met.
      */
-    private suspend fun priceAlerts(quotes: Map<String, `in`.smkt.vimana.data.db.QuoteEntity>, nowMillis: Long): List<NotificationEntity> {
+    private suspend fun priceAlerts(quotes: Map<String, QuoteEntity>, nowMillis: Long): List<NotificationEntity> {
         val dao = db.priceAlerts()
         val open = db.transactions().all().filter { !it.voided && it.source != SAMPLE }.groupBy { it.instrumentKey }
             .mapValues { (_, r) -> r.sumOf { if (it.side == "BUY") it.quantity else -it.quantity } }.filterValues { it != 0 }
         val active = dao.active().filter { it.orphanedAtMillis == null }
         val core = active.map { it.toLegAlert() }
-        val orphans = `in`.smkt.vimana.core.portfolio.LegAlerts.orphans(core, open)
+        val orphans = LegAlerts.orphans(core, open)
         orphans.forEach { (id, why) -> dao.flagOrphan(id, why, nowMillis) }
         val byId = active.associateBy { it.id }
         // Only a quote taken after the alert was set can fire it: an older price says nothing about a crossing since.
@@ -100,7 +104,7 @@ class AlertRepository(
             it.id !in orphans && row.firedAtMillis == null && (quotes[it.watchKey]?.asOfMillis ?: 0) >= row.createdAtMillis
         }
         val prices = quotes.mapValues { Paise(it.value.lastPaise) }
-        return `in`.smkt.vimana.core.portfolio.LegAlerts.triggered(live, prices).filter { dao.markFired(it.id, nowMillis) == 1 }.map { a ->
+        return LegAlerts.triggered(live, prices).filter { dao.markFired(it.id, nowMillis) == 1 }.map { a ->
             val q = quotes.getValue(a.watchKey)
             val leg = runCatching { TradePlanRepository.instrumentFromKey(a.legKey).label }.getOrDefault(a.legKey)
             val title = "$leg: HAL ${if (a.above) "above" else "below"} ${IndianFormat.price(a.level)}"
@@ -109,8 +113,8 @@ class AlertRepository(
         }
     }
 
-    private fun `in`.smkt.vimana.data.db.PriceAlertEntity.toLegAlert() =
-        `in`.smkt.vimana.core.portfolio.LegAlert(id, legKey, watchKey, direction == "ABOVE", Paise(levelPaise), legQuantityAtCreate)
+    private fun PriceAlertEntity.toLegAlert() =
+        LegAlert(id, legKey, watchKey, direction == "ABOVE", Paise(levelPaise), legQuantityAtCreate)
 
     private fun post(n: NotificationEntity) {
         if (Build.VERSION.SDK_INT >= 33 &&

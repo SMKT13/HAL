@@ -12,31 +12,53 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import `in`.smkt.vimana.core.market.CalendarView
+import `in`.smkt.vimana.core.market.MarketCalendar
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.signals.BacktestLab
+import `in`.smkt.vimana.core.signals.DashboardFilter
+import `in`.smkt.vimana.core.signals.LabInterval
+import `in`.smkt.vimana.core.signals.LabRange
+import `in`.smkt.vimana.core.signals.LabRangeCheck
+import `in`.smkt.vimana.core.signals.LabResult
+import `in`.smkt.vimana.core.signals.LabWindow
+import `in`.smkt.vimana.core.signals.ManualIdea
+import `in`.smkt.vimana.core.signals.Period
+import `in`.smkt.vimana.core.signals.Signal
+import `in`.smkt.vimana.core.signals.YourTrade
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.SignalsState
+import `in`.smkt.vimana.data.attempt
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class SignalsViewModel(private val c: AppContainer) : ViewModel() {
-    val state: StateFlow<Loadable<`in`.smkt.vimana.data.SignalsState>> = c.signals.state
-        .map<`in`.smkt.vimana.data.SignalsState, Loadable<`in`.smkt.vimana.data.SignalsState>> { Loadable.Ready(it) }
+    val state: StateFlow<Loadable<SignalsState>> = c.signals.state
+        .map<SignalsState, Loadable<SignalsState>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
-    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val busy = MutableStateFlow(false)
+    val message = MutableStateFlow<String?>(null)
 
     init {
         // Checks today's idea from stored data as soon as the tab opens (no network), so the reason shows even if
         // the phone stopped the background refresh. Update now still fetches fresh prices.
-        viewModelScope.launch { runCatching { c.signals.update() } }
+        // update() records its own outcome on the briefing card; attempt() keeps cancellation working.
+        viewModelScope.launch { attempt("Signals") { c.signals.update() } }
     }
 
     fun setCost(paise: Long) = viewModelScope.launch { c.settings.setSignalCost(paise) }
 
     /** Market status and briefing windows, re-read every 30 seconds. */
-    val calendar: StateFlow<`in`.smkt.vimana.core.market.CalendarView?> = kotlinx.coroutines.flow.combine(
+    val calendar: StateFlow<CalendarView?> = kotlinx.coroutines.flow.combine(
         kotlinx.coroutines.flow.flow { while (true) { emit(Unit); kotlinx.coroutines.delay(CALENDAR_TICK_MS) } },
         c.settings.settings.map { it.holidays },
-    ) { _, h -> `in`.smkt.vimana.core.market.MarketCalendar.view(java.time.ZonedDateTime.now(`in`.smkt.vimana.data.IST), h) }
+    ) { _, h -> MarketCalendar.view(ZonedDateTime.now(IST), h) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val finding = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val finding = MutableStateFlow(false)
 
     /** Live idea on demand: refreshes, then looks once for a setup. Paper only. */
     fun findLive() = viewModelScope.launch {
@@ -49,28 +71,28 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Dashboard filters (not saved; reset when the app restarts). */
-    val filter = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.core.signals.DashboardFilter())
+    val filter = MutableStateFlow(DashboardFilter())
 
-    fun setFilter(f: `in`.smkt.vimana.core.signals.DashboardFilter) { filter.value = f }
+    fun setFilter(f: DashboardFilter) { filter.value = f }
 
-    val lab = kotlinx.coroutines.flow.MutableStateFlow<`in`.smkt.vimana.core.signals.LabResult?>(null)
-    val labRunning = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val lab = MutableStateFlow<LabResult?>(null)
+    val labRunning = MutableStateFlow(false)
 
-    val labError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val labError = MutableStateFlow<String?>(null)
 
     /** Backtest lab on stored history. 180D and 1Y first load HAL cash one-minute history (spot proxy). Read-only. */
-    fun runLab(period: `in`.smkt.vimana.core.signals.Period, interval: `in`.smkt.vimana.core.signals.LabInterval) = viewModelScope.launch {
+    fun runLab(period: Period, interval: LabInterval) = viewModelScope.launch {
         if (labRunning.value) return@launch
         labError.value = null
-        if (interval != `in`.smkt.vimana.core.signals.LabInterval.M1) {
-            val today = java.time.LocalDate.now(`in`.smkt.vimana.data.IST)
-            runWindow(`in`.smkt.vimana.core.signals.LabWindow(period.from(today) ?: today, today), interval)
+        if (interval != LabInterval.M1) {
+            val today = LocalDate.now(IST)
+            runWindow(LabWindow(period.from(today) ?: today, today), interval)
             return@launch
         }
         labRunning.value = true
         try {
             c.refreshNow(includeSlow = true)
-            val proxy = period == `in`.smkt.vimana.core.signals.Period.D180 || period == `in`.smkt.vimana.core.signals.Period.Y1
+            val proxy = period == Period.D180 || period == Period.Y1
             val err = if (proxy && c.hasUpstoxToken()) c.market.loadSpotProxy() else null
             lab.value = c.signals.lab(period)
             message.value = err ?: if (lab.value == null) "The lab needs the HAL future and its option chain. Refresh on the Analysis tab first." else null
@@ -78,20 +100,20 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Custom range: invalid dates are shown under the fields and nothing runs. */
-    fun runCustomLab(from: String, to: String, interval: `in`.smkt.vimana.core.signals.LabInterval) {
-        when (val chk = `in`.smkt.vimana.core.signals.LabRange.check(from, to, java.time.LocalDate.now(`in`.smkt.vimana.data.IST))) {
-            is `in`.smkt.vimana.core.signals.LabRangeCheck.Invalid -> labError.value = chk.message
-            is `in`.smkt.vimana.core.signals.LabRangeCheck.Ok -> { labError.value = null; viewModelScope.launch { runWindow(chk.window, interval) } }
+    fun runCustomLab(from: String, to: String, interval: LabInterval) {
+        when (val chk = LabRange.check(from, to, LocalDate.now(IST))) {
+            is LabRangeCheck.Invalid -> labError.value = chk.message
+            is LabRangeCheck.Ok -> { labError.value = null; viewModelScope.launch { runWindow(chk.window, interval) } }
         }
     }
 
-    private suspend fun runWindow(w: `in`.smkt.vimana.core.signals.LabWindow, interval: `in`.smkt.vimana.core.signals.LabInterval) {
+    private suspend fun runWindow(w: LabWindow, interval: LabInterval) {
         if (labRunning.value) return
         labRunning.value = true
         try {
             c.refreshNow(includeSlow = true)
-            val today = java.time.LocalDate.now(`in`.smkt.vimana.data.IST)
-            val proxy = `in`.smkt.vimana.core.signals.BacktestLab.usesProxy(w, today)
+            val today = LocalDate.now(IST)
+            val proxy = BacktestLab.usesProxy(w, today)
             val err = if (c.hasUpstoxToken()) c.market.loadLabBars(interval, w.from, w.to, proxy) else "Add your Upstox token in Settings to download history."
             lab.value = c.signals.labWindow(w, interval)
             labError.value = err ?: if (lab.value == null) "The lab needs the HAL future. Refresh on the Analysis tab first." else null
@@ -99,7 +121,7 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Adds your own idea to the tracker (source Manual). */
-    fun addManual(i: `in`.smkt.vimana.core.signals.ManualIdea) = viewModelScope.launch {
+    fun addManual(i: ManualIdea) = viewModelScope.launch {
         message.value = c.signals.addManual(i).second
     }
 
@@ -110,16 +132,16 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
      * "Took it". Entry time is kept from an earlier record, else now; the exit is stamped now when first given.
      * Invalid input is reported in [message], nothing is saved.
      */
-    fun recordTake(signal: `in`.smkt.vimana.core.signals.Signal, entry: String, lots: String, exit: String, charges: String) = viewModelScope.launch {
-        val now = java.time.Instant.now()
+    fun recordTake(signal: Signal, entry: String, lots: String, exit: String, charges: String) = viewModelScope.launch {
+        val now = Instant.now()
         val prev = (state.value as? Loadable.Ready)?.value?.takes?.get(signal.id)
         message.value = try {
-            val e = `in`.smkt.vimana.core.money.Paise.of(entry)
+            val e = Paise.of(entry)
             val n = lots.trim().toInt()
-            val x = exit.trim().takeIf { it.isNotEmpty() }?.let { `in`.smkt.vimana.core.money.Paise.of(it) }
-            val ch = charges.trim().takeIf { it.isNotEmpty() }?.let { `in`.smkt.vimana.core.money.Paise.of(it) } ?: `in`.smkt.vimana.core.money.Paise.ZERO
+            val x = exit.trim().takeIf { it.isNotEmpty() }?.let { Paise.of(it) }
+            val ch = charges.trim().takeIf { it.isNotEmpty() }?.let { Paise.of(it) } ?: Paise.ZERO
             val entryTime = prev?.entryTime ?: now
-            c.signals.recordTake(`in`.smkt.vimana.core.signals.YourTrade(signal.id, entryTime, e, n * signal.instrument.lotSize,
+            c.signals.recordTake(YourTrade(signal.id, entryTime, e, n * signal.instrument.lotSize,
                 x?.let { prev?.exitTime?.takeIf { _ -> prev.exit == x } ?: now }, x, ch))
             "Your trade saved"
         } catch (ex: IllegalArgumentException) {

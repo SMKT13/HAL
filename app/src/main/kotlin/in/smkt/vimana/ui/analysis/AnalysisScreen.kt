@@ -66,6 +66,14 @@ import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import `in`.smkt.vimana.core.analysis.DailyAssessment
+import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
+import `in`.smkt.vimana.core.market.MarketClock
+import `in`.smkt.vimana.data.upstox.LiveFeed
+import `in`.smkt.vimana.ui.common.PillTabs
+import androidx.compose.material3.LinearProgressIndicator
+import java.time.LocalDate
+import java.time.ZonedDateTime
 
 private val TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
 private fun stamp(source: String, millis: Long) = "$source · ${TIME.format(Instant.ofEpochMilli(millis))}"
@@ -124,7 +132,7 @@ private val DAY_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
 @Composable
 private fun Hero(
     a: AnalysisState, style: ChartStyle,
-    live: `in`.smkt.vimana.data.upstox.LiveFeed.Status, connected: Boolean, feedMarketStatus: String?,
+    live: LiveFeed.Status, connected: Boolean, feedMarketStatus: String?,
     onRange: (ChartRange) -> Unit, onStyle: (ChartStyle) -> Unit,
     myPnl: Paise? = null,
 ) {
@@ -141,11 +149,11 @@ private fun Hero(
                 Text("Hindustan Aeronautics", style = MaterialTheme.typography.titleMedium)
                 Text("HAL · NSE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val session = feedMarketStatus?.let { `in`.smkt.vimana.core.market.MarketClock.fromFeed(it) }
-                ?: `in`.smkt.vimana.core.market.MarketClock.session(java.time.ZonedDateTime.now(IST)).label
+            val session = feedMarketStatus?.let { MarketClock.fromFeed(it) }
+                ?: MarketClock.session(ZonedDateTime.now(IST)).label
             val open = session.startsWith("Open", ignoreCase = true)
             Pill(
-                (if (connected && live.state == `in`.smkt.vimana.data.upstox.LiveFeed.State.LIVE) "● Live · " else "") + session,
+                (if (connected && live.state == LiveFeed.State.LIVE) "● Live · " else "") + session,
                 if (open) colors.gain else MaterialTheme.colorScheme.onSurfaceVariant,
                 if (open) colors.gainSoft else MaterialTheme.colorScheme.surfaceContainerHigh,
                 Modifier.semantics { contentDescription = "Market " + session + if (feedMarketStatus == null) ", estimated from clock, holidays not known" else "" },
@@ -213,13 +221,13 @@ private fun Hero(
 }
 
 private const val PAISE_PER_RUPEE = 100.0
-private fun signed(x: Double) = `in`.smkt.vimana.core.money.IndianFormat.rupees(
-    `in`.smkt.vimana.core.money.Paise(kotlin.math.round(x * PAISE_PER_RUPEE).toLong()), signed = true,
+private fun signed(x: Double) = IndianFormat.rupees(
+    Paise(kotlin.math.round(x * PAISE_PER_RUPEE).toLong()), signed = true,
 )
 
 @Composable
 private fun RangeTabs(selected: ChartRange, onRange: (ChartRange) -> Unit) {
-    `in`.smkt.vimana.ui.common.PillTabs(ChartRange.entries, selected, { it.label }, onRange, Modifier.padding(top = 4.dp))
+    PillTabs(ChartRange.entries, selected, { it.label }, onRange, Modifier.padding(top = 4.dp))
 }
 
 @Composable
@@ -241,7 +249,7 @@ private fun OverviewCard(
     connected: Boolean, refreshing: Boolean, onRefresh: () -> Unit,
 ) {
     val spot = quotes[MarketKeys.SPOT]
-    val fut = MarketKeys.nearestFuture(quotes.values, java.time.LocalDate.now(IST)) { it.instrumentKey }
+    val fut = MarketKeys.nearestFuture(quotes.values, LocalDate.now(IST)) { it.instrumentKey }
     SectionCard("Overview") {
         StatGrid(listOf(
             { m -> QuoteTile("HAL futures", fut, m) },
@@ -249,7 +257,7 @@ private fun OverviewCard(
             { m -> QuoteTile("India VIX", quotes[MarketKeys.INDIA_VIX], m) },
             { m -> StatTile("Volume (spot)", spot?.volume?.let { IndianFormat.compact(it) }, m) },
         ))
-        if (refreshing) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (connected) "Upstox connected" else "Delayed NSE data · add Upstox token for live",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -310,7 +318,7 @@ private fun AssessmentCard(a: AnalysisState) {
 }
 
 @Composable
-private fun Verdict(x: `in`.smkt.vimana.core.analysis.DailyAssessment) {
+private fun Verdict(x: DailyAssessment) {
     val colors = LocalVimanaColors.current
     val (label, fg, bg) = when (x.bias) {
         Bias.BULLISH -> Triple("Bullish", colors.gain, colors.gainSoft)
@@ -324,7 +332,7 @@ private fun Verdict(x: `in`.smkt.vimana.core.analysis.DailyAssessment) {
 }
 
 @Composable
-private fun KeyTechnicals(t: `in`.smkt.vimana.core.analysis.TechnicalSnapshot) {
+private fun KeyTechnicals(t: TechnicalSnapshot) {
     ValueRow("Trend", when (t.trend) { Trend.UP -> "Up"; Trend.DOWN -> "Down"; Trend.SIDEWAYS -> "Sideways"; null -> null })
     ValueRow("RSI (14)", t.rsi14?.let { "%.1f".format(it) + rsiNote(it) })
     val macd = t.macd; val signal = t.macdSignal
@@ -333,7 +341,7 @@ private fun KeyTechnicals(t: `in`.smkt.vimana.core.analysis.TechnicalSnapshot) {
 }
 
 @Composable
-private fun MoreIndicators(t: `in`.smkt.vimana.core.analysis.TechnicalSnapshot) {
+private fun MoreIndicators(t: TechnicalSnapshot) {
     ValueRow("EMA 20", t.ema20?.let(::f2))
     ValueRow("EMA 50", t.ema50?.let(::f2))
     ValueRow("SMA 200", t.sma200?.let(::f2))
@@ -344,7 +352,7 @@ private fun MoreIndicators(t: `in`.smkt.vimana.core.analysis.TechnicalSnapshot) 
 }
 
 @Composable
-private fun Reasons(x: `in`.smkt.vimana.core.analysis.DailyAssessment) {
+private fun Reasons(x: DailyAssessment) {
     Bullets("Observed", x.facts)
     Bullets("Interpretation", x.interpretations)
     if (x.changes.isNotEmpty()) Bullets("Changed since previous session", x.changes)
@@ -358,7 +366,7 @@ private fun rsiNote(r: Double) = when {
 }
 
 @Composable
-private fun DerivativesCard(a: AnalysisState, onExpiry: (java.time.LocalDate) -> Unit = {}, onTrack: (Prefill) -> Unit = {}) {
+private fun DerivativesCard(a: AnalysisState, onExpiry: (LocalDate) -> Unit = {}, onTrack: (Prefill) -> Unit = {}) {
     val d = a.derivatives
     SectionCard("Futures & options", trailing = d?.let { "Expiry ${it.expiry} · ${stamp(it.stamp.source, it.stamp.asOf.toEpochMilli())}" }) {
         if (d == null) return@SectionCard

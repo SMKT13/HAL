@@ -37,6 +37,7 @@ import `in`.smkt.vimana.ui.common.ValueRow
 import java.time.Instant
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import `in`.smkt.vimana.ui.common.ErrorText
 
 /** State and actions for the AI briefing card. */
 internal class AiBriefingUi(
@@ -73,7 +74,7 @@ internal fun AiBriefingCard(ui: AiBriefingUi) {
         PillTabs(BriefingKind.entries, kind, { it.label }, { kind = it })
         OutlinedTextField(focus, { focus = it.take(FOCUS_MAX) }, Modifier.fillMaxWidth(), label = { Text("Focus question (optional)") }, singleLine = true)
         GradientButton(if (ui.busy) "Working…" else "Generate ${kind.label.lowercase()}", { if (!ui.busy) ui.onGenerate(kind, focus, ShareChoice.ASK) })
-        ui.message?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
+        ui.message?.let { ErrorText(it) }
         ui.history.firstOrNull()?.let { BriefingView(it, ui.onSend) }
         if (ui.history.size > 1) History(ui.history.drop(1), ui.onSend)
     }

@@ -9,6 +9,8 @@ import `in`.smkt.vimana.core.signals.Outcome
 import `in`.smkt.vimana.core.signals.ScoredSignal
 import `in`.smkt.vimana.core.signals.SignalScorer
 import java.math.BigDecimal
+import `in`.smkt.vimana.core.signals.TrackerState
+import java.util.Locale
 
 /** CSV files the owner can save. Amounts are plain rupees with two decimals (no ₹ sign or grouping) so spreadsheets read them as numbers. */
 object CsvExports {
@@ -47,9 +49,9 @@ object CsvExports {
             val c = x.outcome as? Outcome.Closed
             listOf(s.issuedAt.atZone(SignalScorer.IST).toLocalDateTime().toString(), s.source.label, s.rules.id, s.instrument.label, s.side.name,
                 rupees(s.entryLow), rupees(s.entryHigh), rupees(s.stop), rupees(s.target1), rupees(s.target2),
-                `in`.smkt.vimana.core.signals.TrackerState.of(x.outcome).name, c?.reason?.label,
+                TrackerState.of(x.outcome).name, c?.reason?.label,
                 rupees(c?.gross), rupees(c?.costs?.fees), rupees(c?.costs?.slippage), rupees(c?.net),
-                c?.r?.let { String.format(java.util.Locale.ROOT, "%.2f", it) })
+                c?.r?.let { String.format(Locale.ROOT, "%.2f", it) })
         },
     )
 }

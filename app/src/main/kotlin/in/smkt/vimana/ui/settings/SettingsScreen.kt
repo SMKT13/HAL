@@ -27,6 +27,27 @@ import `in`.smkt.vimana.core.accounting.CostMethod
 import `in`.smkt.vimana.data.settings.ThemeMode
 import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.common.SectionCard
+import `in`.smkt.vimana.core.backup.BackupCrypto
+import `in`.smkt.vimana.data.backup.BackupRepository
+import `in`.smkt.vimana.data.settings.AppSettings
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.core.content.ContextCompat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
 fun SettingsScreen(factory: ViewModelProvider.Factory) {
@@ -73,7 +94,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
         }
         item {
             SectionCard("About") {
-                Text("Vimana ${BuildConfigInfo.versionName(androidx.compose.ui.platform.LocalContext.current)}", style = MaterialTheme.typography.bodyMedium)
+                Text("Vimana ${BuildConfigInfo.versionName(LocalContext.current)}", style = MaterialTheme.typography.bodyMedium)
                 Text("Analytical and decision-support only. Vimana never places orders.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -96,11 +117,11 @@ private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (
 }
 
 @Composable
-private fun UpstoxSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settings.AppSettings) {
+private fun UpstoxSection(vm: SettingsViewModel, s: AppSettings) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val msg by vm.upstoxMessage.collectAsStateWithLifecycle()
     var token by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
-    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(java.time.ZoneId.of("Asia/Kolkata")) }
+    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.of("Asia/Kolkata")) }
     SectionCard("Upstox market data") {
         Text(
             "Uses a read-only Upstox Analytics token for quotes, charts, option chain, fundamentals and news. " +
@@ -108,21 +129,21 @@ private fun UpstoxSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settin
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (!s.upstoxConnected) {
-            androidx.compose.material3.OutlinedTextField(
+            OutlinedTextField(
                 value = token, onValueChange = { token = it.trim() },
                 label = { Text("Analytics token") }, singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
-            androidx.compose.material3.Button(onClick = { vm.connectUpstox(token); token = "" }, enabled = !busy && token.length >= 20) {
+            Button(onClick = { vm.connectUpstox(token); token = "" }, enabled = !busy && token.length >= 20) {
                 Text("Save and test")
             }
         } else {
             Text("Connected", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Text(
-                "Last refresh: " + (s.lastRefreshMillis?.let { fmt.format(java.time.Instant.ofEpochMilli(it)) + " IST" } ?: "never"),
+                "Last refresh: " + (s.lastRefreshMillis?.let { fmt.format(Instant.ofEpochMilli(it)) + " IST" } ?: "never"),
                 style = MaterialTheme.typography.bodySmall,
             )
             s.lastRefreshError?.let {
@@ -131,17 +152,17 @@ private fun UpstoxSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settin
             Text("Refreshes automatically every 15 minutes on weekdays, 9:00 to 15:45 IST. If Upstox fails, delayed prices and daily history come from NSE's official data service and are labelled \"NSE (delayed)\".",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.Button(onClick = vm::refresh, enabled = !busy) { Text("Refresh now") }
-                androidx.compose.material3.OutlinedButton(onClick = vm::disconnectUpstox, enabled = !busy) { Text("Remove token") }
+                Button(onClick = vm::refresh, enabled = !busy) { Text("Refresh now") }
+                OutlinedButton(onClick = vm::disconnectUpstox, enabled = !busy) { Text("Remove token") }
             }
         }
-        if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
 @Composable
-private fun GeminiSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settings.AppSettings) {
+private fun GeminiSection(vm: SettingsViewModel, s: AppSettings) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val msg by vm.geminiMessage.collectAsStateWithLifecycle()
     var key by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
@@ -151,25 +172,25 @@ private fun GeminiSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settin
             "Your portfolio is never sent unless you allow it.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!s.geminiConnected) {
-            androidx.compose.material3.OutlinedTextField(
+            OutlinedTextField(
                 value = key, onValueChange = { key = it.trim() }, label = { Text("Gemini API key") }, singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 modifier = Modifier.fillMaxWidth(),
             )
-            androidx.compose.material3.OutlinedTextField(
+            OutlinedTextField(
                 value = model, onValueChange = { model = it.trim() }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            androidx.compose.material3.Button(onClick = { vm.connectGemini(key, model); key = "" }, enabled = !busy && key.length >= 20) { Text("Save and test") }
+            Button(onClick = { vm.connectGemini(key, model); key = "" }, enabled = !busy && key.length >= 20) { Text("Save and test") }
         } else {
             Text("Connected · model ${s.geminiModel}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            androidx.compose.material3.OutlinedTextField(
+            OutlinedTextField(
                 value = model, onValueChange = { model = it.trim() }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.Button(onClick = { vm.setGeminiModel(model) }, enabled = !busy && model.isNotBlank() && model != s.geminiModel) { Text("Change model") }
-                androidx.compose.material3.OutlinedButton(onClick = vm::disconnectGemini, enabled = !busy) { Text("Remove key") }
+                Button(onClick = { vm.setGeminiModel(model) }, enabled = !busy && model.isNotBlank() && model != s.geminiModel) { Text("Change model") }
+                OutlinedButton(onClick = vm::disconnectGemini, enabled = !busy) { Text("Remove key") }
             }
         }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -178,19 +199,19 @@ private fun GeminiSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settin
 
 @Composable
 private fun BackupSection(vm: SettingsViewModel) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ctx = LocalContext.current
     val busy by vm.busy.collectAsStateWithLifecycle()
     val msg by vm.backupMessage.collectAsStateWithLifecycle()
     val preview by vm.restorePreview.collectAsStateWithLifecycle()
     var askExport by remember { androidx.compose.runtime.mutableStateOf(false) }
-    var restoreUri by remember { androidx.compose.runtime.mutableStateOf<android.net.Uri?>(null) }
+    var restoreUri by remember { androidx.compose.runtime.mutableStateOf<Uri?>(null) }
     val version = BuildConfigInfo.versionName(ctx)
 
     val createDoc = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream"),
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri -> vm.writeBackup(uri, ctx.contentResolver, version) }
     val openDoc = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        ActivityResultContracts.OpenDocument(),
     ) { uri -> restoreUri = uri }
 
     SectionCard("Backup and restore") {
@@ -198,8 +219,8 @@ private fun BackupSection(vm: SettingsViewModel) {
             "(AES-256). Market data is downloaded again; the Upstox token and Gemini key are never included.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            androidx.compose.material3.Button(onClick = { askExport = true }, enabled = !busy) { Text("Create backup") }
-            androidx.compose.material3.OutlinedButton(onClick = { openDoc.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Restore") }
+            Button(onClick = { askExport = true }, enabled = !busy) { Text("Create backup") }
+            OutlinedButton(onClick = { openDoc.launch(arrayOf("*/*")) }, enabled = !busy) { Text("Restore") }
         }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
@@ -210,7 +231,7 @@ private fun BackupSection(vm: SettingsViewModel) {
         onConfirm = { pw ->
             askExport = false
             vm.prepareExport(pw)
-            createDoc.launch("vimana-backup-${java.time.LocalDate.now()}.vbak")
+            createDoc.launch("vimana-backup-${LocalDate.now()}.vbak")
         },
     )
     restoreUri?.let { uri ->
@@ -221,20 +242,20 @@ private fun BackupSection(vm: SettingsViewModel) {
         )
     }
     preview?.let { (p, _) ->
-        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(java.time.ZoneId.of("Asia/Kolkata"))
-        androidx.compose.material3.AlertDialog(
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.of("Asia/Kolkata"))
+        AlertDialog(
             onDismissRequest = vm::cancelRestore,
             title = { Text("Replace your data?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Backup from ${fmt.format(java.time.Instant.ofEpochMilli(p.createdAtMillis))} IST (Vimana ${p.appVersion}):")
-                    p.counts.forEach { (t, n) -> Text("• ${`in`.smkt.vimana.data.backup.BackupRepository.LABELS[t] ?: t}: $n", style = MaterialTheme.typography.bodySmall) }
+                    Text("Backup from ${fmt.format(Instant.ofEpochMilli(p.createdAtMillis))} IST (Vimana ${p.appVersion}):")
+                    p.counts.forEach { (t, n) -> Text("• ${BackupRepository.LABELS[t] ?: t}: $n", style = MaterialTheme.typography.bodySmall) }
                     Text("Your current records will be replaced by these. This is logged in the audit trail. Create a backup of the current data first if you may need it.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = vm::confirmRestore) { Text("Replace") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = vm::cancelRestore) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = vm::confirmRestore) { Text("Replace") } },
+            dismissButton = { TextButton(onClick = vm::cancelRestore) { Text("Cancel") } },
         )
     }
 }
@@ -243,18 +264,18 @@ private fun BackupSection(vm: SettingsViewModel) {
 private fun PasswordDialog(title: String, confirmTwice: Boolean, confirmLabel: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var a by remember { androidx.compose.runtime.mutableStateOf("") }
     var b by remember { androidx.compose.runtime.mutableStateOf("") }
-    val min = `in`.smkt.vimana.core.backup.BackupCrypto.MIN_PASSWORD
+    val min = BackupCrypto.MIN_PASSWORD
     val ok = a.length >= min && (!confirmTwice || a == b)
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val pwField: @Composable (String, String, (String) -> Unit) -> Unit = { label, v, set ->
-                    androidx.compose.material3.OutlinedTextField(
+                    OutlinedTextField(
                         value = v, onValueChange = set, label = { Text(label) }, singleLine = true,
-                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false),
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -265,16 +286,16 @@ private fun PasswordDialog(title: String, confirmTwice: Boolean, confirmLabel: S
                 }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onConfirm(a) }, enabled = ok) { Text(confirmLabel) } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onConfirm(a) }, enabled = ok) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
 @Composable
-private fun AlertsSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settings.AppSettings) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+private fun AlertsSection(vm: SettingsViewModel, s: AppSettings) {
+    val ctx = LocalContext.current
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+        ActivityResultContracts.RequestPermission(),
     ) { granted -> vm.setPhoneAlerts(granted) }
     SectionCard("Alerts") {
         ToggleRow(
@@ -282,9 +303,9 @@ private fun AlertsSection(vm: SettingsViewModel, s: `in`.smkt.vimana.data.settin
             "Stop-loss, T1 and T2 alerts for open trade plans. All alerts also appear under Notifications.",
             s.phoneAlerts,
             { on ->
-                val needsPermission = android.os.Build.VERSION.SDK_INT >= 33 &&
-                    androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
-                    android.content.pm.PackageManager.PERMISSION_GRANTED
+                val needsPermission = Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
                 if (on && needsPermission) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.setPhoneAlerts(on)
             },
         )

@@ -11,6 +11,7 @@ import `in`.smkt.vimana.ui.plan.PlanViewModel
 import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.signals.SignalsViewModel
+import `in`.smkt.vimana.ui.signals.AiBriefingViewModel
 
 fun vimanaViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewModelFactory {
     initializer { NotificationsViewModel(c) }
@@ -20,5 +21,5 @@ fun vimanaViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewMod
     initializer { AnalysisViewModel(c) }
     initializer { PlanViewModel(c) }
     initializer { SignalsViewModel(c) }
-    initializer { `in`.smkt.vimana.ui.signals.AiBriefingViewModel(c) }
+    initializer { AiBriefingViewModel(c) }
 }

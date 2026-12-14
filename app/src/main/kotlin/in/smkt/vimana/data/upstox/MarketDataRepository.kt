@@ -22,6 +22,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.signals.LabInterval
 
 data class RefreshResult(
     val at: Instant,
@@ -152,7 +154,7 @@ class MarketDataRepository(
             // Bought-option signals still open are valued on the option's own one-minute bars.
             val openOptions = db.signals().all().filter { it.lockedAtMillis == null && it.levelSide != null }
                 .map { Instrument(it.underlying, InstrumentType.valueOf(it.instrumentType), it.expiryEpochDay?.let(LocalDate::ofEpochDay),
-                    it.strikePaise?.let { p -> `in`.smkt.vimana.core.money.Paise(p) }, it.lotSize).key }.distinct()
+                    it.strikePaise?.let { p -> Paise(p) }, it.lotSize).key }.distinct()
             for (key in openOptions) {
                 val upKey = optionKeys[key] ?: continue
                 val h = candles(upKey, "minutes", 1, today.minusDays(5), today)
@@ -265,20 +267,20 @@ class MarketDataRepository(
      * Loads real Upstox candles for a lab Custom window: 30-minute bars in 90-day requests, daily bars of the
      * near future, or one-minute spot bars for the proxy. Returns an error message, or null when done.
      */
-    suspend fun loadLabBars(interval: `in`.smkt.vimana.core.signals.LabInterval, from: LocalDate, to: LocalDate, proxy: Boolean): String? = try {
+    suspend fun loadLabBars(interval: LabInterval, from: LocalDate, to: LocalDate, proxy: Boolean): String? = try {
         val r = resolve()
         val near = r.futures.filter { it.expiry != null }.minByOrNull { it.expiry!! }
         val now = Instant.now()
         val (key, stored) = if (proxy || near == null) r.equityKey to MarketKeys.SPOT
         else near.instrumentKey to Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, near.expiry, lotSize = near.lotSize).key
         when (interval) {
-            `in`.smkt.vimana.core.signals.LabInterval.M1 -> if (proxy) loadSpotProxy() else null
-            `in`.smkt.vimana.core.signals.LabInterval.D1 -> {
+            LabInterval.M1 -> if (proxy) loadSpotProxy() else null
+            LabInterval.D1 -> {
                 // Spot daily history is already stored for five years; the future's daily bars are fetched for the window.
                 if (!proxy) store(stored, "1d", candles(key, "days", 1, from, to), now)
                 null
             }
-            `in`.smkt.vimana.core.signals.LabInterval.M30 -> {
+            LabInterval.M30 -> {
                 var end = to
                 while (!end.isBefore(from)) {
                     val start = maxOf(from, end.minusDays(LAB_CHUNK_DAYS - 1))

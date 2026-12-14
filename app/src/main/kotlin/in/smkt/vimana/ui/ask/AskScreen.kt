@@ -59,6 +59,12 @@ import `in`.smkt.vimana.core.ask.AskMode
 import `in`.smkt.vimana.data.ask.ShareChoice
 import `in`.smkt.vimana.data.db.ChatMessageEntity
 import `in`.smkt.vimana.ui.ask.AskViewModel
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.ui.graphics.Color
 
 private val SUGGESTIONS = listOf(
     "What is HAL trading at?",
@@ -120,13 +126,13 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
                 value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
                 placeholder = { Text(if (mode == AskMode.DEEP_RESEARCH) "Ask for a full review…" else "Ask a question…") },
                 maxLines = 4, shape = RoundedCornerShape(24.dp),
-                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent,
                 ),
             )
-            androidx.compose.material3.FilledIconButton(
+            FilledIconButton(
                 onClick = { vm.send(input); input = "" }, enabled = !busy && input.isNotBlank(),
                 modifier = Modifier.size(48.dp).semantics { contentDescription = "Send" },
             ) { Text("↑", style = MaterialTheme.typography.titleLarge) }
@@ -174,7 +180,7 @@ private fun Bubble(m: ChatMessageEntity) {
 }
 
 /** Small Markdown subset: **bold**, _italic_, [text](url), "- " bullets and "#" headings. */
-internal fun markdown(src: String, linkColor: androidx.compose.ui.graphics.Color): AnnotatedString = buildAnnotatedString {
+internal fun markdown(src: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
     val token = Regex("""\*\*(.+?)\*\*|(?<![\w])_(.+?)_(?![\w])|\[([^\]]+)]\((https?://[^)\s]+)\)|\*(.+?)\*""")
     src.lines().forEachIndexed { i, raw ->
         if (i > 0) append('\n')
@@ -207,9 +213,9 @@ private fun ModeMenu(mode: AskMode, modifier: Modifier, onMode: (AskMode) -> Uni
         TextButton(onClick = { open = true }) {
             Text("Mode: " + (if (mode == AskMode.DEEP_RESEARCH) "Deep research" else "Standard") + " ▾", maxLines = 1)
         }
-        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             listOf(AskMode.STANDARD to "Standard: quick answer", AskMode.DEEP_RESEARCH to "Deep research: full review").forEach { (m, label) ->
-                androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { onMode(m); open = false })
+                DropdownMenuItem(text = { Text(label) }, onClick = { onMode(m); open = false })
             }
         }
     }
@@ -221,7 +227,7 @@ private fun SuggestionRow(busy: Boolean, onAsk: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SUGGESTIONS.forEach { q ->
-            androidx.compose.material3.SuggestionChip(onClick = { if (!busy) onAsk(q) }, label = { Text(q, maxLines = 1) }, enabled = !busy)
+            SuggestionChip(onClick = { if (!busy) onAsk(q) }, label = { Text(q, maxLines = 1) }, enabled = !busy)
         }
     }
 }

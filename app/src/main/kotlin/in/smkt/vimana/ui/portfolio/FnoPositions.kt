@@ -34,12 +34,18 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import java.util.Locale
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.risk.ExpiryPayoff
+import `in`.smkt.vimana.core.risk.Leg
+import `in`.smkt.vimana.data.export.CsvExports
+import `in`.smkt.vimana.ui.common.CsvExportButton
+import `in`.smkt.vimana.ui.common.ErrorText
 
 internal fun sourceLabel(sources: Set<String>) = sources.joinToString(" + ") {
     when (it) { "BROKER" -> "Broker"; "CSV" -> "Manual (CSV)"; "SAMPLE" -> "Sample"; else -> "Manual" }
 }.ifEmpty { "Manual" }
 
-internal fun deltaText(d: Double?) = d?.let { `in`.smkt.vimana.core.money.IndianFormat.signed(it, 1) }
+internal fun deltaText(d: Double?) = d?.let { IndianFormat.signed(it, 1) }
 
 /** Net delta of the HAL legs, and margin status. */
 @Composable
@@ -48,9 +54,9 @@ internal fun ExposureCard(p: PortfolioState) {
     SectionCard("Exposure") {
         val lot = p.legs.firstOrNull()?.position?.instrument?.lotSize ?: 1
         ValueRow("Net delta (HAL units)", deltaText(p.netDelta) ?: "Unavailable")
-        p.netDelta?.let { ValueRow("Net delta (lots of $lot)", `in`.smkt.vimana.core.money.IndianFormat.signed(it / lot)) }
+        p.netDelta?.let { ValueRow("Net delta (lots of $lot)", IndianFormat.signed(it / lot)) }
         Note("Sum of each leg's delta × quantity. Futures count 1 per unit; options use Black-76 with the chain's IV. Tap a position for its formula.")
-        ValueRow("Net gamma (per ₹1 move)", p.netGamma?.let { `in`.smkt.vimana.core.money.IndianFormat.signed(it, 4) } ?: "Unavailable")
+        ValueRow("Net gamma (per ₹1 move)", p.netGamma?.let { IndianFormat.signed(it, 4) } ?: "Unavailable")
         ValueRow("Net theta (₹ per day)", p.netTheta?.let(::rs) ?: "Unavailable")
         ValueRow("Net vega (₹ per vol point)", p.netVega?.let(::rs) ?: "Unavailable")
         Note("Black-76 at rate 0, summed over legs (per-unit value × signed quantity). Theta is one calendar day of decay; vega is a 1-point IV change.")
@@ -67,13 +73,13 @@ internal fun LegDetails(v: LegView) {
     ValueRow("Source", sourceLabel(v.sources))
     ValueRow("Entry (average)", v.entry?.let(IndianFormat::price))
     ValueRow("Mark", v.mark?.let(IndianFormat::price) ?: "No price")
-    val pct = v.mtmPct?.let { " (" + `in`.smkt.vimana.core.money.IndianFormat.percent(it) + ")" } ?: ""
+    val pct = v.mtmPct?.let { " (" + IndianFormat.percent(it) + ")" } ?: ""
     ValueRow("MTM", v.mtm?.let { IndianFormat.rupees(it, showPaise = false, signed = true) + pct },
         v.mtm?.let { pnlColor(it) })
     Note("MTM = (mark − entry) × quantity for a long, reversed for a short; % of the open cost.")
     ValueRow("Delta", deltaText(v.delta) ?: "Unavailable")
     Note(v.deltaFormula)
-    val fmt = `in`.smkt.vimana.core.money.IndianFormat
+    val fmt = IndianFormat
     ValueRow("Gamma / theta / vega", v.gamma?.let {
         fmt.signed(it, GAMMA_DECIMALS) + " / ₹" + fmt.signed(v.theta ?: 0.0, 0) + " / ₹" + fmt.signed(v.vega ?: 0.0, 0)
     } ?: "Unavailable")
@@ -87,7 +93,7 @@ internal fun AlertsCard(p: PortfolioState, onRemove: (Long) -> Unit) {
     SectionCard("Price alerts", trailing = "${p.alerts.size}") {
         p.alerts.forEach { a ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(androidx.compose.ui.Modifier.weight(1f)) {
+                Column(Modifier.weight(1f)) {
                     Text("HAL ${if (a.direction == "ABOVE") "above" else "below"} ${IndianFormat.price(Paise(a.levelPaise))} · ${a.legKey}",
                         style = MaterialTheme.typography.bodyMedium)
                     val issue = p.alertIssues[a.id]
@@ -105,16 +111,16 @@ internal fun AlertsCard(p: PortfolioState, onRemove: (Long) -> Unit) {
 }
 
 /** Best expiry outcome of the open HAL legs (expired legs left out). */
-internal fun maxProfit(p: PortfolioState) = `in`.smkt.vimana.core.risk.ExpiryPayoff(
-    p.legs.filter { it.position.instrument.underlying == `in`.smkt.vimana.core.market.MarketKeys.UNDERLYING && it.position !in p.expiredOpen }
-        .map { `in`.smkt.vimana.core.risk.Leg.from(it.position) },
+internal fun maxProfit(p: PortfolioState) = ExpiryPayoff(
+    p.legs.filter { it.position.instrument.underlying == MarketKeys.UNDERLYING && it.position !in p.expiredOpen }
+        .map { Leg.from(it.position) },
 ).maxProfit()
 
 /** Second line of a position row: source, MTM % and delta. */
 @Composable
 internal fun LegLine(p: PortfolioState, key: String) {
     val l = p.legs.firstOrNull { it.position.instrument.key == key } ?: return
-    Text(listOfNotNull(sourceLabel(l.sources), l.mtmPct?.let { `in`.smkt.vimana.core.money.IndianFormat.percent(it) }, deltaText(l.delta)?.let { "Δ $it" })
+    Text(listOfNotNull(sourceLabel(l.sources), l.mtmPct?.let { IndianFormat.percent(it) }, deltaText(l.delta)?.let { "Δ $it" })
         .joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -134,8 +140,8 @@ internal fun RealisedCard(p: PortfolioState) {
     if (p.realised.isEmpty()) return
     SectionCard("Realised ledger", trailing = IndianFormat.rupees(Paise(p.realised.sumOf { it.net.value }), showPaise = false, signed = true)) {
         Note("Net = gross − charges for each closing trade, matched by your cost method in the accounting engine.")
-        `in`.smkt.vimana.ui.common.CsvExportButton("Export ledger (CSV)", "vimana-realised-${p.today}.csv") {
-            `in`.smkt.vimana.data.export.CsvExports.realised(p.realised)
+        CsvExportButton("Export ledger (CSV)", "vimana-realised-${p.today}.csv") {
+            CsvExports.realised(p.realised)
         }
         p.realised.forEach { r ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -168,7 +174,7 @@ internal fun AlertDialog(legLabel: String, onDismiss: () -> Unit, onSave: (Boole
                 OutlinedTextField(price, { price = it }, label = { Text("HAL price (₹)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 OutlinedTextField(note, { note = it }, label = { Text("Note (optional)") }, singleLine = true)
-                error?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
+                error?.let { ErrorText(it) }
             }
         },
         confirmButton = { TextButton(onClick = { error = onSave(above, price, note) }) { Text("Save") } },

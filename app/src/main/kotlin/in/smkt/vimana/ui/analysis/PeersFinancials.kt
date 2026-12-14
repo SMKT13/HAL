@@ -49,6 +49,10 @@ import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import `in`.smkt.vimana.core.market.FinancialsFreshness
+import `in`.smkt.vimana.core.money.IndianFormat
+import `in`.smkt.vimana.ui.common.ErrorText
+import java.time.LocalDate
 
 private val STAMP = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
 private val MONTH = DateTimeFormatter.ofPattern("MMM yy")
@@ -126,7 +130,7 @@ private fun finFormat(m: FinMetric, x: Double) = when (m.unit) {
 
 private fun width(s: PeerSort) = if (s == PeerSort.SYMBOL) SYMBOL_WIDTH else if (s == PeerSort.MCAP) WIDE else CELL_WIDTH
 
-private fun pct(x: Double?) = x?.let { `in`.smkt.vimana.core.money.IndianFormat.percent(it) }
+private fun pct(x: Double?) = x?.let { IndianFormat.percent(it) }
 
 /** Revenue, operating profit, margin, PAT and EPS as bar charts, quarterly or annual, with the stale-quarter warning. */
 @Composable
@@ -150,8 +154,8 @@ internal fun FinancialsCard(fundamentals: List<FundamentalEntity>) {
             BarChart(bars, metric)
         }
         Text(note(metric), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        `in`.smkt.vimana.core.market.FinancialsFreshness.warning(Financials.latestQuarter(rows), java.time.LocalDate.now(IST))?.let {
-            `in`.smkt.vimana.ui.common.ErrorText(it)
+        FinancialsFreshness.warning(Financials.latestQuarter(rows), LocalDate.now(IST))?.let {
+            ErrorText(it)
         }
     }
 }

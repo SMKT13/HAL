@@ -18,6 +18,27 @@ import `in`.smkt.vimana.data.upstox.UpstoxClient
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import `in`.smkt.vimana.core.market.MarketCalendar
+import `in`.smkt.vimana.data.attempt
+import java.time.LocalDate
+import `in`.smkt.vimana.core.signals.CostModel
+import `in`.smkt.vimana.core.signals.RuleVersion
+import `in`.smkt.vimana.data.AlertRepository
+import `in`.smkt.vimana.data.ChargesRepository
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.PlanningRepository
+import `in`.smkt.vimana.data.SignalRepository
+import `in`.smkt.vimana.data.ask.AiBriefingRepository
+import `in`.smkt.vimana.data.ask.AskRepository
+import `in`.smkt.vimana.data.ask.GeminiClient
+import `in`.smkt.vimana.data.backup.BackupRepository
+import `in`.smkt.vimana.data.nse.NseFallback
+import `in`.smkt.vimana.data.nse.NseMcpClient
+import `in`.smkt.vimana.data.settings.DEFAULT_GEMINI_MODEL
+import `in`.smkt.vimana.data.upstox.LiveFeed
+import java.time.Instant
+import java.time.ZonedDateTime
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Manual dependency container. The app is small enough that a DI framework would add
@@ -32,31 +53,35 @@ class AppContainer(
     val secrets = SecretStore(app)
     val portfolio by lazy { PortfolioRepository(database, settings) }
     val plans by lazy { TradePlanRepository(database, settings.settings.map { it.costMethod }.distinctUntilChanged()) }
-    val planning by lazy { `in`.smkt.vimana.data.PlanningRepository(database, portfolio.state, plans.state, settings.settings) }
+    val planning by lazy { PlanningRepository(database, portfolio.state, plans.state, settings.settings) }
     /** A question handed from the Plan tab to Ask; Ask shows it in the input box, never sends it. */
-    val askPrefill = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val backup by lazy { `in`.smkt.vimana.data.backup.BackupRepository(database, settings) }
+    val askPrefill = MutableStateFlow<String?>(null)
+    val backup by lazy { BackupRepository(database, settings) }
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
     val market by lazy { MarketDataRepository(database, upstox) { settings.setHolidays(it) } }
-    val charges by lazy { `in`.smkt.vimana.data.ChargesRepository(database) }
+    val charges by lazy { ChargesRepository(database) }
     val signals by lazy {
-        `in`.smkt.vimana.data.SignalRepository(database, { settings.settings.first().signalCostPaise }, nseCosts = {
-            `in`.smkt.vimana.core.signals.CostModel.nse(charges.schedule(), settings.settings.first().slippageTicks,
-                `in`.smkt.vimana.core.signals.RuleVersion.V3_1.tick)
+        SignalRepository(database, { settings.settings.first().signalCostPaise }, nseCosts = {
+            CostModel.nse(charges.schedule(), settings.settings.first().slippageTicks,
+                RuleVersion.V3_1.tick)
         }, holidays = settings.settings.map { it.holidays })
     }
     private val refreshLock = Mutex()
     @Volatile private var lastLiveAlertCheck = 0L
     val alerts by lazy {
-        `in`.smkt.vimana.data.AlertRepository(app, database, plans) { settings.settings.first().phoneAlerts }
+        AlertRepository(app, database, plans) { settings.settings.first().phoneAlerts }
     }
     val live by lazy {
-        `in`.smkt.vimana.data.upstox.LiveFeed(database, upstox, market,
-            inMarketHours = { RefreshWorker.isMarketWindow(java.time.ZonedDateTime.now(`in`.smkt.vimana.data.IST)) },
+        LiveFeed(database, upstox, market,
+            inMarketHours = { RefreshWorker.isMarketWindow(ZonedDateTime.now(IST)) },
             onTicks = {
                 // Plan alerts from live prices, at most every 15 seconds.
                 val now = System.currentTimeMillis()
-                if (now - lastLiveAlertCheck >= 15_000) { lastLiveAlertCheck = now; runCatching { alerts.check() } }
+                if (now - lastLiveAlertCheck >= LIVE_ALERT_GAP_MS) {
+                    lastLiveAlertCheck = now
+                    // A failure here is retried on the next tick and reported by the next refresh.
+                    attempt("Alerts") { alerts.check() }
+                }
             })
     }
 
@@ -64,15 +89,15 @@ class AppContainer(
     fun onForeground(visible: Boolean) {
         if (visible && hasUpstoxToken()) live.start() else live.stop()
     }
-    private val gemini = `in`.smkt.vimana.data.ask.GeminiClient(key = { secrets.get(SecretStore.GEMINI_KEY) })
-    val ask by lazy { `in`.smkt.vimana.data.ask.AskRepository(database, gemini) { secrets.get(SecretStore.GEMINI_KEY) != null } }
-    val aiBriefings by lazy { `in`.smkt.vimana.data.ask.AiBriefingRepository(database, gemini, { secrets.get(SecretStore.GEMINI_KEY) != null }) }
+    private val gemini = GeminiClient(key = { secrets.get(SecretStore.GEMINI_KEY) })
+    val ask by lazy { AskRepository(database, gemini) { secrets.get(SecretStore.GEMINI_KEY) != null } }
+    val aiBriefings by lazy { AiBriefingRepository(database, gemini, { secrets.get(SecretStore.GEMINI_KEY) != null }) }
 
     /** Verifies a Gemini key with a tiny request before saving it. Returns null on success or an error message. */
     suspend fun connectGemini(key: String, model: String): String? {
-        val k = key.trim(); val m = model.trim().ifEmpty { `in`.smkt.vimana.data.settings.DEFAULT_GEMINI_MODEL }
+        val k = key.trim(); val m = model.trim().ifEmpty { DEFAULT_GEMINI_MODEL }
         if (k.length < 20) return "That does not look like a Gemini API key."
-        `in`.smkt.vimana.data.ask.GeminiClient(key = { k }).validate(m)?.let { return it }
+        GeminiClient(key = { k }).validate(m)?.let { return it }
         secrets.put(SecretStore.GEMINI_KEY, k)
         settings.setGemini(true, m)
         return null
@@ -93,7 +118,7 @@ class AppContainer(
 
     fun hasUpstoxToken() = secrets.get(SecretStore.UPSTOX_TOKEN) != null
 
-    private val nse by lazy { `in`.smkt.vimana.data.nse.NseFallback(database, `in`.smkt.vimana.data.nse.NseMcpClient()) }
+    private val nse by lazy { NseFallback(database, NseMcpClient()) }
 
     /**
      * Upstox first. NSE's official MCP is used only for what Upstox could not provide
@@ -101,20 +126,22 @@ class AppContainer(
      */
     suspend fun refreshNow(includeSlow: Boolean = true): RefreshResult = refreshLock.withLock {
         val up = if (hasUpstoxToken()) market.refresh(includeSlow)
-            else RefreshResult(java.time.Instant.now(), emptyList(), setOf(RefreshResult.ALL))
+            else RefreshResult(Instant.now(), emptyList(), setOf(RefreshResult.ALL))
         val needQuotes = up.failed(RefreshResult.QUOTES)
         val needDaily = includeSlow && up.failed(RefreshResult.DAILY)
         val nseErrors = if (needQuotes || needDaily) nse.refresh(needQuotes, needDaily) else emptyList()
         val errors = up.errors + nseErrors +
             if ((needQuotes || needDaily) && nseErrors.isEmpty()) listOf("Used NSE (delayed) as backup") else emptyList()
-        val r = up.copy(errors = errors)
-        settings.recordRefresh(r.at.toEpochMilli(), errors.joinToString("; ").ifEmpty { null })
-        runCatching { alerts.check() }
-        runCatching { signals.update() }
-        if (`in`.smkt.vimana.core.market.MarketCalendar.isTradingDay(java.time.LocalDate.now(`in`.smkt.vimana.data.IST), settings.settings.first().holidays)) {
-            runCatching { portfolio.recordDailyMtm() }
-        }
-        r
+        val followUp = listOfNotNull(
+            attempt("Alerts") { alerts.check() },
+            attempt("Signals") { signals.update() },
+            if (MarketCalendar.isTradingDay(LocalDate.now(IST), settings.settings.first().holidays)) {
+                attempt("Daily P&L") { portfolio.recordDailyMtm() }
+            } else null,
+        )
+        val all = errors + followUp
+        settings.recordRefresh(up.at.toEpochMilli(), all.joinToString("; ").ifEmpty { null })
+        up.copy(errors = all)
     }
 
     /** Verifies a token with a harmless read before saving it. Returns null on success or an error message. */
@@ -150,3 +177,5 @@ class VimanaApp : Application() {
         runCatching { RefreshWorker.schedule(this) } // WorkManager is absent only in unit tests
     }
 }
+
+private const val LIVE_ALERT_GAP_MS = 15_000L

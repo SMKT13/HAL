@@ -66,6 +66,25 @@ import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
+import `in`.smkt.vimana.core.accounting.LossRecovery
+import `in`.smkt.vimana.core.accounting.RealisedEvent
+import `in`.smkt.vimana.core.portfolio.LegView
+import `in`.smkt.vimana.core.portfolio.TransactionDraft
+import `in`.smkt.vimana.data.PlanView
+import `in`.smkt.vimana.data.export.CsvExports
+import `in`.smkt.vimana.ui.common.CsvExportButton
+import `in`.smkt.vimana.ui.common.GradientButton
+import `in`.smkt.vimana.ui.common.LoadingSkeleton
+import `in`.smkt.vimana.ui.common.MISSING
+import `in`.smkt.vimana.ui.common.PillTabs
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.ui.text.style.TextAlign
+import java.time.YearMonth
 
 private fun rs(p: Paise?) = p?.let { IndianFormat.rupees(it, showPaise = false) }
 private fun px(p: Paise?) = p?.let { IndianFormat.price(it) }
@@ -84,8 +103,8 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     val state by vm.state.collectAsStateWithLifecycle()
     val plans by vm.plans.collectAsStateWithLifecycle()
     var planning by rememberSaveable { mutableStateOf(false) }
-    var exiting by remember { mutableStateOf<`in`.smkt.vimana.data.PlanView?>(null) }
-    var noting by remember { mutableStateOf<`in`.smkt.vimana.data.PlanView?>(null) }
+    var exiting by remember { mutableStateOf<PlanView?>(null) }
+    var noting by remember { mutableStateOf<PlanView?>(null) }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { for (m in vm.messages) snackbar.showSnackbar(m) }
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -93,7 +112,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     var voiding by remember { mutableStateOf<TransactionEntity?>(null) }
     var settling by remember { mutableStateOf<Position?>(null) }
     var acting by remember { mutableStateOf<Position?>(null) }
-    var prefill by remember { mutableStateOf<Pair<String, `in`.smkt.vimana.core.portfolio.TransactionDraft>?>(null) }
+    var prefill by remember { mutableStateOf<Pair<String, TransactionDraft>?>(null) }
     var editing by remember { mutableStateOf<TransactionEntity?>(null) }
     var alerting by remember { mutableStateOf<Position?>(null) }
     var rolling by remember { mutableStateOf<Position?>(null) }
@@ -106,11 +125,11 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     Box(Modifier.fillMaxSize()) {
         val s = state
         if (s !is Loadable.Ready) {
-            `in`.smkt.vimana.ui.common.LoadingSkeleton()
+            LoadingSkeleton()
         } else {
             val p = s.value
             Column(Modifier.fillMaxSize()) {
-                `in`.smkt.vimana.ui.common.PillTabs(PortfolioSection.entries, section, { it.label }, { section = it },
+                PillTabs(PortfolioSection.entries, section, { it.label }, { section = it },
                     Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 LazyColumn(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 140.dp),
@@ -151,19 +170,19 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
             Column(Modifier.align(Alignment.BottomEnd).padding(16.dp), horizontalAlignment = Alignment.End) {
                 var menu by remember { mutableStateOf(false) }
                 Box {
-                    androidx.compose.material3.SmallFloatingActionButton(onClick = { menu = true },
+                    SmallFloatingActionButton(onClick = { menu = true },
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Text("⋯", style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.semantics { contentDescription = "More portfolio actions" })
                     }
-                    androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        androidx.compose.material3.DropdownMenuItem(text = { Text("Import CSV") }, onClick = {
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Import CSV") }, onClick = {
                             menu = false; picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream"))
                         })
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                `in`.smkt.vimana.ui.common.GradientButton("Add trade", onClick = { adding = true }, leading = "+")
+                GradientButton("Add trade", onClick = { adding = true }, leading = "+")
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -226,7 +245,7 @@ private fun SummaryCard(p: PortfolioState) {
                 Text("Open P&L", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // With a missing price the total is unknown: show the priced positions only, clearly labelled.
                 val shown = s.openPnl ?: s.pricedOpenPnl.takeIf { s.pricedCount > 0 }
-                Text(shown?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: `in`.smkt.vimana.ui.common.MISSING,
+                Text(shown?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: MISSING,
                     style = MaterialTheme.typography.headlineMedium.merge(NumberStyle), fontWeight = FontWeight.SemiBold,
                     color = if (shown == null) MaterialTheme.colorScheme.onSurfaceVariant else pnlColor(shown),
                     modifier = Modifier.missing(shown == null))
@@ -426,14 +445,14 @@ internal fun Note(text: String) =
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PositionSheet(
     pos: Position, trades: List<TransactionEntity>, onDismiss: () -> Unit,
     onAddMore: () -> Unit, onClose: () -> Unit, onEdit: (TransactionEntity) -> Unit, onRemove: () -> Unit,
-    leg: `in`.smkt.vimana.core.portfolio.LegView? = null, onAlert: () -> Unit = {}, onRoll: (() -> Unit)? = null,
+    leg: LegView? = null, onAlert: () -> Unit = {}, onRoll: (() -> Unit)? = null,
 ) {
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(pos.instrument.label, style = MaterialTheme.typography.titleLarge)
             Text("${if (pos.isLong) "Long" else "Short"} ${kotlin.math.abs(pos.netQty)} qty · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
@@ -466,12 +485,12 @@ private fun PositionSheet(
 
 @Composable
 internal fun RecoveryCard(
-    r: `in`.smkt.vimana.core.accounting.LossRecovery,
+    r: LossRecovery,
     onSet: () -> Unit,
     /** False where a summary strip already shows what is left and the progress. */
     showHeadline: Boolean = true,
     /** Realised events for the CSV export; the button is hidden when empty. */
-    events: List<`in`.smkt.vimana.core.accounting.RealisedEvent> = emptyList(),
+    events: List<RealisedEvent> = emptyList(),
     extra: @Composable () -> Unit = {},
 ) {
     SectionCard("Loss recovery", trailing = r.startDate?.let { "since $it" }) {
@@ -495,15 +514,15 @@ internal fun RecoveryCard(
         extra()
         TextButton(onClick = onSet) { Text(if (r.startingLoss.value > 0) "Update lifetime loss" else "Set lifetime loss") }
         if (events.isNotEmpty()) {
-            `in`.smkt.vimana.ui.common.CsvExportButton("Export recovery entries (CSV)", "vimana-recovery-${java.time.LocalDate.now()}.csv") {
-                `in`.smkt.vimana.data.export.CsvExports.recovery(events)
+            CsvExportButton("Export recovery entries (CSV)", "vimana-recovery-${LocalDate.now()}.csv") {
+                CsvExports.recovery(events)
             }
         }
     }
 }
 
 @Composable
-private fun RecoveryHeadline(r: `in`.smkt.vimana.core.accounting.LossRecovery) {
+private fun RecoveryHeadline(r: LossRecovery) {
     val colors = LocalVimanaColors.current
     if (r.goalReached) {
         Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
@@ -514,7 +533,7 @@ private fun RecoveryHeadline(r: `in`.smkt.vimana.core.accounting.LossRecovery) {
         }
     }
     r.progress?.let { pr ->
-        androidx.compose.material3.LinearProgressIndicator(
+        LinearProgressIndicator(
             progress = { pr.toFloat() }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(MaterialTheme.shapes.small),
             color = colors.gain, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
         )
@@ -523,14 +542,14 @@ private fun RecoveryHeadline(r: `in`.smkt.vimana.core.accounting.LossRecovery) {
 }
 
 @Composable
-private fun PaceNotes(r: `in`.smkt.vimana.core.accounting.LossRecovery) {
+private fun PaceNotes(r: LossRecovery) {
     r.monthsAtAverage?.let { Note("At the recent monthly average, about $it month(s) to zero. This is arithmetic on your results, not a forecast.") }
     val avg = r.averageMonthly
     if (avg != null && avg.value <= 0 && !r.goalReached) Note("Recent months are not reducing the loss yet.")
 }
 
 @Composable
-private fun MonthlyBars(months: List<Pair<java.time.YearMonth, Paise>>) {
+private fun MonthlyBars(months: List<Pair<YearMonth, Paise>>) {
     val colors = LocalVimanaColors.current
     val max = months.maxOf { kotlin.math.abs(it.second.value) }.coerceAtLeast(1)
     val fmt = java.time.format.DateTimeFormatter.ofPattern("MMM")
@@ -544,7 +563,7 @@ private fun MonthlyBars(months: List<Pair<java.time.YearMonth, Paise>>) {
                         .background(if (v.value >= 0) colors.gain else colors.loss, MaterialTheme.shapes.extraSmall))
                 }
                 Text(IndianFormat.rupees(v, showPaise = false, signed = true), style = MaterialTheme.typography.labelMedium.merge(NumberStyle),
-                    color = pnlColor(v), modifier = Modifier.width(96.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                    color = pnlColor(v), modifier = Modifier.width(96.dp), textAlign = TextAlign.End)
             }
         }
     }

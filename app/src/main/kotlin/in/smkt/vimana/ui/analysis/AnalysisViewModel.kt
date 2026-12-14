@@ -9,18 +9,26 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import `in`.smkt.vimana.core.analysis.ChartRange
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.portfolio.TransactionDraft
+import `in`.smkt.vimana.data.PeersData
+import `in`.smkt.vimana.data.PeersView
+import java.time.LocalDate
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 
-@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
-    val range = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.core.analysis.ChartRange.M3)
-    val style = kotlinx.coroutines.flow.MutableStateFlow(`in`.smkt.vimana.ui.analysis.ChartStyle.LINE)
+    val range = MutableStateFlow(ChartRange.M3)
+    val style = MutableStateFlow(ChartStyle.LINE)
 
-    val refreshing = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val refreshing = MutableStateFlow(false)
     val live = c.live.status
     val marketStatus = c.live.marketStatus
     val connected = c.settings.settings.map { it.upstoxConnected }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     /** Today's P&L from the accounting engine when positions exist; null when unknown or nothing is held. */
-    val todayPnl: StateFlow<`in`.smkt.vimana.core.money.Paise?> = c.portfolio.state
+    val todayPnl: StateFlow<Paise?> = c.portfolio.state
         .map { p -> p.summary.todayPnl.takeIf { p.summary.valuations.isNotEmpty() } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     fun refresh() = viewModelScope.launch {
@@ -31,25 +39,25 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
 
     private val db = c.database
 
-    val peers: StateFlow<`in`.smkt.vimana.data.PeersView> = `in`.smkt.vimana.data.PeersData.flow(c.database)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), `in`.smkt.vimana.data.PeersView(emptyList(), null))
+    val peers: StateFlow<PeersView> = PeersData.flow(c.database)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PeersView(emptyList(), null))
 
     /** Expiry chip picked on the F&O card; null = nearest. */
-    val expiry = kotlinx.coroutines.flow.MutableStateFlow<java.time.LocalDate?>(null)
+    val expiry = MutableStateFlow<LocalDate?>(null)
 
     /** Saves a trade prefilled from the chain or a futures card. Returns validation errors, empty when saved. */
-    fun addTrade(draft: `in`.smkt.vimana.core.portfolio.TransactionDraft): List<String> =
+    fun addTrade(draft: TransactionDraft): List<String> =
         when (val r = draft.validate()) {
-            is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Invalid -> r.errors
-            is `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok -> {
+            is TransactionDraft.Result.Invalid -> r.errors
+            is TransactionDraft.Result.Ok -> {
                 viewModelScope.launch { c.portfolio.add(r.transaction) }
                 emptyList()
             }
         }
 
-    val state: StateFlow<Loadable<`in`.smkt.vimana.ui.analysis.AnalysisState>> =
-        `in`.smkt.vimana.ui.analysis.analysisStateFlow(db, range, expiry)
-            .map<`in`.smkt.vimana.ui.analysis.AnalysisState, Loadable<`in`.smkt.vimana.ui.analysis.AnalysisState>> { Loadable.Ready(it) }
+    val state: StateFlow<Loadable<AnalysisState>> =
+        analysisStateFlow(db, range, expiry)
+            .map<AnalysisState, Loadable<AnalysisState>> { Loadable.Ready(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
 
     fun setSaved(id: String, saved: Boolean) = viewModelScope.launch { db.announcements().setSaved(id, saved) }

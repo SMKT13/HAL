@@ -17,10 +17,10 @@ import kotlinx.coroutines.flow.Flow
  */
 @Entity(
     tableName = "signals",
-    indices = [androidx.room.Index(value = ["underlying", "source", "tradeEpochDay", "instrumentType"], unique = true)],
+    indices = [Index(value = ["underlying", "source", "tradeEpochDay", "instrumentType"], unique = true)],
 )
 data class SignalEntity(
-    @androidx.room.PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val ruleVersion: String,
     val source: String,
     val validity: String,
@@ -70,9 +70,9 @@ data class SignalEntity(
  * What the owner actually did on a signal ("Took it"). Insert-only: an edit voids the old row and
  * inserts a new one that points back to it ([replacesId]); both steps are audited.
  */
-@Entity(tableName = "signal_takes", indices = [androidx.room.Index("signalId")])
+@Entity(tableName = "signal_takes", indices = [Index("signalId")])
 data class SignalTakeEntity(
-    @androidx.room.PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val signalId: Long,
     val entryTimeMillis: Long,
     val entryPaise: Long,
@@ -86,7 +86,7 @@ data class SignalTakeEntity(
 )
 
 /** A validated AI briefing (DB v9). [json] is the checked briefing re-encoded by the app, never the raw reply. */
-@Entity(tableName = "ai_briefings", indices = [androidx.room.Index(value = ["epochDay"])])
+@Entity(tableName = "ai_briefings", indices = [Index(value = ["epochDay"])])
 data class AiBriefingEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val epochDay: Long,
@@ -133,7 +133,7 @@ interface SignalDao {
     @Query("SELECT * FROM signals ORDER BY issuedAtMillis, id")
     suspend fun all(): List<SignalEntity>
 
-    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(s: SignalEntity): Long
 
     /** Progress of a signal that is not final yet. Does nothing once the row is locked. */
@@ -178,7 +178,7 @@ interface SignalTakeDao {
     suspend fun audit(a: AuditEntryEntity): Long
 
     /** Records a take, voiding the signal's current take first if there is one. Atomic and audited. */
-    @androidx.room.Transaction
+    @Transaction
     suspend fun record(t: SignalTakeEntity, now: Long): Long {
         val old = active(t.signalId)
         old.forEach { voidTake(it.id); audit(AuditEntryEntity(atMillis = now, entity = "signal_take", entityId = it.id, action = "VOID", detail = "replaced")) }
@@ -189,7 +189,7 @@ interface SignalTakeDao {
     }
 
     /** Removes the signal's take (voids it; history stays). */
-    @androidx.room.Transaction
+    @Transaction
     suspend fun remove(signalId: Long, now: Long) {
         active(signalId).forEach {
             voidTake(it.id)

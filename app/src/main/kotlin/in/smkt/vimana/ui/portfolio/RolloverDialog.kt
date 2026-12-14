@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.accounting.Position
 import `in`.smkt.vimana.data.IST
 import java.time.LocalDate
+import `in`.smkt.vimana.ui.common.ErrorText
 
 /**
  * Rollover: closes the whole position and opens the same quantity and direction in a later expiry, saved
@@ -53,7 +54,7 @@ internal fun RolloverDialog(p: Position, expiries: List<LocalDate>, onDismiss: (
                 Field("Entry price (new expiry)", openPx) { openPx = it }
                 Field("Charges on exit (₹)", closeCh) { closeCh = it }
                 Field("Charges on entry (₹)", openCh) { openCh = it }
-                errors.forEach { `in`.smkt.vimana.ui.common.ErrorText(it) }
+                errors.forEach { ErrorText(it) }
             }
         },
         confirmButton = {

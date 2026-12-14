@@ -22,6 +22,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import `in`.smkt.vimana.core.market.Candle
 
 /**
  * Read-only client for NSE's official MCP servers (no login). Only tools/call for data tools is used.
@@ -85,7 +86,7 @@ class NseFallback(private val db: VimanaDatabase, private val client: NseMcpClie
         if (daily) try {
             // About 13 months in 3-month chunks: enough for SMA200 and the 1Y chart.
             var end: LocalDate? = LocalDate.now(IST)
-            val all = mutableListOf<`in`.smkt.vimana.core.market.Candle>()
+            val all = mutableListOf<Candle>()
             repeat(5) {
                 val e = end ?: return@repeat
                 val h = NseMcpParser.history(client.call(NseMcpClient.BHAVCOPY, "get_stock_history",

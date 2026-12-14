@@ -6,6 +6,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import androidx.room.migration.Migration
 
 @Database(
     entities = [
@@ -49,7 +50,7 @@ abstract class VimanaDatabase : RoomDatabase() {
         const val NAME = "vimana.db"
 
         /** All migrations, in order. Destructive migration is never enabled: portfolio history must survive upgrades. */
-        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>()
+        val MIGRATIONS = arrayOf<Migration>()
 
         fun open(context: Context, passphrase: ByteArray): VimanaDatabase {
             System.loadLibrary("sqlcipher")

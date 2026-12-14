@@ -34,6 +34,8 @@ import `in`.smkt.vimana.core.signals.Validity
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.ui.common.SectionCard
 import java.time.LocalDate
+import `in`.smkt.vimana.ui.common.ErrorText
+import androidx.compose.runtime.MutableState
 
 /** Your own ideas for the tracker: typed in, or imported from CSV. [contract] is the nearest HAL future. */
 internal class ManualUi(val contract: Instrument?, val onAdd: (ManualIdea) -> Unit, val onImport: (String) -> Unit)
@@ -86,7 +88,7 @@ private fun ManualDialog(contract: Instrument, onSave: (ManualIdea) -> Unit, onD
                     Validity.entries.forEach { v -> FilterChip(validity == v, { validity = v }, label = { Text(v.label) }) }
                 }
                 OutlinedTextField(f.note.value, { f.note.value = it.take(NOTE_MAX) }, Modifier.fillMaxWidth(), label = { Text("Note (optional)") })
-                error?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
+                error?.let { ErrorText(it) }
             }
         },
         confirmButton = {
@@ -103,10 +105,10 @@ private fun ManualDialog(contract: Instrument, onSave: (ManualIdea) -> Unit, onD
 }
 
 private class Fields(
-    val strike: androidx.compose.runtime.MutableState<String>, val low: androidx.compose.runtime.MutableState<String>,
-    val high: androidx.compose.runtime.MutableState<String>, val stop: androidx.compose.runtime.MutableState<String>,
-    val t1: androidx.compose.runtime.MutableState<String>, val t2: androidx.compose.runtime.MutableState<String>,
-    val note: androidx.compose.runtime.MutableState<String>,
+    val strike: MutableState<String>, val low: MutableState<String>,
+    val high: MutableState<String>, val stop: MutableState<String>,
+    val t1: MutableState<String>, val t2: MutableState<String>,
+    val note: MutableState<String>,
 )
 
 @Composable
@@ -117,7 +119,7 @@ private fun rememberFields() = Fields(
 )
 
 @Composable
-private fun Field(label: String, s: androidx.compose.runtime.MutableState<String>) =
+private fun Field(label: String, s: MutableState<String>) =
     OutlinedTextField(s.value, { s.value = it }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 

@@ -36,6 +36,24 @@ import `in`.smkt.vimana.ui.ask.AskScreen
 import `in`.smkt.vimana.ui.notifications.NotificationsScreen
 import `in`.smkt.vimana.ui.portfolio.PortfolioScreen
 import `in`.smkt.vimana.ui.settings.SettingsScreen
+import `in`.smkt.vimana.core.money.IndianFormat
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.ui.common.signColor
+import `in`.smkt.vimana.ui.notifications.NotificationsViewModel
+import `in`.smkt.vimana.ui.plan.PlanScreen
+import `in`.smkt.vimana.ui.signals.SignalsScreen
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 
 /** The primary destinations. Plan was added with the owner's approval (2026-12-12); do not add more without approval. */
 enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int) {
@@ -53,13 +71,13 @@ private const val NOTIFICATIONS = "notifications"
 @Composable
 fun VimanaUi(factory: ViewModelProvider.Factory) {
     val nav = rememberNavController()
-    val notificationsVm: `in`.smkt.vimana.ui.notifications.NotificationsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
+    val notificationsVm: NotificationsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val onTab = Tab.entries.any { it.route == route }
     // Tablets and landscape foldables (600dp and wider) get a side rail instead of the bottom bar.
-    val windowWidth = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
-    val wide = with(androidx.compose.ui.platform.LocalDensity.current) { windowWidth.toDp() } >= RAIL_MIN_WIDTH
+    val windowWidth = LocalWindowInfo.current.containerSize.width
+    val wide = with(LocalDensity.current) { windowWidth.toDp() } >= RAIL_MIN_WIDTH
     val goTo: (Tab) -> Unit = { tab ->
         nav.navigate(tab.route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -70,11 +88,11 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
     val isSelected: (Tab) -> Boolean = { tab -> entry?.destination?.hierarchy?.any { it.route == tab.route } == true }
 
     // Aurora backdrop behind every screen; bars and cards are drawn over it.
-    androidx.compose.foundation.layout.Box(
-        Modifier.fillMaxSize().background(`in`.smkt.vimana.ui.theme.LocalVimanaColors.current.backdrop),
+    Box(
+        Modifier.fillMaxSize().background(LocalVimanaColors.current.backdrop),
     ) {
     Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+        containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
@@ -91,7 +109,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
                     if (onTab) {
                         val unread by notificationsVm.unread.collectAsStateWithLifecycle()
                         IconButton(onClick = { nav.navigate(NOTIFICATIONS) }) {
-                            androidx.compose.material3.BadgedBox(badge = { if (unread > 0) androidx.compose.material3.Badge { Text(if (unread > 99) "99+" else "$unread") } }) {
+                            BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else "$unread") } }) {
                                 Icon(painterResource(R.drawable.ic_notifications),
                                     contentDescription = if (unread > 0) "Notifications, $unread new" else "Notifications")
                             }
@@ -101,13 +119,13 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
         bottomBar = {
             if (onTab && !wide) Column {
-                androidx.compose.material3.HorizontalDivider(color = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.cardBorder)
-                NavigationBar(containerColor = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.barFill, tonalElevation = 0.dp) {
+                HorizontalDivider(color = LocalVimanaColors.current.cardBorder)
+                NavigationBar(containerColor = LocalVimanaColors.current.barFill, tonalElevation = 0.dp) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = isSelected(tab),
@@ -119,7 +137,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             } }
         },
     ) { padding ->
-        androidx.compose.foundation.layout.Row(Modifier.padding(padding)) {
+        Row(Modifier.padding(padding)) {
         if (onTab && wide) TabRail(isSelected, goTo)
         NavHost(
             nav, startDestination = Tab.ANALYSIS.route, modifier = Modifier.weight(1f),
@@ -128,9 +146,9 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         ) {
             composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory) }
-            composable(Tab.SIGNALS.route) { `in`.smkt.vimana.ui.signals.SignalsScreen(factory) }
+            composable(Tab.SIGNALS.route) { SignalsScreen(factory) }
             composable(Tab.PLAN.route) {
-                `in`.smkt.vimana.ui.plan.PlanScreen(factory, onExplain = {
+                PlanScreen(factory, onExplain = {
                     nav.navigate(Tab.ASK.route) {
                         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                         launchSingleTop = true
@@ -151,12 +169,12 @@ private val RAIL_MIN_WIDTH = 600.dp
 
 @Composable
 private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
-    androidx.compose.material3.NavigationRail(
-        containerColor = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.barFill,
+    NavigationRail(
+        containerColor = LocalVimanaColors.current.barFill,
         modifier = Modifier.testTag("tab_rail"),
     ) {
         Tab.entries.forEach { tab ->
-            androidx.compose.material3.NavigationRailItem(
+            NavigationRailItem(
                 selected = isSelected(tab),
                 onClick = { goTo(tab) },
                 icon = { Icon(painterResource(tab.icon), contentDescription = null) },
@@ -168,19 +186,19 @@ private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
 
 /** Tab name, with a small HAL price line on tabs other than Analysis (which shows the price itself). */
 @Composable
-private fun TopTitle(route: String?, spot: `in`.smkt.vimana.data.db.QuoteEntity?) {
+private fun TopTitle(route: String?, spot: QuoteEntity?) {
     val tab = Tab.entries.firstOrNull { it.route == route }
     val title = when (route) { SETTINGS -> "Settings"; NOTIFICATIONS -> "Notifications"; else -> tab?.label ?: "Vimana" }
     Column {
         Text(title, fontWeight = FontWeight.SemiBold)
         if (tab != null && tab != Tab.ANALYSIS && spot != null) {
-            val last = `in`.smkt.vimana.core.money.Paise(spot.lastPaise)
+            val last = Paise(spot.lastPaise)
             val pct = spot.previousClosePaise?.takeIf { it != 0L }?.let { (spot.lastPaise - it) * 100.0 / it }
             Text(
-                "HAL " + `in`.smkt.vimana.core.money.IndianFormat.price(last) +
-                    (pct?.let { "  " + `in`.smkt.vimana.core.money.IndianFormat.percent(it) } ?: ""),
+                "HAL " + IndianFormat.price(last) +
+                    (pct?.let { "  " + IndianFormat.percent(it) } ?: ""),
                 style = MaterialTheme.typography.labelMedium,
-                color = `in`.smkt.vimana.ui.common.signColor(pct),
+                color = signColor(pct),
             )
         }
     }

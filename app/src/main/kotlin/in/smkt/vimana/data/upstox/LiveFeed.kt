@@ -28,6 +28,9 @@ import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.market.InstrumentType
+import kotlinx.coroutines.CancellationException
 
 /**
  * Live prices from the Upstox Market Data Feed V3 while the app is open. Read-only: the socket
@@ -76,7 +79,7 @@ class LiveFeed(
             val closedReason = try { session() } catch (e: UpstoxException) {
                 if (e.httpCode == 401 || e.httpCode == 403) { _status.value = Status(State.ERROR, e.message); return }
                 e.message
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { e.javaClass.simpleName }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { e.javaClass.simpleName }
             if (closedReason?.startsWith("rejected") == true) { _status.value = Status(State.ERROR, "Upstox refused the live feed $closedReason"); return }
             if (_status.value.state == State.LIVE) failures = 0
             failures++
@@ -94,7 +97,7 @@ class LiveFeed(
             put(MarketDataRepository.NIFTY, MarketKeys.NIFTY_50)
             put(MarketDataRepository.VIX, MarketKeys.INDIA_VIX)
             r.futures.take(2).forEach { f ->
-                put(f.instrumentKey, `in`.smkt.vimana.core.market.Instrument(MarketKeys.UNDERLYING, `in`.smkt.vimana.core.market.InstrumentType.FUTURE, f.expiry, lotSize = f.lotSize).key)
+                put(f.instrumentKey, Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, f.expiry, lotSize = f.lotSize).key)
             }
         }
         val url = UpstoxParser.feedAuthorizeUri(client.get("/v3/feed/market-data-feed/authorize"), requireSecureFeed)

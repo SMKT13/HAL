@@ -35,6 +35,10 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import java.time.LocalDate
+import `in`.smkt.vimana.ui.common.ErrorText
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.Modifier
+import java.time.Instant
 
 /** Form input for a new plan; validation reuses [TransactionDraft] for the instrument and entry. */
 data class PlanForm(
@@ -58,7 +62,7 @@ data class PlanForm(
         val sl = level(sl, "Stop-loss"); val a = level(t1, "T1"); val b = level(t2, "T2")
         if (setup.isBlank()) errors += "Setup name is required (used in performance by setup)"
         if (t == null || errors.isNotEmpty()) return null to errors
-        val plan = TradePlan(0, CURRENT_STRATEGY, setup.trim(), dir, t.price, sl, a, b, java.time.Instant.EPOCH)
+        val plan = TradePlan(0, CURRENT_STRATEGY, setup.trim(), dir, t.price, sl, a, b, Instant.EPOCH)
         if (plan.isComplete && !plan.isValid()) return null to listOf(
             if (dir == Direction.LONG) "For a long trade: stop-loss < entry < T1 < T2" else "For a short trade: stop-loss > entry > T1 > T2")
         return Parsed(plan, t.instrument, t.quantity, t.charges) to emptyList()
@@ -139,7 +143,7 @@ fun PlanDialog(onDismiss: () -> Unit, onSave: (PlanForm) -> List<String>) {
         onDismissRequest = onDismiss,
         title = { Text("New trade plan") },
         text = {
-            Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("FUT", "CE", "PE", "EQ").forEach { FilterChip(f[1] == it, { set(1, it) }, label = { Text(it) }) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("LONG", "SHORT").forEach { FilterChip(f[4] == it, { set(4, it) }, label = { Text(it) }) } }
                 PlanField("Setup (e.g. Breakout)", f[12]) { set(12, it) }
@@ -155,7 +159,7 @@ fun PlanDialog(onDismiss: () -> Unit, onSave: (PlanForm) -> List<String>) {
                 PlanField("Entry charges", f[10]) { set(10, it) }
                 PlanField("Notes", f[13]) { set(13, it) }
                 Note("Plan levels cannot be edited later.")
-                errors.forEach { `in`.smkt.vimana.ui.common.ErrorText(it) }
+                errors.forEach { ErrorText(it) }
             }
         },
         confirmButton = { TextButton(onClick = { errors = onSave(PlanForm(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13])) }) { Text("Save") } },
@@ -165,7 +169,7 @@ fun PlanDialog(onDismiss: () -> Unit, onSave: (PlanForm) -> List<String>) {
 
 @Composable
 private fun PlanField(label: String, value: String, onChange: (String) -> Unit) =
-    androidx.compose.material3.OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+    OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
 @Composable
 fun ExitDialog(v: PlanView, onDismiss: () -> Unit, onSave: (LocalDate, Paise, Int, Paise) -> Unit) {

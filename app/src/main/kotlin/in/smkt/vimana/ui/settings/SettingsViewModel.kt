@@ -10,6 +10,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import `in`.smkt.vimana.core.backup.BackupException
+import `in`.smkt.vimana.data.backup.BackupPreview
+import android.content.ContentResolver
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonObject
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -20,8 +27,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setKeepHistory(v: Boolean) = viewModelScope.launch { c.settings.setKeepChatHistory(v) }
     fun setPhoneAlerts(v: Boolean) = viewModelScope.launch { c.settings.setPhoneAlerts(v) }
 
-    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
-    val upstoxMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val busy = MutableStateFlow(false)
+    val upstoxMessage = MutableStateFlow<String?>(null)
 
     fun connectUpstox(token: String) = viewModelScope.launch {
         busy.value = true
@@ -43,7 +50,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         busy.value = false
     }
 
-    val geminiMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val geminiMessage = MutableStateFlow<String?>(null)
     fun connectGemini(key: String, model: String) = viewModelScope.launch {
         busy.value = true
         geminiMessage.value = "Checking key…"
@@ -62,36 +69,36 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     // ---- Backup and restore ----
-    val backupMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val restorePreview = kotlinx.coroutines.flow.MutableStateFlow<Pair<`in`.smkt.vimana.data.backup.BackupPreview, kotlinx.serialization.json.JsonObject>?>(null)
+    val backupMessage = MutableStateFlow<String?>(null)
+    val restorePreview = MutableStateFlow<Pair<BackupPreview, JsonObject>?>(null)
     private var exportPassword: CharArray? = null
 
     fun prepareExport(password: String) { exportPassword = password.toCharArray() }
 
-    fun writeBackup(uri: android.net.Uri?, resolver: android.content.ContentResolver, appVersion: String) = viewModelScope.launch {
+    fun writeBackup(uri: Uri?, resolver: ContentResolver, appVersion: String) = viewModelScope.launch {
         val pw = exportPassword; exportPassword = null
         if (uri == null || pw == null) { pw?.fill(' '); return@launch }
         busy.value = true
         backupMessage.value = "Creating backup…"
         backupMessage.value = try {
             val bytes = c.backup.export(pw, appVersion)
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
                 resolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
             }
             "Backup saved (${bytes.size / 1024} KB). Keep the password safe: it cannot be recovered."
-        } catch (e: `in`.smkt.vimana.core.backup.BackupException) { e.message } catch (e: Exception) { "Could not save the backup: ${e.javaClass.simpleName}" }
+        } catch (e: BackupException) { e.message } catch (e: Exception) { "Could not save the backup: ${e.javaClass.simpleName}" }
         finally { pw.fill(' '); busy.value = false }
     }
 
-    fun readBackup(uri: android.net.Uri, password: String, resolver: android.content.ContentResolver) = viewModelScope.launch {
+    fun readBackup(uri: Uri, password: String, resolver: ContentResolver) = viewModelScope.launch {
         busy.value = true
         backupMessage.value = "Reading backup…"
         val pw = password.toCharArray()
         try {
-            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { resolver.openInputStream(uri)!!.use { it.readBytes() } }
+            val bytes = kotlinx.coroutines.withContext(Dispatchers.IO) { resolver.openInputStream(uri)!!.use { it.readBytes() } }
             restorePreview.value = c.backup.read(bytes, pw)
             backupMessage.value = null
-        } catch (e: `in`.smkt.vimana.core.backup.BackupException) { backupMessage.value = e.message } catch (e: Exception) {
+        } catch (e: BackupException) { backupMessage.value = e.message } catch (e: Exception) {
             backupMessage.value = "Could not read the file: ${e.javaClass.simpleName}"
         } finally { pw.fill(' '); busy.value = false }
     }

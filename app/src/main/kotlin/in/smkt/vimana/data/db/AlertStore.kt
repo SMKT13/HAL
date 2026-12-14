@@ -115,7 +115,7 @@ interface NotificationDao {
     fun observeUnread(): Flow<Int>
 
     /** Returns -1 when an alert with the same key already exists. */
-    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(n: NotificationEntity): Long
 
     @Query("SELECT COUNT(*) FROM notifications WHERE dedupeKey = :key")

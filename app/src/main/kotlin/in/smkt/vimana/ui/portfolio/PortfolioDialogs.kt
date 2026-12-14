@@ -44,6 +44,11 @@ import `in`.smkt.vimana.data.db.TransactionEntity
 import `in`.smkt.vimana.data.db.instrument
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import java.time.LocalDate
+import `in`.smkt.vimana.core.market.InstrumentType
+import `in`.smkt.vimana.data.RemovalPlan
+import `in`.smkt.vimana.ui.common.ErrorText
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.Alignment
 
 @Composable
 private fun Field(label: String, value: String, onChange: (String) -> Unit, number: Boolean = false) =
@@ -92,7 +97,7 @@ fun TransactionDialog(
                 if (type != "EQ") Field("Lot size", lot, { lot = it }, number = true)
                 Field("Notes", notes, { notes = it })
                 if (reasonRequired) Field("Reason for change (required)", reason, { reason = it })
-                errors.forEach { `in`.smkt.vimana.ui.common.ErrorText(it) }
+                errors.forEach { ErrorText(it) }
             }
         },
         confirmButton = {
@@ -215,10 +220,10 @@ fun ExpiryPayoffChart(p: PortfolioState) {
 fun draftFor(p: Position, side: String, qty: Int? = null) = TransactionDraft(
     date = LocalDate.now(IST).toString(),
     type = when (p.instrument.type) {
-        `in`.smkt.vimana.core.market.InstrumentType.FUTURE -> "FUT"
-        `in`.smkt.vimana.core.market.InstrumentType.CALL -> "CE"
-        `in`.smkt.vimana.core.market.InstrumentType.PUT -> "PE"
-        `in`.smkt.vimana.core.market.InstrumentType.EQUITY -> "EQ"
+        InstrumentType.FUTURE -> "FUT"
+        InstrumentType.CALL -> "CE"
+        InstrumentType.PUT -> "PE"
+        InstrumentType.EQUITY -> "EQ"
     },
     expiry = p.instrument.expiry?.toString() ?: "",
     strike = p.instrument.strike?.let { IndianFormat.price(it).replace(",", "") } ?: "",
@@ -237,7 +242,7 @@ fun draftFor(t: TransactionEntity): TransactionDraft {
 }
 
 @Composable
-fun RemovePositionDialog(plan: `in`.smkt.vimana.data.RemovalPlan, onDismiss: () -> Unit, onConfirm: (String, Boolean) -> Unit) {
+fun RemovePositionDialog(plan: RemovalPlan, onDismiss: () -> Unit, onConfirm: (String, Boolean) -> Unit) {
     var reason by rememberSaveable { mutableStateOf("") }
     var confirmRealising by rememberSaveable { mutableStateOf(false) }
     val label = plan.trades.firstOrNull()?.instrument()?.label ?: plan.instrumentKey
@@ -256,8 +261,8 @@ fun RemovePositionDialog(plan: `in`.smkt.vimana.data.RemovalPlan, onDismiss: () 
                     plan.realising.forEach { t ->
                         Text("• ${LocalDate.ofEpochDay(t.tradeEpochDay)} ${t.side} ${t.quantity} @ ${IndianFormat.price(Paise(t.pricePaise))}", style = MaterialTheme.typography.bodySmall)
                     }
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        androidx.compose.material3.Checkbox(confirmRealising, { confirmRealising = it })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(confirmRealising, { confirmRealising = it })
                         Text("I understand, remove them too", style = MaterialTheme.typography.bodySmall)
                     }
                 }

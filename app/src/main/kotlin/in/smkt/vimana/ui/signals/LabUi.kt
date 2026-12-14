@@ -41,6 +41,7 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
+import `in`.smkt.vimana.ui.common.ErrorText
 
 /** Lab state. [error] is the inline message for invalid Custom dates or a failed download. */
 internal class LabUi(
@@ -74,7 +75,7 @@ internal fun LabCard(ui: LabUi) {
                     isError = ui.error != null)
             }
         }
-        ui.error?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
+        ui.error?.let { ErrorText(it) }
         Text(note(period, interval), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val p = period
         OutlinedButton(onClick = { if (p == null) ui.runCustom(from, to, interval) else ui.run(p, interval) }, enabled = !ui.running) {
@@ -103,7 +104,7 @@ private fun LabResultView(r: LabResult) {
     val to = r.replay.to
     ValueRow("Result for", "${r.label} · ${r.interval.label}${if (r.spotProxy) " · spot proxy" else " · HAL future"} · rule ${r.replay.rules.id}")
     ValueRow("Period", if (from == null || to == null) null else "${from.format(DAY)} – ${to.format(DAY)}")
-    r.coverageNote?.let { `in`.smkt.vimana.ui.common.ErrorText(it) }
+    r.coverageNote?.let { ErrorText(it) }
     ValueRow("Sessions / no-trade days", "${r.replay.sessions} / ${r.replay.noTradeDays}")
     Dashboard.metrics(sc).forEach { MetricRow(it) }
     EquityChart(r.equity)

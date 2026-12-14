@@ -42,10 +42,20 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import java.time.format.DateTimeFormatter
+import `in`.smkt.vimana.core.signals.LiveBriefing
+import `in`.smkt.vimana.core.signals.PostMarketBriefing
+import `in`.smkt.vimana.core.signals.Replay
+import `in`.smkt.vimana.core.signals.Signal
+import `in`.smkt.vimana.core.signals.YourTrade
+import `in`.smkt.vimana.core.signals.YourTrades
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import java.util.Locale
 
 
 @Composable
-internal fun YourTradeRows(yours: ScoredSignal?, take: `in`.smkt.vimana.core.signals.YourTrade?) {
+internal fun YourTradeRows(yours: ScoredSignal?, take: YourTrade?) {
     if (take == null) return
     ValueRow("Your entry", "${IndianFormat.price(take.entry)} × ${take.quantity}")
     when (val o = yours?.outcome) {
@@ -69,34 +79,34 @@ internal fun YourScorecard(s: SignalsState) {
         ValueRow("Closed trades", sc.trades.toString())
         ValueRow("Net", IndianFormat.rupees(sc.net, showPaise = false, signed = true), pnlColor(sc.net))
         ValueRow("Win rate", sc.winRate?.let { "${pct(it)} (95% range ${pct(sc.winRateLow!!)}–${pct(sc.winRateHigh!!)})" })
-        val gap = `in`.smkt.vimana.core.signals.YourTrades.gap(s.ledger, s.yours)
+        val gap = YourTrades.gap(s.ledger, s.yours)
         ValueRow("You vs model (same signals)", gap?.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, gap?.let { pnlColor(it) })
     }
 }
 
 @Composable
 internal fun TakeDialog(
-    s: `in`.smkt.vimana.core.signals.Signal, take: `in`.smkt.vimana.core.signals.YourTrade?, costPaise: Long,
+    s: Signal, take: YourTrade?, costPaise: Long,
     onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit,
 ) {
-    fun r(p: Paise?) = p?.let { "%.2f".format(java.util.Locale.ROOT, it.value / 100.0) } ?: ""
+    fun r(p: Paise?) = p?.let { "%.2f".format(Locale.ROOT, it.value / 100.0) } ?: ""
     var entry by rememberSaveable { mutableStateOf(r(take?.entry)) }
     var lots by rememberSaveable { mutableStateOf(((take?.quantity ?: s.instrument.lotSize) / s.instrument.lotSize).toString()) }
     var exit by rememberSaveable { mutableStateOf(r(take?.exit)) }
     var charges by rememberSaveable { mutableStateOf(r(take?.charges ?: Paise(costPaise)).takeIf { it != "0.00" } ?: "") }
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Your trade: ${s.instrument.label}") },
         text = {
-            androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumField("Your entry price (₹)", entry) { entry = it }
                 NumField("Lots", lots, decimal = false) { lots = it }
                 NumField("Your exit price (₹, leave blank if open)", exit) { exit = it }
                 NumField("Charges (₹)", charges) { charges = it }
             }
         },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(entry, lots, exit, charges) }) { Text("Save") } },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onSave(entry, lots, exit, charges) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -132,13 +142,13 @@ internal fun LedgerRow(x: ScoredSignal) {
 
 
 @Composable
-internal fun LiveCard(l: `in`.smkt.vimana.core.signals.LiveBriefing) {
+internal fun LiveCard(l: LiveBriefing) {
     SectionCard("Live briefing", trailing = "as of ${l.lastTime.atZone(IST).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))}") {
         ValueRow("Future", rs(l.last))
         ValueRow("VWAP", l.vwap?.let { "${rs(it)} · price ${if (l.last >= it) "above" else "below"}" })
         ValueRow("Opening range 09:15–09:30", if (!l.openingRangeDone) "Forming" else "${rs(l.openingLow!!)} – ${rs(l.openingHigh!!)}")
         ValueRow("OI change vs yesterday", l.oiChange?.let { (if (it >= 0) "+" else "−") + IndianFormat.group(kotlin.math.abs(it)) })
-        ValueRow("ATM IV change today", l.ivChange?.let { `in`.smkt.vimana.core.money.IndianFormat.signed(it, 1) + " pts" })
+        ValueRow("ATM IV change today", l.ivChange?.let { IndianFormat.signed(it, 1) + " pts" })
         if (l.breaks.isEmpty()) Text("No pivot level crossed yet today.", style = MaterialTheme.typography.bodySmall)
         l.breaks.forEach {
             val at = it.time.atZone(IST).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
@@ -150,7 +160,7 @@ internal fun LiveCard(l: `in`.smkt.vimana.core.signals.LiveBriefing) {
 }
 
 @Composable
-internal fun PostCard(p: `in`.smkt.vimana.core.signals.PostMarketBriefing) {
+internal fun PostCard(p: PostMarketBriefing) {
     SectionCard("Post-market briefing", trailing = p.day.format(DAY)) {
         ValueRow("Future O / H / L / C", "${rs(p.open)} / ${rs(p.high)} / ${rs(p.low)} / ${rs(p.close)}")
         ValueRow("Next pivot", rs(p.next.pivot))
@@ -170,11 +180,11 @@ internal fun PostCard(p: `in`.smkt.vimana.core.signals.PostMarketBriefing) {
 /** Results per regime tag, shown only when at least one signal has closed. */
 @Composable
 internal fun RegimeRows(items: List<ScoredSignal>) {
-    val groups = `in`.smkt.vimana.core.signals.Replay.byRegime(items).filterValues { it.trades > 0 }
+    val groups = Replay.byRegime(items).filterValues { it.trades > 0 }
     if (groups.isEmpty()) return
     Text("By regime", style = MaterialTheme.typography.labelLarge)
     groups.forEach { (regime, sc) ->
-        val pf = sc.profitFactor?.let { String.format(java.util.Locale.ROOT, "PF %.2f", it) } ?: "PF —"
+        val pf = sc.profitFactor?.let { String.format(Locale.ROOT, "PF %.2f", it) } ?: "PF —"
         ValueRow(regime, "${sc.trades} · ${IndianFormat.rupees(sc.net, showPaise = false, signed = true)} · $pf", pnlColor(sc.net))
     }
 }

@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import `in`.smkt.vimana.core.analysis.ChartRange
+import `in`.smkt.vimana.ui.analysis.analysisStateFlow
 
 /** A saved briefing; [briefing] is null only if a saved row can no longer be read. */
 data class AiBriefingItem(val row: AiBriefingEntity, val briefing: AiBriefing?)
@@ -42,7 +44,7 @@ class AiBriefingViewModel(private val c: AppContainer) : ViewModel() {
             busy.value = true
             try {
                 // Read once, when asked: nothing is watched in the background.
-                val analysis = `in`.smkt.vimana.ui.analysis.analysisStateFlow(c.database, flowOf(`in`.smkt.vimana.core.analysis.ChartRange.M3)).first()
+                val analysis = analysisStateFlow(c.database, flowOf(ChartRange.M3)).first()
                 val data = withContext(Dispatchers.Default) {
                     BriefingDataBuilder.build(analysis, c.portfolio.state.first(), c.plans.state.first(), c.signals.state.first().inputs)
                 }

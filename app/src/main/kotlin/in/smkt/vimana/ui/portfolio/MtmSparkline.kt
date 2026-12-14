@@ -34,10 +34,16 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import java.util.Locale
+import `in`.smkt.vimana.core.portfolio.DailyMtm
+import `in`.smkt.vimana.core.portfolio.MtmHistory
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 
 /** Daily P&L for the last 30 days: a bar per day with a snapshot, green above ₹0, red below. Tap a bar for its value. */
 @Composable
-internal fun MtmSparklineCard(rows: List<`in`.smkt.vimana.core.portfolio.DailyMtm>) {
+internal fun MtmSparklineCard(rows: List<DailyMtm>) {
     SectionCard("Daily P&L, last 30 days") {
         if (rows.isEmpty()) {
             Note("No daily snapshots yet. One is saved at each refresh on a trading day; days the app was not refreshed stay blank.")
@@ -47,11 +53,11 @@ internal fun MtmSparklineCard(rows: List<`in`.smkt.vimana.core.portfolio.DailyMt
         val sel = rows[pick.coerceIn(rows.indices)]
         Text("${sel.day.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}: " +
             IndianFormat.rupees(sel.dayPnl, showPaise = false, signed = true), color = pnlColor(sel.dayPnl), style = MaterialTheme.typography.bodyMedium)
-        val gain = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.gain
-        val loss = `in`.smkt.vimana.ui.theme.LocalVimanaColors.current.loss
+        val gain = LocalVimanaColors.current.gain
+        val loss = LocalVimanaColors.current.loss
         val axis = MaterialTheme.colorScheme.outline
-        val (sum, best, worst) = `in`.smkt.vimana.core.portfolio.MtmHistory.stats(rows)
-        androidx.compose.foundation.Canvas(
+        val (sum, best, worst) = MtmHistory.stats(rows)
+        Canvas(
             Modifier.fillMaxWidth().height(SPARK_HEIGHT.dp)
                 .pointerInput(rows) { detectTapGestures { o -> pick = (o.x / size.width * rows.size).toInt().coerceIn(rows.indices) } }
                 .semantics { contentDescription = "Daily P&L for ${rows.size} days, total ${IndianFormat.rupees(sum, showPaise = false, signed = true)}" },
@@ -61,12 +67,12 @@ internal fun MtmSparklineCard(rows: List<`in`.smkt.vimana.core.portfolio.DailyMt
             val span = (hi - lo).takeIf { it > 0f } ?: 1f
             fun y(v: Float) = size.height - (v - lo) / span * size.height
             val w = size.width / rows.size
-            drawLine(axis, androidx.compose.ui.geometry.Offset(0f, y(0f)), androidx.compose.ui.geometry.Offset(size.width, y(0f)), 1f)
+            drawLine(axis, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1f)
             rows.forEachIndexed { i, r ->
                 val v = r.dayPnl.value.toFloat()
                 val top = minOf(y(v), y(0f)); val bottom = maxOf(y(v), y(0f))
-                drawRect(if (v >= 0) gain else loss, androidx.compose.ui.geometry.Offset(i * w + w * BAR_GAP, top),
-                    androidx.compose.ui.geometry.Size(w * (1 - 2 * BAR_GAP), maxOf(bottom - top, 1f)), alpha = if (i == pick) 1f else DIM)
+                drawRect(if (v >= 0) gain else loss, Offset(i * w + w * BAR_GAP, top),
+                    Size(w * (1 - 2 * BAR_GAP), maxOf(bottom - top, 1f)), alpha = if (i == pick) 1f else DIM)
             }
         }
         ValueRow("Total of these days", IndianFormat.rupees(sum, showPaise = false, signed = true), pnlColor(sum))

@@ -44,6 +44,20 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import java.time.format.DateTimeFormatter
+import `in`.smkt.vimana.core.market.DayStatus
+import `in`.smkt.vimana.core.signals.CostRule
+import `in`.smkt.vimana.core.signals.DashboardFilter
+import `in`.smkt.vimana.core.signals.Signal
+import `in`.smkt.vimana.core.signals.TrackerState
+import `in`.smkt.vimana.core.signals.YourTrade
+import `in`.smkt.vimana.core.strategy.Direction
+import `in`.smkt.vimana.data.IssueStatus
+import `in`.smkt.vimana.data.export.CsvExports
+import `in`.smkt.vimana.ui.common.CsvExportButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.LiveRegionMode
+import java.time.LocalDate
+import java.util.Locale
 
 internal val DAY = DateTimeFormatter.ofPattern("d MMM")
 internal val TIME = DateTimeFormatter.ofPattern("d MMM HH:mm")
@@ -81,7 +95,7 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
 }
 
 internal class TakeActions(
-    val record: (`in`.smkt.vimana.core.signals.Signal, String, String, String, String) -> Unit,
+    val record: (Signal, String, String, String, String) -> Unit,
     val remove: (Long) -> Unit,
 )
 
@@ -89,7 +103,7 @@ internal class TakeActions(
 @Composable
 internal fun SignalsContent(
     s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, onCost: (Long) -> Unit, takes: TakeActions,
-    lab: LabUi, briefing: BriefingUi = BriefingUi(null, false) {}, dashboard: DashboardUi = DashboardUi(`in`.smkt.vimana.core.signals.DashboardFilter(), {}),
+    lab: LabUi, briefing: BriefingUi = BriefingUi(null, false) {}, dashboard: DashboardUi = DashboardUi(DashboardFilter(), {}),
     ai: AiBriefingUi? = null,
     manual: ManualUi? = null,
 ) {
@@ -115,7 +129,7 @@ internal fun SignalsContent(
         item { CalendarCard(briefing) }
         s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
         item { BriefingCard(s.briefing, s.contract?.label, s.issueStatus) }
-        item { InputsCard(s.inputs, briefing.calendar?.status == `in`.smkt.vimana.core.market.DayStatus.OPEN) }
+        item { InputsCard(s.inputs, briefing.calendar?.status == DayStatus.OPEN) }
         ai?.let { a -> item(key = "ai-briefing") { AiBriefingCard(a) } }
         val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()
         s.ledger.filter { it.signal.issuedAt.atZone(IST).toLocalDate() == latestDay }.forEach { x ->
@@ -133,8 +147,8 @@ internal fun SignalsContent(
         if (s.ledger.isNotEmpty()) {
             item { Text("Ledger", style = MaterialTheme.typography.titleMedium) }
             item {
-                `in`.smkt.vimana.ui.common.CsvExportButton("Export tracker (CSV)", "vimana-tracker-${java.time.LocalDate.now(IST)}.csv") {
-                    `in`.smkt.vimana.data.export.CsvExports.tracker(s.ledger)
+                CsvExportButton("Export tracker (CSV)", "vimana-tracker-${LocalDate.now(IST)}.csv") {
+                    CsvExports.tracker(s.ledger)
                 }
             }
             items(s.ledger, key = { it.signal.id }) { LedgerRow(it) }
@@ -143,7 +157,7 @@ internal fun SignalsContent(
 }
 
 @Composable
-internal fun BriefingCard(b: Briefing?, contract: String?, status: `in`.smkt.vimana.data.IssueStatus? = null) {
+internal fun BriefingCard(b: Briefing?, contract: String?, status: IssueStatus? = null) {
     if (b == null) {
         EmptyState("No briefing yet", status?.text ?: "Needs Upstox data for the HAL future and its option chain. Tap Update now.")
         return
@@ -166,7 +180,7 @@ internal fun BriefingCard(b: Briefing?, contract: String?, status: `in`.smkt.vim
 @Composable
 @Suppress("LongParameterList")
 internal fun SignalCard(
-    x: ScoredSignal, yours: ScoredSignal?, take: `in`.smkt.vimana.core.signals.YourTrade?, costPaise: Long, actions: TakeActions,
+    x: ScoredSignal, yours: ScoredSignal?, take: YourTrade?, costPaise: Long, actions: TakeActions,
     event: List<String>?,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -189,7 +203,7 @@ internal fun SignalCard(
         }
         ValueRow("Entry zone", "${IndianFormat.price(s.entryLow)} – ${IndianFormat.price(s.entryHigh)}")
         ValueRow("Stop-loss", IndianFormat.price(s.stop))
-        val long = s.levelSide == `in`.smkt.vimana.core.strategy.Direction.LONG
+        val long = s.levelSide == Direction.LONG
         val edge = if (long) s.entryHigh.value else s.entryLow.value
         val risk = kotlin.math.abs(edge - s.stop.value)
         ValueRow("Target 1", "${IndianFormat.price(s.target1)} · ${rr(kotlin.math.abs(s.target1.value - edge), risk)}")
@@ -204,7 +218,7 @@ internal fun SignalCard(
             is Outcome.Closed -> {
                 ValueRow("Filled", "${IndianFormat.price(o.entryPrice)} at ${o.entryTime.atZone(IST).format(TIME)}")
                 ValueRow("Exit", "${IndianFormat.price(o.exitPrice)} · ${o.reason.label} · ${o.exitTime.atZone(IST).format(TIME)}")
-                if (s.rules.costs == `in`.smkt.vimana.core.signals.CostRule.CHARGES_AND_SLIPPAGE) CostRows(o)
+                if (s.rules.costs == CostRule.CHARGES_AND_SLIPPAGE) CostRows(o)
                 ValueRow("Result", IndianFormat.rupees(o.net, showPaise = false, signed = true), pnlColor(o.net))
                 ValueRow("Data check", "${(o.completeness * PERCENT).toInt()}% of 1-minute bars · ${s.rules.id}")
             }
@@ -215,16 +229,16 @@ internal fun SignalCard(
         YourTradeRows(yours, take)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { editing = true }) { Text(if (take == null) "Took it" else "Edit my trade") }
-            if (take != null) androidx.compose.material3.TextButton(onClick = { actions.remove(s.id) }) { Text("Remove") }
+            if (take != null) TextButton(onClick = { actions.remove(s.id) }) { Text("Remove") }
         }
     }
 }
 
-internal fun status(o: Outcome) = `in`.smkt.vimana.core.signals.TrackerState.of(o).label
+internal fun status(o: Outcome) = TrackerState.of(o).label
 
 internal fun rs(v: Double) = IndianFormat.price(Paise.ofRupees(v))
 internal fun pct(v: Double) = "${(v * PERCENT).toInt()}%"
-internal fun rr(reward: Long, risk: Long) = if (risk > 0) String.format(java.util.Locale.ROOT, "%.1fR", reward.toDouble() / risk) else "—"
+internal fun rr(reward: Long, risk: Long) = if (risk > 0) String.format(Locale.ROOT, "%.1fR", reward.toDouble() / risk) else "—"
 
 
 /** Gross, charges, slippage and excursions of a v3.1 result. */
@@ -238,13 +252,13 @@ private fun CostRows(o: Outcome.Closed) {
 
 /** Today's idea: issued, or the plain reason it was not, with when it was last checked. */
 @Composable
-private fun IssueLine(status: `in`.smkt.vimana.data.IssueStatus?) {
+private fun IssueLine(status: IssueStatus?) {
     val text = status?.let { "${it.text} Checked ${it.checkedAt.atZone(IST).format(TIME)}." }
         ?: "Not checked yet since the app opened. Tap Update now."
     Text(
         "Today's idea: $text",
         style = MaterialTheme.typography.bodyMedium,
         color = if (status?.issued == true) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = androidx.compose.ui.Modifier.semantics { this.liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        modifier = Modifier.semantics { this.liveRegion = LiveRegionMode.Polite },
     )
 }
