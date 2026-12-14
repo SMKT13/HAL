@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0 (2026-12-14): code rewrite, same features
+- Same screens, features and rules as 0.31.2. The code has been rebuilt piece by piece and is now organised by feature: every ViewModel, database table and large screen has its own file.
+- Database v11. A removed historical P&L entry now keeps its reason, and the removal and its audit record are saved together in one step. Before, they were two separate saves. Upgrading from v10 keeps all data, and this is tested.
+- If alerts, signals or the daily P&L step fails during a refresh, the reason now appears in the refresh status instead of being hidden.
+- Upstox, NSE, Gemini and backup errors keep their original cause, and parsing errors are caught narrowly.
+- Removing a P&L entry that was already removed now says so instead of reporting success.
+- Note: once 1.0.0 has opened the database, 0.31.x can't open it. To go back, restore from a backup.
+
 ## 0.31.2 (2026-12-14): bug fix, pre-market idea
 - Bug: on the phone no pre-market idea appeared, and nothing said why. The check stopped quietly when data was missing, and an error during it was swallowed.
 - The Pre-market briefing card now starts with "Today's idea:" and the plain result of the last check, with its time. That is either the idea was issued, or the reason it wasn't: market closed, too early (from 08:15), past 15:20, option chain not loaded, no HAL future price, daily prices behind, or no trade today with the rule's reason.
