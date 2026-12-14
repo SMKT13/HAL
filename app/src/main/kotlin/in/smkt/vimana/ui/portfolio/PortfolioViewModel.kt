@@ -111,8 +111,8 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
             .onSuccess { messages.send("Lifetime loss saved") }.onFailure { messages.send(it.message ?: "Could not save") }
     }
 
-    fun voidAdjustment(id: Long, reason: String) = write("Entry removed (kept in audit log)") {
-        c.portfolio.voidAdjustment(id, reason)
+    fun voidAdjustment(id: Long, reason: String) = write(null) {
+        messages.send(if (c.portfolio.voidAdjustment(id, reason)) "Entry removed (kept in audit log)" else "That entry was already removed")
     }
 
     /** Validates and saves a leg-linked price alert. Returns an error to show, or null when saved. */
