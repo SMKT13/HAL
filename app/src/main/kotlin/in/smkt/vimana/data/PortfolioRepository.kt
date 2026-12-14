@@ -283,10 +283,7 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
         }
     }
 
-    suspend fun voidAdjustment(id: Long, reason: String) {
-        if (db.adjustments().markVoided(id) == 1)
-            db.transactions().audit(AuditEntryEntity(atMillis = now(), entity = "adjustment", entityId = id, action = "VOID", detail = reason))
-    }
+    suspend fun voidAdjustment(id: Long, reason: String): Boolean = db.adjustments().voidWithAudit(id, reason, now())
 
     suspend fun import(text: String): ImportOutcome {
         val parsed = CsvImport.parse(text)

@@ -55,6 +55,8 @@ data class RealisedAdjustmentEntity(
     val note: String,
     val createdAtMillis: Long,
     val voided: Boolean = false,
+    /** Why the entry was removed; null while active. Added in schema v11. */
+    val voidReason: String? = null,
 )
 
 /** Original plan values; never modified after creation. */
@@ -226,8 +228,19 @@ interface AdjustmentDao {
     @Query("SELECT * FROM realised_adjustments WHERE voided = 0 ORDER BY epochDay, id")
     suspend fun activeOnce(): List<RealisedAdjustmentEntity>
 
-    @Query("UPDATE realised_adjustments SET voided = 1 WHERE id = :id AND voided = 0")
-    suspend fun markVoided(id: Long): Int
+    @Query("UPDATE realised_adjustments SET voided = 1, voidReason = :reason WHERE id = :id AND voided = 0")
+    suspend fun markVoided(id: Long, reason: String): Int
+
+    @Insert
+    suspend fun audit(e: AuditEntryEntity): Long
+
+    /** Voids the entry and writes its audit record in one transaction, so neither can happen alone. */
+    @Transaction
+    suspend fun voidWithAudit(id: Long, reason: String, atMillis: Long): Boolean {
+        if (markVoided(id, reason) != 1) return false
+        audit(AuditEntryEntity(atMillis = atMillis, entity = "adjustment", entityId = id, action = "VOID", detail = reason))
+        return true
+    }
 }
 
 @Dao
