@@ -22,7 +22,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class GeminiException(message: String) : Exception(message)
+class GeminiException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 data class GeminiAnswer(val text: String, val sources: List<Pair<String, String>>)
 
@@ -52,7 +52,7 @@ class GeminiClient(
                 http.newCall(req).execute().use { r -> r.code to r.body.string() }
             } catch (e: IOException) {
                 if (attempt < MAX_ATTEMPTS) { delay(backoff(attempt)); continue }
-                throw GeminiException("Network error: ${e.javaClass.simpleName}")
+                throw GeminiException("Network error: ${e.javaClass.simpleName}", e)
             }
             if (code in 200..299) return@withContext parse(text)
             // Overload and server errors are usually brief: retry with backoff before giving up.

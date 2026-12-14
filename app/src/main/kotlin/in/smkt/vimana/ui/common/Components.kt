@@ -43,6 +43,9 @@ import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 
 /** Card container: hairline border on light themes, tonal fill on dark ones. */
 @Composable
@@ -201,7 +204,7 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
         modifier
             .clip(MaterialTheme.shapes.large)
             .background(v.accentBrush)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -226,11 +229,11 @@ fun <T> PillTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier.weight(1f).clip(CircleShape)
                     .then(if (on) Modifier.background(v.accentBrush) else Modifier)
-                    .selectable(selected = on, role = androidx.compose.ui.semantics.Role.Tab, onClick = { onSelect(item) })
+                    .selectable(selected = on, role = Role.Tab, onClick = { onSelect(item) })
                     .padding(vertical = 9.dp),
             )
         }
@@ -241,5 +244,5 @@ fun <T> PillTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
 @Composable
 fun ErrorText(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
-        modifier = modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }

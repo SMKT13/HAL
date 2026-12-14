@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.flowOn
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import `in`.smkt.vimana.core.market.InstrumentType
 
 /** The strategy version applied to newly created plans. Older plans keep their own version. */
 val CURRENT_STRATEGY = StrategyVersion.ORIGINAL_V1
@@ -117,7 +118,7 @@ class TradePlanRepository(
 
         fun instrumentFromKey(key: String): Instrument {
             val p = key.split(':')
-            val type = `in`.smkt.vimana.core.market.InstrumentType.valueOf(p[1])
+            val type = InstrumentType.valueOf(p[1])
             return Instrument(p[0], type, p.getOrNull(2)?.let(LocalDate::parse), p.getOrNull(3)?.toLong()?.let(::Paise))
         }
     }

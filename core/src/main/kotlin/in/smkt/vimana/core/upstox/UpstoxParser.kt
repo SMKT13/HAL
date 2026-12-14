@@ -21,7 +21,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 
 /** Thrown when Upstox returns an error or a body that does not match the documented format. */
-class UpstoxException(message: String, val httpCode: Int? = null) : Exception(message)
+class UpstoxException(message: String, val httpCode: Int? = null, cause: Throwable? = null) : Exception(message, cause)
 
 /**
  * Parses Upstox v2/v3 REST responses (formats from upstox.com/developer/api-documentation).
@@ -46,7 +46,7 @@ object UpstoxParser {
     data class NewsItem(val heading: String, val summary: String?, val link: String?, val publishedMillis: Long)
 
     private fun root(body: String): JsonObject {
-        val o = try { json.parseToJsonElement(body).jsonObject } catch (e: Exception) { throw UpstoxException("Unreadable response from Upstox") }
+        val o = try { json.parseToJsonElement(body).jsonObject } catch (e: IllegalArgumentException) { throw UpstoxException("Unreadable response from Upstox", cause = e) }
         val status = o["status"]?.str()
         if (status != "success") {
             val err = (o["errors"] as? JsonArray)?.firstOrNull()?.jsonObject

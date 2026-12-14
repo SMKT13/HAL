@@ -1,0 +1,92 @@
+package `in`.smkt.vimana.ui.ask
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import `in`.smkt.vimana.AppContainer
+import `in`.smkt.vimana.data.settings.AppSettings
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import `in`.smkt.vimana.core.analysis.ChartRange
+import `in`.smkt.vimana.core.ask.AskMode
+import `in`.smkt.vimana.core.ask.Topic
+import `in`.smkt.vimana.data.ask.AskContext
+import `in`.smkt.vimana.data.ask.AskOutcome
+import `in`.smkt.vimana.data.ask.ShareChoice
+import `in`.smkt.vimana.data.db.ChatMessageEntity
+import `in`.smkt.vimana.ui.analysis.analysisStateFlow
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AskViewModel(private val c: AppContainer) : ViewModel() {
+    data class Pending(val question: String, val mode: AskMode, val topics: List<Topic>)
+
+    val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    val mode = MutableStateFlow(AskMode.STANDARD)
+    val busy = MutableStateFlow(false)
+    val pending = MutableStateFlow<Pending?>(null)
+    /** Question handed over from the Plan tab, shown in the input box; take it once. */
+    val prefill: StateFlow<String?> = c.askPrefill
+    fun consumePrefill() { c.askPrefill.value = null }
+    private val conversationId = MutableStateFlow<Long?>(null)
+
+    private val analysis = analysisStateFlow(c.database, kotlinx.coroutines.flow.flowOf(ChartRange.M3))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val portfolio = c.portfolio.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val plans = c.plans.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val messages: StateFlow<List<ChatMessageEntity>> = conversationId
+        .flatMapLatest { id -> if (id == null) kotlinx.coroutines.flow.flowOf(emptyList()) else c.ask.conversation(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Completes once history is loaded (or cleared), so a quick first question is never lost or sent to a hidden chat. */
+    private val ready = CompletableDeferred<Unit>()
+
+    init {
+        viewModelScope.launch {
+            try {
+                val s = c.settings.settings.first()
+                if (!s.keepChatHistory) c.ask.deleteAll()
+                conversationId.value = c.ask.conversationIds().first().firstOrNull() ?: System.currentTimeMillis()
+            } finally { ready.complete(Unit) }
+        }
+    }
+
+    fun send(question: String, choice: ShareChoice = ShareChoice.ASK, modeOverride: AskMode? = null) {
+        val q = question.trim()
+        if (q.isEmpty() || busy.value) return
+        val m = modeOverride ?: mode.value
+        pending.value = null
+        viewModelScope.launch {
+            busy.value = true
+            try {
+                ready.await()
+                val cid = conversationId.value ?: System.currentTimeMillis().also { conversationId.value = it }
+                val sections = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    AskContext.build(analysis.value, portfolio.value, plans.value)
+                }
+                when (val o = c.ask.ask(cid, q, m, settings.value, sections, choice)) {
+                    is AskOutcome.NeedsConsent -> pending.value = Pending(q, m, o.privateTopics)
+                    AskOutcome.Answered -> Unit
+                }
+            } finally { busy.value = false }
+        }
+    }
+
+    fun answerConsent(choice: ShareChoice) {
+        val p = pending.value ?: return
+        send(p.question, choice, p.mode)
+    }
+    fun dismissConsent() { pending.value = null }
+
+    fun newChat() = viewModelScope.launch {
+        if (!settings.value.keepChatHistory) conversationId.value?.let { c.ask.delete(it) }
+        conversationId.value = System.currentTimeMillis()
+    }
+}

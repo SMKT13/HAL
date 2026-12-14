@@ -15,6 +15,8 @@ import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
+import `in`.smkt.vimana.core.market.MarketCalendar
+import java.time.LocalDate
 
 /**
  * Background refresh every 15 minutes (the WorkManager minimum), 08:15 to 16:30 on NSE trading days.
@@ -40,8 +42,8 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
          * post-market briefing), on NSE trading days only. Until the holiday list is loaded
          * ([holidays] null), only weekends are skipped.
          */
-        fun isWorkWindow(t: ZonedDateTime, holidays: Map<java.time.LocalDate, String>? = null): Boolean =
-            `in`.smkt.vimana.core.market.MarketCalendar.isTradingDay(t.toLocalDate(), holidays) &&
+        fun isWorkWindow(t: ZonedDateTime, holidays: Map<LocalDate, String>? = null): Boolean =
+            MarketCalendar.isTradingDay(t.toLocalDate(), holidays) &&
                 !t.toLocalTime().isBefore(WORK_FROM) && !t.toLocalTime().isAfter(WORK_TO)
 
         fun isMarketWindow(t: ZonedDateTime): Boolean =

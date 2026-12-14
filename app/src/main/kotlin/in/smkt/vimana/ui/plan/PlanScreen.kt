@@ -9,7 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import `in`.smkt.vimana.core.accounting.LossRecovery
-import `in`.smkt.vimana.ui.PortfolioViewModel
+import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.portfolio.CarriedLossDialog
 import `in`.smkt.vimana.ui.portfolio.RecoveryCard
 import androidx.compose.foundation.layout.Column
@@ -54,7 +54,7 @@ import `in`.smkt.vimana.core.planning.Severity
 import `in`.smkt.vimana.core.planning.StopRisk
 import `in`.smkt.vimana.core.strategy.Direction
 import `in`.smkt.vimana.ui.Loadable
-import `in`.smkt.vimana.ui.PlanViewModel
+import `in`.smkt.vimana.ui.plan.PlanViewModel
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import `in`.smkt.vimana.ui.common.Pill
 import `in`.smkt.vimana.ui.common.SectionCard
@@ -68,6 +68,10 @@ import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import `in`.smkt.vimana.core.accounting.RealisedEvent
+import `in`.smkt.vimana.core.accounting.RecoveryPlanner
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.LinearProgressIndicator
 
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
 private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy")
@@ -134,12 +138,12 @@ fun PlanContent(
     onEditCap: () -> Unit,
     onEditTarget: () -> Unit,
     onExplain: () -> Unit,
-    events: List<`in`.smkt.vimana.core.accounting.RealisedEvent> = emptyList(),
+    events: List<RealisedEvent> = emptyList(),
     liveLot: Int? = null,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { RecoveryStrip(r, recovery) }
@@ -187,7 +191,7 @@ private fun RecoveryStrip(r: PlanningReport, recovery: LossRecovery?) {
                 }
             }
             recovery?.progress?.let { pr ->
-                androidx.compose.material3.LinearProgressIndicator(
+                LinearProgressIndicator(
                     progress = { pr.toFloat() }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(MaterialTheme.shapes.small),
                     color = colors.gain, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
                 )
@@ -204,8 +208,8 @@ private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit) {
     val g = r.gap
     g.neededPerMonth?.let {
         ValueRow("Needed per month to target", rs(it))
-        val perSession = Paise((it.value + `in`.smkt.vimana.core.accounting.RecoveryPlanner.SESSIONS_PER_MONTH - 1) /
-            `in`.smkt.vimana.core.accounting.RecoveryPlanner.SESSIONS_PER_MONTH)
+        val perSession = Paise((it.value + RecoveryPlanner.SESSIONS_PER_MONTH - 1) /
+            RecoveryPlanner.SESSIONS_PER_MONTH)
         ValueRow("Per trading day (≈21 a month)", rs(perSession))
     }
     g.monthsToTarget?.let { ValueRow("Months to target", "$it") }
@@ -285,7 +289,7 @@ private fun SizeCheckCard(liveLot: Int?) {
     var lots by rememberSaveable { mutableStateOf("1") }
     var lotSize by rememberSaveable { mutableStateOf("") }
     // Filled from Upstox once known, unless you have typed your own value.
-    androidx.compose.runtime.LaunchedEffect(liveLot) { if (lotSize.isBlank() && liveLot != null) lotSize = liveLot.toString() }
+    LaunchedEffect(liveLot) { if (lotSize.isBlank() && liveLot != null) lotSize = liveLot.toString() }
     var premium by rememberSaveable { mutableStateOf("") }
     var hedgeQty by rememberSaveable { mutableStateOf("") }
     var long by rememberSaveable { mutableStateOf(true) }

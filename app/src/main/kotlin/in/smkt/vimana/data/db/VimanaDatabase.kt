@@ -6,6 +6,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import androidx.room.migration.Migration
 
 @Database(
     entities = [
@@ -21,7 +22,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4),
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
-        AutoMigration(from = 9, to = 10),
+        AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11),
     ],
 )
 @Suppress("TooManyFunctions") // one accessor per DAO
@@ -45,11 +46,11 @@ abstract class VimanaDatabase : RoomDatabase() {
     abstract fun peerRatios(): PeerRatioDao
 
     companion object {
-        const val VERSION = 10
+        const val VERSION = 11
         const val NAME = "vimana.db"
 
         /** All migrations, in order. Destructive migration is never enabled: portfolio history must survive upgrades. */
-        val MIGRATIONS = arrayOf<androidx.room.migration.Migration>()
+        val MIGRATIONS = arrayOf<Migration>()
 
         fun open(context: Context, passphrase: ByteArray): VimanaDatabase {
             System.loadLibrary("sqlcipher")

@@ -30,4 +30,21 @@ class MigrationTest {
             assertEquals(492735L, c.getLong(1))
         }
     }
+
+    @Test fun v10ToV11KeepsLossEntriesAndAddsEmptyVoidReason() {
+        helper.createDatabase("migration-11", 10).apply {
+            execSQL("INSERT INTO realised_adjustments (epochDay, amountPaise, note, createdAtMillis, voided) VALUES (20800, -50000000, 'Carried-forward loss', 1, 0)")
+            execSQL("INSERT INTO realised_adjustments (epochDay, amountPaise, note, createdAtMillis, voided) VALUES (20801, 1000, 'old', 2, 1)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("migration-11", 11, true, *VimanaDatabase.MIGRATIONS)
+        db.query("SELECT amountPaise, voided, voidReason FROM realised_adjustments ORDER BY id").use { c ->
+            c.moveToFirst()
+            assertEquals(-50000000L, c.getLong(0))
+            assertEquals(0, c.getInt(1))
+            assertEquals(true, c.isNull(2))
+            c.moveToNext()
+            assertEquals(1, c.getInt(1))
+        }
+    }
 }

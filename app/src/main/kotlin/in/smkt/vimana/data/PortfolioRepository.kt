@@ -30,6 +30,18 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import java.time.LocalDate
 import java.time.ZoneId
+import `in`.smkt.vimana.core.accounting.CostMethod
+import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.portfolio.DailyMtm
+import `in`.smkt.vimana.core.portfolio.LegAlert
+import `in`.smkt.vimana.core.portfolio.LegAlerts
+import `in`.smkt.vimana.core.portfolio.LegView
+import `in`.smkt.vimana.core.portfolio.MtmHistory
+import `in`.smkt.vimana.core.portfolio.RealisedLedger
+import `in`.smkt.vimana.core.portfolio.RealisedRow
+import `in`.smkt.vimana.data.db.DailyMtmEntity
+import `in`.smkt.vimana.data.db.OptionChainRowEntity
+import `in`.smkt.vimana.data.db.PriceAlertEntity
 
 val IST: ZoneId = ZoneId.of("Asia/Kolkata")
 
@@ -45,14 +57,14 @@ data class PortfolioState(
     val finder: HedgeFinder.Result?,
     val recovery: List<Paise>,
     /** Progress towards zero lifetime loss. */
-    val lossRecovery: `in`.smkt.vimana.core.accounting.LossRecovery,
+    val lossRecovery: LossRecovery,
     /** Active manual P&L adjustments, newest first, so they can be corrected. */
-    val adjustments: List<`in`.smkt.vimana.data.db.RealisedAdjustmentEntity> = emptyList(),
+    val adjustments: List<RealisedAdjustmentEntity> = emptyList(),
     val expiredOpen: List<Position>,
     val rollovers: List<Rollover>,
     val today: LocalDate,
     /** Open legs with mark, MTM, delta and source. */
-    val legs: List<`in`.smkt.vimana.core.portfolio.LegView> = emptyList(),
+    val legs: List<LegView> = emptyList(),
     /** Sum of leg deltas in HAL units; null if any leg's delta is unavailable. */
     val netDelta: Double? = null,
     /** Net gamma, theta (₹/day) and vega (₹ per vol point) of HAL legs; null if any leg's value is unavailable. */
@@ -64,10 +76,10 @@ data class PortfolioState(
     /** HAL futures expiries with a quote, nearest first (choices for a rollover). */
     val futureExpiries: List<LocalDate> = emptyList(),
     /** Daily P&L snapshots of the last 30 days, oldest first. */
-    val mtmHistory: List<`in`.smkt.vimana.core.portfolio.DailyMtm> = emptyList(),
-    val realised: List<`in`.smkt.vimana.core.portfolio.RealisedRow> = emptyList(),
+    val mtmHistory: List<DailyMtm> = emptyList(),
+    val realised: List<RealisedRow> = emptyList(),
     /** Active price alerts (including flagged ones). */
-    val alerts: List<`in`.smkt.vimana.data.db.PriceAlertEntity> = emptyList(),
+    val alerts: List<PriceAlertEntity> = emptyList(),
     /** SAMPLE rows: shown apart, never in any total above. */
     val samples: List<TransactionEntity> = emptyList(),
     /** Why an alert no longer matches its leg: the stored flag, or found now from the current trades. */
@@ -142,7 +154,7 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
                 HedgeFinder.suggest(legs.filter { it.instrument.type == InstrumentType.FUTURE || it.instrument.type == InstrumentType.EQUITY }, chain)
             },
             recovery = if (halLegs.isNotEmpty() && summary.lifetimeRealised.value < 0) recoveryPrices(halLegs, summary.lifetimeRealised) else emptyList(),
-            lossRecovery = `in`.smkt.vimana.core.accounting.LossRecovery.compute(summary, today),
+            lossRecovery = LossRecovery.compute(summary, today),
             adjustments = adjs.sortedByDescending { it.epochDay },
             expiredOpen = expired,
             rollovers = open.filter { it.instrument.type == InstrumentType.FUTURE && it !in expired }.mapNotNull { pos ->
@@ -159,13 +171,13 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
                 q.instrumentKey.takeIf { it.startsWith("${MarketKeys.UNDERLYING}:FUTURE:") }?.substringAfterLast(':')
                     ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
             }.filter { !it.isBefore(today) }.sorted(),
-            mtmHistory = `in`.smkt.vimana.core.portfolio.MtmHistory.last30(mtmRows.map {
-                `in`.smkt.vimana.core.portfolio.DailyMtm(LocalDate.ofEpochDay(it.epochDay), Paise(it.dayPnlPaise), it.lifetimeNetPaise?.let(::Paise))
+            mtmHistory = MtmHistory.last30(mtmRows.map {
+                DailyMtm(LocalDate.ofEpochDay(it.epochDay), Paise(it.dayPnlPaise), it.lifetimeNetPaise?.let(::Paise))
             }, today),
         )
     }.flowOn(Dispatchers.Default)
 
-    private fun netOf(legs: List<`in`.smkt.vimana.core.portfolio.LegView>, f: (`in`.smkt.vimana.core.portfolio.LegView) -> Double?): Double? =
+    private fun netOf(legs: List<LegView>, f: (LegView) -> Double?): Double? =
         if (legs.isNotEmpty() && legs.all { f(it) != null }) legs.sumOf { f(it)!! } else null
 
     /**
@@ -187,12 +199,12 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
     suspend fun recordDailyMtm(nowMillis: Long = now()) {
         val s = state.first()
         val day = s.summary.todayPnl ?: return
-        db.dailyMtm().upsert(`in`.smkt.vimana.data.db.DailyMtmEntity(s.today.toEpochDay(), day.value, s.summary.lifetimeNet?.value, nowMillis))
+        db.dailyMtm().upsert(DailyMtmEntity(s.today.toEpochDay(), day.value, s.summary.lifetimeNet?.value, nowMillis))
     }
 
     private fun PortfolioState.withLegs(
-        txnRows: List<TransactionEntity>, prices: Map<String, Paise>, chainRows: List<`in`.smkt.vimana.data.db.OptionChainRowEntity>,
-        method: `in`.smkt.vimana.core.accounting.CostMethod, today: LocalDate,
+        txnRows: List<TransactionEntity>, prices: Map<String, Paise>, chainRows: List<OptionChainRowEntity>,
+        method: CostMethod, today: LocalDate,
     ): PortfolioState {
         val sources = txnRows.groupBy { it.instrumentKey }.mapValues { (_, r) -> r.map { it.source }.toSet() }
         val legs = summary.valuations.map { v ->
@@ -200,7 +212,7 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
             val row = chainRows.firstOrNull { it.expiryEpochDay == i.expiry?.toEpochDay() && it.strikePaise == i.strike?.value }
             val iv = when (i.type) { InstrumentType.CALL -> row?.callIv; InstrumentType.PUT -> row?.putIv; else -> null }
             val forward = i.expiry?.let { prices["${i.underlying}:FUTURE:$it"] }
-            `in`.smkt.vimana.core.portfolio.LegView.of(v.position, v.price, sources[i.key].orEmpty(), forward, iv, today)
+            LegView.of(v.position, v.price, sources[i.key].orEmpty(), forward, iv, today)
         }
         val hal = legs.filter { it.position.instrument.underlying == MarketKeys.UNDERLYING }
         return copy(
@@ -210,14 +222,14 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
             netTheta = netOf(hal) { it.theta },
             netVega = netOf(hal) { it.vega },
             futuresNotional = Paise(hal.filter { it.position.instrument.type == InstrumentType.FUTURE }.sumOf { it.position.openCost.value }),
-            realised = `in`.smkt.vimana.core.portfolio.RealisedLedger.of(txnRows.map { it.toCore() }, method),
+            realised = RealisedLedger.of(txnRows.map { it.toCore() }, method),
         )
     }
 
-    private fun alertIssues(alerts: List<`in`.smkt.vimana.data.db.PriceAlertEntity>, txns: List<TransactionEntity>): Map<Long, String> {
+    private fun alertIssues(alerts: List<PriceAlertEntity>, txns: List<TransactionEntity>): Map<Long, String> {
         val open = txns.groupBy { it.instrumentKey }.mapValues { (_, r) -> r.sumOf { if (it.side == "BUY") it.quantity else -it.quantity } }
-        val now = `in`.smkt.vimana.core.portfolio.LegAlerts.orphans(alerts.filter { it.orphanedAtMillis == null }.map {
-            `in`.smkt.vimana.core.portfolio.LegAlert(it.id, it.legKey, it.watchKey, it.direction == "ABOVE", Paise(it.levelPaise), it.legQuantityAtCreate)
+        val now = LegAlerts.orphans(alerts.filter { it.orphanedAtMillis == null }.map {
+            LegAlert(it.id, it.legKey, it.watchKey, it.direction == "ABOVE", Paise(it.levelPaise), it.legQuantityAtCreate)
         }, open)
         return alerts.mapNotNull { a -> (a.orphanReason ?: now[a.id])?.let { a.id to it } }.toMap()
     }
@@ -228,8 +240,8 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
         val qty = openQuantities()[legKey] ?: 0
         require(qty != 0) { "Alerts must be linked to an open position" }
         val underlying = legKey.substringBefore(':')
-        return db.priceAlerts().save(`in`.smkt.vimana.data.db.PriceAlertEntity(legKey = legKey, underlying = underlying,
-            watchKey = `in`.smkt.vimana.core.market.Instrument(underlying, InstrumentType.EQUITY).key, direction = if (above) "ABOVE" else "BELOW",
+        return db.priceAlerts().save(PriceAlertEntity(legKey = legKey, underlying = underlying,
+            watchKey = Instrument(underlying, InstrumentType.EQUITY).key, direction = if (above) "ABOVE" else "BELOW",
             levelPaise = level.value, note = note.trim(), legQuantityAtCreate = qty, createdAtMillis = 0), replacing = null, now = now())
     }
 
@@ -283,10 +295,7 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
         }
     }
 
-    suspend fun voidAdjustment(id: Long, reason: String) {
-        if (db.adjustments().markVoided(id) == 1)
-            db.transactions().audit(AuditEntryEntity(atMillis = now(), entity = "adjustment", entityId = id, action = "VOID", detail = reason))
-    }
+    suspend fun voidAdjustment(id: Long, reason: String): Boolean = db.adjustments().voidWithAudit(id, reason, now())
 
     suspend fun import(text: String): ImportOutcome {
         val parsed = CsvImport.parse(text)

@@ -8,9 +8,13 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.smkt.vimana.ui.VimanaUi
-import `in`.smkt.vimana.ui.SettingsViewModel
+import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.vimanaViewModelFactory
 import `in`.smkt.vimana.ui.theme.VimanaTheme
+import `in`.smkt.vimana.data.settings.ThemeMode
+import android.graphics.Color
+import androidx.activity.SystemBarStyle
+import androidx.compose.runtime.LaunchedEffect
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,11 +24,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settingsVm: SettingsViewModel = viewModel(factory = factory)
             val settings by settingsVm.settings.collectAsStateWithLifecycle()
-            val light = settings.theme == `in`.smkt.vimana.data.settings.ThemeMode.LIGHT
-            androidx.compose.runtime.LaunchedEffect(light) {
+            val light = settings.theme == ThemeMode.LIGHT
+            LaunchedEffect(light) {
                 // Status and navigation bar icons follow the app theme, not the system theme.
-                val style = if (light) androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    else androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                val style = if (light) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    else SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             VimanaTheme(settings.theme) { VimanaUi(factory) }

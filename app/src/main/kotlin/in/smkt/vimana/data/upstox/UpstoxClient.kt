@@ -10,6 +10,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import `in`.smkt.vimana.core.upstox.UpstoxParser
 
 /**
  * Read-only Upstox REST client. Only GET requests exist in this class; there is no code path
@@ -34,7 +35,7 @@ class UpstoxClient(
             attempt++
             val resp = try { http.newCall(req).execute() } catch (e: IOException) {
                 if (attempt < 3) { delay(1000L * attempt); continue }
-                throw UpstoxException("Network error: ${e.javaClass.simpleName}")
+                throw UpstoxException("Network error: ${e.javaClass.simpleName}", cause = e)
             }
             resp.use { r ->
                 val body = r.body.string()
@@ -43,7 +44,7 @@ class UpstoxClient(
                     r.code == 401 || r.code == 403 -> throw UpstoxException("Upstox rejected the token (HTTP ${r.code}); it may be invalid or expired", r.code)
                     (r.code == 429 || r.code >= 500) && attempt < 3 -> delay(1500L * attempt)
                     else -> {
-                        val msg = runCatching { `in`.smkt.vimana.core.upstox.UpstoxParser.quotes(body); "" }.exceptionOrNull()?.message
+                        val msg = runCatching { UpstoxParser.quotes(body); "" }.exceptionOrNull()?.message
                         throw UpstoxException("Upstox HTTP ${r.code}${msg?.let { ": $it" } ?: ""}", r.code)
                     }
                 }

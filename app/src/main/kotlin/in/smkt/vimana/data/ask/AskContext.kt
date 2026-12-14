@@ -13,6 +13,7 @@ import `in`.smkt.vimana.ui.analysis.AnalysisState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.LocalDate
 
 /**
  * Turns already-computed app state into plain-text facts for Ask Vimana. It only formats values
@@ -44,7 +45,7 @@ object AskContext {
     }
 
     private fun analysis(a: AnalysisState, out: MutableMap<Topic, Section>) {
-        val fut = MarketKeys.nearestFuture(a.quotes.values, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"))) { it.instrumentKey }
+        val fut = MarketKeys.nearestFuture(a.quotes.values, LocalDate.now(ZoneId.of("Asia/Kolkata"))) { it.instrumentKey }
         val prices = listOfNotNull(
             quoteLine("HAL spot", a.quotes[MarketKeys.SPOT]),
             quoteLine("HAL near futures", fut),

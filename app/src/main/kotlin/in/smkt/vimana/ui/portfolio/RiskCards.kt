@@ -1,0 +1,124 @@
+package `in`.smkt.vimana.ui.portfolio
+
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import `in`.smkt.vimana.core.accounting.Position
+import `in`.smkt.vimana.core.money.IndianFormat
+import `in`.smkt.vimana.data.PortfolioState
+import `in`.smkt.vimana.data.db.instrument
+import `in`.smkt.vimana.ui.common.MoneyRow
+import `in`.smkt.vimana.ui.common.SectionCard
+import `in`.smkt.vimana.ui.common.ValueRow
+import `in`.smkt.vimana.ui.common.pnlColor
+import `in`.smkt.vimana.ui.theme.NumberStyle
+
+@Composable
+internal fun RolloverCard(p: PortfolioState) {
+    SectionCard("Rollover planner") {
+        p.rollovers.forEach { r ->
+            Text("${r.position.instrument.label}: ${r.daysToExpiry} day(s) to expiry", style = MaterialTheme.typography.bodyMedium)
+            if (r.nextKey == null || r.spread == null) {
+                Note("Next-month futures price unavailable, so the roll cannot be priced.")
+            } else {
+                ValueRow("Roll spread (next − current)", px(r.spread))
+                MoneyRow("Roll cost for ${kotlin.math.abs(r.position.netQty)} qty", r.cost?.let { -it })
+                Note("Excludes brokerage and charges for the two legs.")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ExpiredCard(expired: List<Position>, onSettle: (Position) -> Unit) {
+    SectionCard("Expired, awaiting settlement") {
+        expired.forEach { pos ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${pos.netQty} × ${pos.instrument.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { onSettle(pos) }) { Text("Settle") }
+            }
+        }
+        Note("Enter the final settlement price of HAL to close these at expiry value.")
+    }
+}
+
+@Composable
+internal fun HedgeCard(p: PortfolioState) {
+    val h = p.hedge!!
+    SectionCard("Hedge") {
+        ValueRow("Exposure (futures/equity qty)", h.exposureQty.toString())
+        ValueRow("Hedged / unhedged qty", "${h.hedgedQty} / ${h.unhedgedQty}")
+        ValueRow("Coverage", h.coveragePct?.let { "%.0f%%".format(it) })
+        MoneyRow("Hedge premium paid", h.hedgePremium, signed = false)
+        MoneyRow("Hedge value now", h.hedgeValue, signed = false)
+        ValueRow("Maximum expiry loss", bound(h.maxExpiryLoss))
+        ValueRow("Maximum expiry profit", bound(maxProfit(p)))
+        MoneyRow("Further downside from now", h.conditionalDownside?.let { -it })
+        ValueRow("Expiry break-even", if (h.breakEvens.isEmpty()) "None" else h.breakEvens.joinToString { IndianFormat.price(it) })
+        if (p.recovery.isNotEmpty()) ValueRow("Lifetime recovery price", p.recovery.joinToString { IndianFormat.price(it) })
+        if (h.mixedExpiries) Note("Positions have different expiries; expiry figures assume one common settlement price.")
+        ExpiryPayoffChart(p)
+    }
+}
+
+@Composable
+internal fun HedgeFinderCard(p: PortfolioState) {
+    val f = p.finder!!
+    var open by rememberSaveable { mutableStateOf(false) }
+    SectionCard("Hedge finder") {
+        if (f.alternatives.isEmpty()) { Note(f.reason ?: "No alternatives."); return@SectionCard }
+        TextButton(onClick = { open = !open }) { Text(if (open) "Hide alternatives" else "Show ${f.alternatives.size} alternatives") }
+        if (!open) return@SectionCard
+        f.alternatives.forEach { a ->
+            HorizontalDivider()
+            Text("${a.label}: buy ${a.qty} ${a.instrument.label} @ ${px(a.premiumPerUnit)}", style = MaterialTheme.typography.bodyMedium)
+            ValueRow("Cost", rs(a.cost))
+            ValueRow("Protection starts", "${px(a.instrument.strike)} (${IndianFormat.percent(a.protectionDistancePct, 1)})")
+            ValueRow("Coverage", "%.0f%%".format(a.coveragePct))
+            ValueRow("Break-even", a.breakEvens.joinToString { IndianFormat.price(it) }.ifEmpty { "None" })
+            ValueRow("Maximum expiry loss", bound(a.maxExpiryLoss))
+            ValueRow("P&L at −20% (without → with)", "${rs(a.lossAtAdverse20Before)} → ${rs(a.lossAtAdverse20After)}")
+            Note(a.tradeOff)
+        }
+        f.assumptions.forEach { Note("• $it") }
+    }
+}
+
+@Composable
+internal fun StressCard(p: PortfolioState) {
+    val r = p.stress!!
+    var open by rememberSaveable { mutableStateOf(false) }
+    SectionCard("Stress test", trailing = p.underlyingLabel?.let { "$it ${px(p.underlyingPrice)}" }) {
+        TextButton(onClick = { open = !open }) { Text(if (open) "Hide scenarios" else "Show −20% to +20% scenarios") }
+        if (!open) return@SectionCard
+        Row(Modifier.fillMaxWidth()) {
+            listOf("Move", "Price", "Expiry", "Now*", "+7 days*").forEach {
+                Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        r.rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Text("${if (row.movePct > 0) "+" else ""}${row.movePct}%", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text("%,.0f".format(row.underlying.rupees), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall.merge(NumberStyle))
+                listOf(row.expiryPnl, row.nowPnl, row.sevenDayPnl).forEach { v ->
+                    Text(v?.let { IndianFormat.rupees(it, showPaise = false) }?.replace("₹", "") ?: "–", Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = pnlColor(v))
+                }
+            }
+        }
+        Note("* Theoretical estimates, not market prices.")
+        r.assumptions.forEach { Note("• $it") }
+    }
+}

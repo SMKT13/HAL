@@ -27,6 +27,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import android.database.sqlite.SQLiteDatabase
+import java.util.Base64
+import kotlinx.serialization.json.JsonElement
 
 /** What a backup file holds, shown to the user before anything is replaced. */
 data class BackupPreview(val createdAtMillis: Long, val appVersion: String, val counts: Map<String, Int>)
@@ -87,14 +90,14 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         Cursor.FIELD_TYPE_NULL -> JsonNull
         Cursor.FIELD_TYPE_INTEGER -> JsonPrimitive(c.getLong(i))
         Cursor.FIELD_TYPE_FLOAT -> JsonPrimitive(c.getDouble(i))
-        Cursor.FIELD_TYPE_BLOB -> buildJsonObject { put("b64", java.util.Base64.getEncoder().encodeToString(c.getBlob(i))) }
+        Cursor.FIELD_TYPE_BLOB -> buildJsonObject { put("b64", Base64.getEncoder().encodeToString(c.getBlob(i))) }
         else -> JsonPrimitive(c.getString(i))
     }
 
     /** Decrypts and checks a backup without changing anything. */
     suspend fun read(data: ByteArray, password: CharArray): Pair<BackupPreview, JsonObject> = withContext(Dispatchers.Default) {
-        val root = try { Json.parseToJsonElement(BackupCrypto.decrypt(data, password).toString(Charsets.UTF_8)).jsonObject } catch (e: BackupException) { throw e } catch (e: Exception) {
-            throw BackupException("The backup content is not readable")
+        val root = try { Json.parseToJsonElement(BackupCrypto.decrypt(data, password).toString(Charsets.UTF_8)).jsonObject } catch (e: BackupException) { throw e } catch (e: IllegalArgumentException) {
+            throw BackupException("The backup content is not readable", e)
         }
         if (root["format"]?.jsonPrimitive?.contentOrNull != FORMAT) throw BackupException("This is not a Vimana backup file")
         val fv = root["formatVersion"]?.jsonPrimitive?.longOrNull ?: 0
@@ -119,11 +122,11 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
                 tbl["rows"]!!.jsonArray.forEach { row ->
                     val cv = ContentValues()
                     row.jsonArray.forEachIndexed { i, v -> if (cols[i] in existing) putValue(cv, cols[i], v) }
-                    w.insert(t, android.database.sqlite.SQLiteDatabase.CONFLICT_ABORT, cv)
+                    w.insert(t, SQLiteDatabase.CONFLICT_ABORT, cv)
                 }
             }
             val counts = TABLES.joinToString { t -> "${(tables[t] as? JsonObject)?.get("rows")?.jsonArray?.size ?: 0} $t" }
-            w.insert("audit_log", android.database.sqlite.SQLiteDatabase.CONFLICT_ABORT, ContentValues().apply {
+            w.insert("audit_log", SQLiteDatabase.CONFLICT_ABORT, ContentValues().apply {
                 put("atMillis", System.currentTimeMillis()); put("entity", "backup"); put("entityId", 0L); put("action", "RESTORE")
                 put("detail", "Restored backup created ${root["createdAt"]?.jsonPrimitive?.longOrNull} (app ${root["appVersion"]?.jsonPrimitive?.contentOrNull}): $counts")
             })
@@ -137,10 +140,10 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
     private fun currentColumns(w: SupportSQLiteDatabase, table: String): Set<String> =
         w.query("PRAGMA table_info(`$table`)").use { c -> buildSet { val n = c.getColumnIndexOrThrow("name"); while (c.moveToNext()) add(c.getString(n)) } }
 
-    private fun putValue(cv: ContentValues, col: String, v: kotlinx.serialization.json.JsonElement) {
+    private fun putValue(cv: ContentValues, col: String, v: JsonElement) {
         when {
             v is JsonNull -> cv.putNull(col)
-            v is JsonObject -> cv.put(col, java.util.Base64.getDecoder().decode(v["b64"]!!.jsonPrimitive.content))
+            v is JsonObject -> cv.put(col, Base64.getDecoder().decode(v["b64"]!!.jsonPrimitive.content))
             v is JsonPrimitive && v.isString -> cv.put(col, v.content)
             v is JsonPrimitive -> v.longOrNull?.let { cv.put(col, it) } ?: v.doubleOrNull?.let { cv.put(col, it) } ?: v.booleanOrNull?.let { cv.put(col, if (it) 1L else 0L) }
         }

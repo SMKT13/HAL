@@ -186,4 +186,16 @@ class PortfolioRepositoryTest {
         assertEquals(Paise.of("200000"), r.startingLoss)
         assertEquals(1, db.adjustments().observeActive().first().size)
     }
+
+    @Test fun removingALossEntryKeepsItsReasonAndOneAuditRecord() = runTest {
+        val id = repo.addAdjustment(LocalDate.now().minusDays(2), Paise.of("-4000"), "typo")
+        assertEquals(true, repo.voidAdjustment(id, "Entered twice"))
+        assertEquals(false, repo.voidAdjustment(id, "again"))
+        val row = db.query("SELECT voided, voidReason FROM realised_adjustments WHERE id = ?", arrayOf(id)).use { c ->
+            c.moveToFirst(); c.getInt(0) to c.getString(1)
+        }
+        assertEquals(1 to "Entered twice", row)
+        val audits = db.audit().observeAll().first().filter { it.entity == "adjustment" && it.entityId == id && it.action == "VOID" }
+        assertEquals(listOf("Entered twice"), audits.map { it.detail })
+    }
 }

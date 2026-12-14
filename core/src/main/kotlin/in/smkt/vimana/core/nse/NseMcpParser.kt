@@ -19,7 +19,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-class NseMcpException(message: String) : Exception(message)
+class NseMcpException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
  * Parses responses from NSE's official MCP servers (mcp.nseindia.in), used only as a backup
