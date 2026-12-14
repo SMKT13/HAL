@@ -127,8 +127,11 @@ class ScreensTest {
 
     @Test fun signalsTabIsLabelledExperimentalAndSaysWhatItNeeds() {
         rule.onNodeWithText("Signals").performClick()
-        waitForText("No briefing yet")
+        waitForText("Experimental")
         rule.onNodeWithText("Experimental", substring = true).assertIsDisplayed()
+        // The cards above the briefing change with the time of day, so scroll to it rather than assume it is on screen.
+        rule.waitUntil(10_000) { rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("No briefing yet"))
     }
 
     @Test fun askAnswersFromLocalData() {
