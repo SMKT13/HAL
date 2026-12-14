@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import `in`.smkt.vimana.ui.NotificationsViewModel
+import `in`.smkt.vimana.ui.notifications.NotificationsViewModel
 import `in`.smkt.vimana.ui.common.EmptyState
 import java.time.Instant
 import java.time.ZoneId

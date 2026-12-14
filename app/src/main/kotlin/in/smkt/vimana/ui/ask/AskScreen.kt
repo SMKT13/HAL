@@ -58,7 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.smkt.vimana.core.ask.AskMode
 import `in`.smkt.vimana.data.ask.ShareChoice
 import `in`.smkt.vimana.data.db.ChatMessageEntity
-import `in`.smkt.vimana.ui.AskViewModel
+import `in`.smkt.vimana.ui.ask.AskViewModel
 
 private val SUGGESTIONS = listOf(
     "What is HAL trading at?",

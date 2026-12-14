@@ -8,7 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.smkt.vimana.ui.VimanaUi
-import `in`.smkt.vimana.ui.SettingsViewModel
+import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.vimanaViewModelFactory
 import `in`.smkt.vimana.ui.theme.VimanaTheme
 

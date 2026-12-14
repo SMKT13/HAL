@@ -9,7 +9,6 @@
     <ID>ComplexCondition:TransactionDraft.kt:TransactionDraft$q != null &amp;&amp; lot != null &amp;&amp; t != InstrumentType.EQUITY &amp;&amp; q % lot != 0</ID>
     <ID>CyclomaticComplexMethod:AlertRepository.kt:AlertRepository$suspend fun check: List&lt;NotificationEntity&gt;</ID>
     <ID>CyclomaticComplexMethod:AnalysisScreen.kt:@Composable private fun Hero</ID>
-    <ID>CyclomaticComplexMethod:AnalysisScreen.kt:@Composable private fun TechnicalsCard</ID>
     <ID>CyclomaticComplexMethod:AskContext.kt:AskContext$private fun analysis</ID>
     <ID>CyclomaticComplexMethod:AskContext.kt:AskContext$private fun portfolio</ID>
     <ID>CyclomaticComplexMethod:AskRepository.kt:AskRepository$suspend fun ask: AskOutcome</ID>
@@ -22,7 +21,6 @@
     <ID>CyclomaticComplexMethod:Plans.kt:PlanForm$fun toPlan: Pair&lt;Parsed?, List&lt;String&gt;&gt;</ID>
     <ID>CyclomaticComplexMethod:PortfolioDialogs.kt:@Composable fun TransactionDialog</ID>
     <ID>CyclomaticComplexMethod:PortfolioScreen.kt:@Composable fun PortfolioScreen</ID>
-    <ID>CyclomaticComplexMethod:PortfolioScreen.kt:@Composable private fun RecoveryCard</ID>
     <ID>CyclomaticComplexMethod:PortfolioScreen.kt:@Composable private fun SummaryCard</ID>
     <ID>CyclomaticComplexMethod:PriceChart.kt:@Composable fun PriceChart</ID>
     <ID>CyclomaticComplexMethod:Strategy.kt:StrategyEvaluator$private fun evaluateV1: Evaluation</ID>
@@ -134,7 +132,6 @@
     <ID>MagicNumber:MarketDataRepository.kt:MarketDataRepository$3</ID>
     <ID>MagicNumber:MarketDataRepository.kt:MarketDataRepository$30</ID>
     <ID>MagicNumber:MarketDataRepository.kt:MarketDataRepository$4</ID>
-    <ID>MagicNumber:MarketDataRepository.kt:MarketDataRepository$800</ID>
     <ID>MagicNumber:MarketDataRepository.kt:MarketDataRepository$86400</ID>
     <ID>MagicNumber:MarketDataRepository.kt:MarketDataRepository$90</ID>
     <ID>MagicNumber:MarketDataRepository.kt:MarketDataRepository.Companion$16</ID>
@@ -144,10 +141,12 @@
     <ID>MagicNumber:NseMcpParser.kt:NseMcpParser$200</ID>
     <ID>MagicNumber:Paise.kt:Paise.Companion$100L</ID>
     <ID>MagicNumber:PerformanceReport.kt:PerformanceReport.Companion$100.0</ID>
+    <ID>MagicNumber:PortfolioViewModel.kt:PortfolioViewModel$3</ID>
     <ID>MagicNumber:RefreshWorker.kt:RefreshWorker.Companion$15</ID>
     <ID>MagicNumber:RefreshWorker.kt:RefreshWorker.Companion$45</ID>
     <ID>MagicNumber:RefreshWorker.kt:RefreshWorker.Companion$9</ID>
     <ID>MagicNumber:SecretStore.kt:SecretStore$256</ID>
+    <ID>MagicNumber:SettingsViewModel.kt:SettingsViewModel$1024</ID>
     <ID>MagicNumber:Strategy.kt:StrategyEvaluator$24</ID>
     <ID>MagicNumber:Strategy.kt:StrategyEvaluator$3600L</ID>
     <ID>MagicNumber:StressTest.kt:StressTest$0.25</ID>
@@ -177,8 +176,6 @@
     <ID>MagicNumber:UpstoxParser.kt:UpstoxParser$3</ID>
     <ID>MagicNumber:UpstoxParser.kt:UpstoxParser$5</ID>
     <ID>MagicNumber:UpstoxParser.kt:UpstoxParser$6</ID>
-    <ID>MagicNumber:ViewModels.kt:PortfolioViewModel$3</ID>
-    <ID>MagicNumber:ViewModels.kt:SettingsViewModel$1024</ID>
     <ID>MagicNumber:VimanaApp.kt:AppContainer$20</ID>
     <ID>MatchingDeclarationName:Plans.kt:PlanForm</ID>
     <ID>MatchingDeclarationName:PriceChart.kt:ChartStyle</ID>
@@ -188,8 +185,6 @@
     <ID>MaxLineLength:AnalysisScreen.kt:"HAL ${a.range.label} chart, ${candles.size} bars. Last ${f2(candles.last().close)}, high ${f2(candles.maxOf { it.high })}, low ${f2(candles.minOf { it.low })}."</ID>
     <ID>MaxLineLength:AnalysisScreen.kt:Modifier.semantics { contentDescription = "Market " + session + if (feedMarketStatus == null) ", estimated from clock, holidays not known" else "" }</ID>
     <ID>MaxLineLength:AnalysisScreen.kt:Note("No market data yet. Tap Refresh for delayed NSE prices, or add your Upstox Analytics token in Settings for live data. Prices are never estimated.")</ID>
-    <ID>MaxLineLength:AnalysisScreen.kt:Pill(label, color, if (x.bias == Bias.BULLISH) colors.gainSoft else if (x.bias == Bias.BEARISH) colors.lossSoft else MaterialTheme.colorScheme.surfaceContainerHigh)</ID>
-    <ID>MaxLineLength:AnalysisState.kt:val fut = `in`.smkt.vimana.core.market.MarketKeys.nearestFuture(quotes.values, java.time.LocalDate.now(`in`.smkt.vimana.data.IST)) { it.instrumentKey }</ID>
     <ID>MaxLineLength:AskContext.kt:AskContext$"${v.instrument.label} ${pl.direction.name.lowercase()} @ ${IndianFormat.price(pl.entry)}, SL ${pl.stopLoss?.let { IndianFormat.price(it) } ?: "none"}, "</ID>
     <ID>MaxLineLength:AskContext.kt:AskContext$"Exposure ${h.exposureQty}, hedged ${h.hedgedQty}, unhedged ${h.unhedgedQty}" + (h.coveragePct?.let { ", coverage ${"%.0f".format(it)}%" } ?: "")</ID>
     <ID>MaxLineLength:AskContext.kt:AskContext$"HAL price at expiry needed to recover the lifetime realised loss of ${rs(p.summary.lifetimeRealised, true)}: " + p.recovery.joinToString { IndianFormat.price(it) }</ID>
@@ -209,14 +204,14 @@
     <ID>MaxLineLength:AskScreen.kt:LazyColumn</ID>
     <ID>MaxLineLength:AskScreen.kt:Text</ID>
     <ID>MaxLineLength:AskScreen.kt:if (!user &amp;&amp; m.sharedPortfolio) Text("Portfolio data was shared with Gemini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)</ID>
+    <ID>MaxLineLength:AskViewModel.kt:AskViewModel$fun</ID>
+    <ID>MaxLineLength:AskViewModel.kt:AskViewModel$private</ID>
     <ID>MaxLineLength:BackupRepository.kt:BackupRepository$if (fv &gt; FORMAT_VERSION || dbv &gt; VimanaDatabase.VERSION) throw BackupException("This backup was made by a newer version of Vimana. Update the app first.")</ID>
     <ID>MaxLineLength:BackupRepository.kt:BackupRepository$put("detail", "Restored backup created ${root["createdAt"]?.jsonPrimitive?.longOrNull} (app ${root["appVersion"]?.jsonPrimitive?.contentOrNull}): $counts")</ID>
     <ID>MaxLineLength:BackupRepository.kt:BackupRepository$v is JsonPrimitive -&gt; v.longOrNull?.let { cv.put(col, it) } ?: v.doubleOrNull?.let { cv.put(col, it) } ?: v.booleanOrNull?.let { cv.put(col, if (it) 1L else 0L) }</ID>
     <ID>MaxLineLength:BackupRepository.kt:BackupRepository$val</ID>
     <ID>MaxLineLength:Components.kt:Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = colors, border = border, elevation = elevation, content = content)</ID>
     <ID>MaxLineLength:Components.kt:sub?.let { Text(it, style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = subColor ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }</ID>
-    <ID>MaxLineLength:Daos.kt:TransactionDao$audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "CREATE", detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source}"))</ID>
-    <ID>MaxLineLength:Daos.kt:TransactionDao$audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "IMPORT", detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source} ref ${t.externalRef}"))</ID>
     <ID>MaxLineLength:FeedDecoder.kt:FeedDecoder$e.fields { en, ew -&gt; when { en == 1 &amp;&amp; ew == 2 -&gt; seg = e.string(); en == 2 &amp;&amp; ew == 0 -&gt; st = e.varint().toInt(); else -&gt; e.skip(ew) } }</ID>
     <ID>MaxLineLength:FeedDecoder.kt:FeedDecoder$return """{"guid":"${esc(guid)}","method":"sub","data":{"mode":"$mode","instrumentKeys":[${keys.joinToString(",") { "\"${esc(it)}\"" }}]}}""".toByteArray()</ID>
     <ID>MaxLineLength:FeedDecoder.kt:FeedDecoder.Reader$fun bytes: Reader</ID>
@@ -240,7 +235,6 @@
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$val futInstruments = r.futures.associate { it.instrumentKey to Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, it.expiry, lotSize = it.lotSize) }</ID>
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$val income = UpstoxParser.incomeStatement(client.get("/v2/fundamentals/$isin/income-statement", mapOf("type" to "consolidated", "time_period" to "quarterly")))</ID>
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$val items = UpstoxParser.news(client.get("/v2/news", mapOf("category" to "instrument_keys", "instrument_keys" to r.equityKey, "page_size" to "30")))</ID>
-    <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$val label = when (s.category) { "revenue" -&gt; "Revenue"; "operating_profit" -&gt; "Operating profit"; "net_profit" -&gt; "Net profit"; else -&gt; return@mapNotNull null }</ID>
     <ID>MaxLineLength:NseFallback.kt:NseFallback$CandleEntity(MarketKeys.SPOT, "1d", it.time.toEpochMilli(), it.open, it.high, it.low, it.close, it.volume, null, NseMcpParser.SOURCE, now.toEpochMilli())</ID>
     <ID>MaxLineLength:NseMcpParser.kt:NseMcpParser$runCatching { Candle(date.atStartOfDay(IST).toInstant(), open, high, low, close, (o["volume"] as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull ?: 0) }.getOrNull()</ID>
     <ID>MaxLineLength:Plans.kt:PlanForm$fun level</ID>
@@ -260,14 +254,14 @@
     <ID>MaxLineLength:PortfolioDialogs.kt:if</ID>
     <ID>MaxLineLength:PortfolioRepository.kt:PortfolioRepository$val id = db.adjustments().insert(RealisedAdjustmentEntity(epochDay = date.toEpochDay(), amountPaise = amount.value, note = note, createdAtMillis = now()))</ID>
     <ID>MaxLineLength:PortfolioRepository.kt:PortfolioRepository$val next = quotes.filter { it.instrumentKey.startsWith("${pos.instrument.underlying}:FUTURE:") &amp;&amp; it.instrumentKey &gt; pos.instrument.key }.minByOrNull { it.instrumentKey }</ID>
-    <ID>MaxLineLength:PortfolioScreen.kt:"${kotlin.math.abs(pos.netQty)} qty · ${"%.2f".format(lots).trimEnd('0').trimEnd('.')} lot · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}"</ID>
-    <ID>MaxLineLength:PortfolioScreen.kt:Button(onClick = { adding = true }, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Add trade") }</ID>
     <ID>MaxLineLength:PortfolioScreen.kt:Pill(if (pos.isLong) "Long" else "Short", if (pos.isLong) colors.gain else colors.loss, if (pos.isLong) colors.gainSoft else colors.lossSoft)</ID>
     <ID>MaxLineLength:PortfolioScreen.kt:Row</ID>
     <ID>MaxLineLength:PortfolioScreen.kt:Text</ID>
     <ID>MaxLineLength:PortfolioScreen.kt:Text("LTP ${px(v.price) ?: "–"}", style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
-    <ID>MaxLineLength:PortfolioScreen.kt:if (s.unpricedInstruments.isNotEmpty()) Note("No current price for ${s.unpricedInstruments.size} position(s); open P&amp;L is unavailable until prices arrive.")</ID>
-    <ID>MaxLineLength:PortfolioScreen.kt:st?.summary?.realisedEvents.orEmpty().filter { e -&gt; e.date.isBefore(date) &amp;&amp; !`in`.smkt.vimana.core.accounting.LossRecovery.isCarriedForward(e.note) }</ID>
+    <ID>MaxLineLength:PortfolioStore.kt:TransactionDao$audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "CREATE", detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source}"))</ID>
+    <ID>MaxLineLength:PortfolioStore.kt:TransactionDao$audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "IMPORT", detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source} ref ${t.externalRef}"))</ID>
+    <ID>MaxLineLength:PortfolioViewModel.kt:PortfolioViewModel$fun</ID>
+    <ID>MaxLineLength:PortfolioViewModel.kt:PortfolioViewModel$if (o.errors.isNotEmpty()) append(", ${o.errors.size} row(s) rejected (line ${o.errors.take(3).joinToString { it.line.toString() }}: ${o.errors.first().messages.first()})")</ID>
     <ID>MaxLineLength:SettingsScreen.kt:"It cannot place orders or read your Upstox holdings. The token is encrypted with the Android Keystore and never leaves this device except to Upstox."</ID>
     <ID>MaxLineLength:SettingsScreen.kt:FilterChip(s.costMethod == CostMethod.WEIGHTED_AVERAGE, { vm.setCostMethod(CostMethod.WEIGHTED_AVERAGE) }, label = { Text("Weighted average") })</ID>
     <ID>MaxLineLength:SettingsScreen.kt:Text</ID>
@@ -276,6 +270,8 @@
     <ID>MaxLineLength:SettingsScreen.kt:if (b.isNotEmpty() &amp;&amp; a != b) Text("Passwords do not match", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)</ID>
     <ID>MaxLineLength:SettingsScreen.kt:keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false)</ID>
     <ID>MaxLineLength:SettingsScreen.kt:p.counts.forEach { (t, n) -&gt; Text("• ${`in`.smkt.vimana.data.backup.BackupRepository.LABELS[t] ?: t}: $n", style = MaterialTheme.typography.bodySmall) }</ID>
+    <ID>MaxLineLength:SettingsViewModel.kt:SettingsViewModel$backupMessage.value = try { c.backup.restore(p.second); "Backup restored." } catch (e: Exception) { "Restore failed and nothing was changed: ${e.javaClass.simpleName}" }</ID>
+    <ID>MaxLineLength:SettingsViewModel.kt:SettingsViewModel$val restorePreview = kotlinx.coroutines.flow.MutableStateFlow&lt;Pair&lt;`in`.smkt.vimana.data.backup.BackupPreview, kotlinx.serialization.json.JsonObject&gt;?&gt;(null)</ID>
     <ID>MaxLineLength:StressTest.kt:StressTest$Paise.ofRupees(Black76.price(l.instrument.type == InstrumentType.CALL, f, l.instrument.strike!!.rupees, years, ivs[l.instrument.key]!!, rate))</ID>
     <ID>MaxLineLength:StressTest.kt:StressTest$add("Now and +7 day values are Black-76 estimates at ${"%.2f".format(rate * 100)}% rate with each option's current implied volatility held constant.")</ID>
     <ID>MaxLineLength:TechnicalAnalysis.kt:DailyAssessment.Companion$facts += "Close ${f(s.close)}; EMA20 ${s.ema20?.let(::f)}, EMA50 ${s.ema50?.let(::f)}, SMA200 ${s.sma200?.let(::f) ?: "n/a (under 200 sessions)"}."</ID>
@@ -287,13 +283,6 @@
     <ID>MaxLineLength:UpstoxParser.kt:UpstoxParser$Statement(cat, ho.s("period") ?: return@mapNotNull null, ho.d("value") ?: ho.s("value")?.replace(",", "")?.toDoubleOrNull() ?: return@mapNotNull null)</ID>
     <ID>MaxLineLength:UpstoxParser.kt:UpstoxParser$return</ID>
     <ID>MaxLineLength:UpstoxParser.kt:UpstoxParser$val ts = o.l("last_trade_time")?.let { Instant.ofEpochMilli(it) } ?: o.s("timestamp")?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }</ID>
-    <ID>MaxLineLength:ViewModels.kt:AnalysisViewModel$`in`.smkt.vimana.ui.analysis.analysisStateFlow(db, range).map&lt;`in`.smkt.vimana.ui.analysis.AnalysisState, Loadable&lt;`in`.smkt.vimana.ui.analysis.AnalysisState&gt;&gt; { Loadable.Ready(it) }</ID>
-    <ID>MaxLineLength:ViewModels.kt:AskViewModel$fun</ID>
-    <ID>MaxLineLength:ViewModels.kt:AskViewModel$private</ID>
-    <ID>MaxLineLength:ViewModels.kt:PortfolioViewModel$fun</ID>
-    <ID>MaxLineLength:ViewModels.kt:PortfolioViewModel$if (o.errors.isNotEmpty()) append(", ${o.errors.size} row(s) rejected (line ${o.errors.take(3).joinToString { it.line.toString() }}: ${o.errors.first().messages.first()})")</ID>
-    <ID>MaxLineLength:ViewModels.kt:SettingsViewModel$backupMessage.value = try { c.backup.restore(p.second); "Backup restored." } catch (e: Exception) { "Restore failed and nothing was changed: ${e.javaClass.simpleName}" }</ID>
-    <ID>MaxLineLength:ViewModels.kt:SettingsViewModel$val restorePreview = kotlinx.coroutines.flow.MutableStateFlow&lt;Pair&lt;`in`.smkt.vimana.data.backup.BackupPreview, kotlinx.serialization.json.JsonObject&gt;?&gt;(null)</ID>
     <ID>MaxLineLength:VimanaUi.kt:androidx.compose.material3</ID>
     <ID>NestedBlockDepth:LiveFeed.kt:LiveFeed$private suspend fun session: String?</ID>
     <ID>ReturnCount:AskRepository.kt:AskRepository$suspend fun ask: AskOutcome</ID>
@@ -321,15 +310,15 @@
     <ID>TooGenericExceptionCaught:BackupRepository.kt:BackupRepository$e: Exception</ID>
     <ID>TooGenericExceptionCaught:LiveFeed.kt:LiveFeed$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MarketDataRepository.kt:MarketDataRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingsViewModel.kt:SettingsViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:UpstoxParser.kt:UpstoxParser$e: Exception</ID>
-    <ID>TooGenericExceptionCaught:ViewModels.kt:SettingsViewModel$e: Exception</ID>
     <ID>TooManyFunctions:AnalysisScreen.kt:in.smkt.vimana.ui.analysis.AnalysisScreen.kt</ID>
     <ID>TooManyFunctions:Components.kt:in.smkt.vimana.ui.common.Components.kt</ID>
-    <ID>TooManyFunctions:Daos.kt:TransactionDao</ID>
     <ID>TooManyFunctions:PortfolioRepository.kt:PortfolioRepository</ID>
     <ID>TooManyFunctions:PortfolioScreen.kt:in.smkt.vimana.ui.portfolio.PortfolioScreen.kt</ID>
+    <ID>TooManyFunctions:PortfolioStore.kt:TransactionDao</ID>
+    <ID>TooManyFunctions:PortfolioViewModel.kt:PortfolioViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:SettingsViewModel.kt:SettingsViewModel : ViewModel</ID>
     <ID>TooManyFunctions:UpstoxParser.kt:UpstoxParser</ID>
-    <ID>TooManyFunctions:ViewModels.kt:PortfolioViewModel : ViewModel</ID>
-    <ID>TooManyFunctions:ViewModels.kt:SettingsViewModel : ViewModel</ID>
   </CurrentIssues>
 </SmellBaseline>

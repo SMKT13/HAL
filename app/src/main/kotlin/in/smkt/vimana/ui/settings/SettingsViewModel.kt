@@ -1,0 +1,112 @@
+package `in`.smkt.vimana.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import `in`.smkt.vimana.AppContainer
+import `in`.smkt.vimana.core.accounting.CostMethod
+import `in`.smkt.vimana.data.settings.AppSettings
+import `in`.smkt.vimana.data.settings.ThemeMode
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class SettingsViewModel(private val c: AppContainer) : ViewModel() {
+    val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    fun setTheme(t: ThemeMode) = viewModelScope.launch { c.settings.setTheme(t) }
+    fun setCostMethod(m: CostMethod) = viewModelScope.launch { c.settings.setCostMethod(m) }
+    fun setExternalAi(v: Boolean) = viewModelScope.launch { c.settings.setExternalAiEnabled(v) }
+    fun setPortfolioConsent(v: Boolean) = viewModelScope.launch { c.settings.setAiPortfolioConsent(v) }
+    fun setKeepHistory(v: Boolean) = viewModelScope.launch { c.settings.setKeepChatHistory(v) }
+    fun setPhoneAlerts(v: Boolean) = viewModelScope.launch { c.settings.setPhoneAlerts(v) }
+
+    val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val upstoxMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    fun connectUpstox(token: String) = viewModelScope.launch {
+        busy.value = true
+        upstoxMessage.value = "Checking token…"
+        val err = c.connectUpstox(token)
+        if (err != null) { upstoxMessage.value = err; busy.value = false; return@launch }
+        upstoxMessage.value = "Connected. Downloading market data…"
+        val r = c.refreshNow(includeSlow = true)
+        upstoxMessage.value = if (r.errors.isEmpty()) "Connected. Market data updated." else "Connected, with ${r.errors.size} issue(s); see status below."
+        busy.value = false
+    }
+
+    fun refresh() = viewModelScope.launch {
+        if (busy.value) return@launch
+        busy.value = true
+        upstoxMessage.value = "Refreshing…"
+        val r = c.refreshNow(includeSlow = true)
+        upstoxMessage.value = if (r.errors.isEmpty()) "Market data updated." else "Updated with ${r.errors.size} issue(s)."
+        busy.value = false
+    }
+
+    val geminiMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    fun connectGemini(key: String, model: String) = viewModelScope.launch {
+        busy.value = true
+        geminiMessage.value = "Checking key…"
+        geminiMessage.value = c.connectGemini(key, model) ?: "Gemini connected. Turn on \"Use Gemini for answers\" below to use it."
+        busy.value = false
+    }
+    fun setGeminiModel(model: String) = viewModelScope.launch {
+        busy.value = true
+        geminiMessage.value = "Checking model…"
+        geminiMessage.value = c.setGeminiModel(model) ?: "Model changed to ${model.trim()}."
+        busy.value = false
+    }
+    fun disconnectGemini() = viewModelScope.launch {
+        c.disconnectGemini()
+        geminiMessage.value = "Gemini key removed from this device."
+    }
+
+    // ---- Backup and restore ----
+    val backupMessage = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val restorePreview = kotlinx.coroutines.flow.MutableStateFlow<Pair<`in`.smkt.vimana.data.backup.BackupPreview, kotlinx.serialization.json.JsonObject>?>(null)
+    private var exportPassword: CharArray? = null
+
+    fun prepareExport(password: String) { exportPassword = password.toCharArray() }
+
+    fun writeBackup(uri: android.net.Uri?, resolver: android.content.ContentResolver, appVersion: String) = viewModelScope.launch {
+        val pw = exportPassword; exportPassword = null
+        if (uri == null || pw == null) { pw?.fill(' '); return@launch }
+        busy.value = true
+        backupMessage.value = "Creating backup…"
+        backupMessage.value = try {
+            val bytes = c.backup.export(pw, appVersion)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                resolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+            }
+            "Backup saved (${bytes.size / 1024} KB). Keep the password safe: it cannot be recovered."
+        } catch (e: `in`.smkt.vimana.core.backup.BackupException) { e.message } catch (e: Exception) { "Could not save the backup: ${e.javaClass.simpleName}" }
+        finally { pw.fill(' '); busy.value = false }
+    }
+
+    fun readBackup(uri: android.net.Uri, password: String, resolver: android.content.ContentResolver) = viewModelScope.launch {
+        busy.value = true
+        backupMessage.value = "Reading backup…"
+        val pw = password.toCharArray()
+        try {
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { resolver.openInputStream(uri)!!.use { it.readBytes() } }
+            restorePreview.value = c.backup.read(bytes, pw)
+            backupMessage.value = null
+        } catch (e: `in`.smkt.vimana.core.backup.BackupException) { backupMessage.value = e.message } catch (e: Exception) {
+            backupMessage.value = "Could not read the file: ${e.javaClass.simpleName}"
+        } finally { pw.fill(' '); busy.value = false }
+    }
+
+    fun confirmRestore() = viewModelScope.launch {
+        val p = restorePreview.value ?: return@launch
+        restorePreview.value = null
+        busy.value = true
+        backupMessage.value = try { c.backup.restore(p.second); "Backup restored." } catch (e: Exception) { "Restore failed and nothing was changed: ${e.javaClass.simpleName}" }
+        busy.value = false
+    }
+    fun cancelRestore() { restorePreview.value = null }
+
+    fun disconnectUpstox() = viewModelScope.launch {
+        c.disconnectUpstox()
+        upstoxMessage.value = "Token removed from this device."
+    }
+}

@@ -35,7 +35,7 @@ import `in`.smkt.vimana.core.signals.Scorecard
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.SignalsState
 import `in`.smkt.vimana.ui.Loadable
-import `in`.smkt.vimana.ui.SignalsViewModel
+import `in`.smkt.vimana.ui.signals.SignalsViewModel
 import `in`.smkt.vimana.ui.common.EmptyState
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import `in`.smkt.vimana.ui.common.SectionCard

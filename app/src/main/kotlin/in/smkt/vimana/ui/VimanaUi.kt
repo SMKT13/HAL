@@ -53,7 +53,7 @@ private const val NOTIFICATIONS = "notifications"
 @Composable
 fun VimanaUi(factory: ViewModelProvider.Factory) {
     val nav = rememberNavController()
-    val notificationsVm: `in`.smkt.vimana.ui.NotificationsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
+    val notificationsVm: `in`.smkt.vimana.ui.notifications.NotificationsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val onTab = Tab.entries.any { it.route == route }

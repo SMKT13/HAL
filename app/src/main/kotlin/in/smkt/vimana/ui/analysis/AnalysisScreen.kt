@@ -56,7 +56,7 @@ import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.db.QuoteEntity
-import `in`.smkt.vimana.ui.AnalysisViewModel
+import `in`.smkt.vimana.ui.analysis.AnalysisViewModel
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.VimanaCard

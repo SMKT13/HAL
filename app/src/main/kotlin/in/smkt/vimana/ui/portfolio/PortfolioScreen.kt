@@ -58,7 +58,7 @@ import `in`.smkt.vimana.data.PortfolioState
 import `in`.smkt.vimana.data.db.TransactionEntity
 import `in`.smkt.vimana.data.db.instrument
 import `in`.smkt.vimana.ui.Loadable
-import `in`.smkt.vimana.ui.PortfolioViewModel
+import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.common.EmptyState
 import `in`.smkt.vimana.ui.common.MoneyRow
 import `in`.smkt.vimana.ui.common.SectionCard

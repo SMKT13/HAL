@@ -9,7 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import `in`.smkt.vimana.core.accounting.LossRecovery
-import `in`.smkt.vimana.ui.PortfolioViewModel
+import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.portfolio.CarriedLossDialog
 import `in`.smkt.vimana.ui.portfolio.RecoveryCard
 import androidx.compose.foundation.layout.Column
@@ -54,7 +54,7 @@ import `in`.smkt.vimana.core.planning.Severity
 import `in`.smkt.vimana.core.planning.StopRisk
 import `in`.smkt.vimana.core.strategy.Direction
 import `in`.smkt.vimana.ui.Loadable
-import `in`.smkt.vimana.ui.PlanViewModel
+import `in`.smkt.vimana.ui.plan.PlanViewModel
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import `in`.smkt.vimana.ui.common.Pill
 import `in`.smkt.vimana.ui.common.SectionCard

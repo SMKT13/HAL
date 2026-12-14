@@ -25,7 +25,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.smkt.vimana.BuildConfigInfo
 import `in`.smkt.vimana.core.accounting.CostMethod
 import `in`.smkt.vimana.data.settings.ThemeMode
-import `in`.smkt.vimana.ui.SettingsViewModel
+import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.common.SectionCard
 
 @Composable
