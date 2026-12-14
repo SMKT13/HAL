@@ -305,6 +305,12 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
     val busy = kotlinx.coroutines.flow.MutableStateFlow(false)
     val message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
+    init {
+        // Checks today's idea from stored data as soon as the tab opens (no network), so the reason shows even if
+        // the phone stopped the background refresh. Update now still fetches fresh prices.
+        viewModelScope.launch { runCatching { c.signals.update() } }
+    }
+
     fun setCost(paise: Long) = viewModelScope.launch { c.settings.setSignalCost(paise) }
 
     /** Market status and briefing windows, re-read every 30 seconds. */

@@ -244,6 +244,55 @@ class SignalRepositoryTest {
         assertEquals(day, r.replay.from)
         assertEquals("2026-12-10 to 2026-12-10", r.label)
     }
+    // Bug 14 Dec 2026: no pre-market idea appeared on the phone and nothing said why. Each reason is now reported.
+    private suspend fun status() = repo.state.first().issueStatus?.text.orEmpty()
+
+    @Test fun reportsWhenTodaysIdeaIsIssuedAndOnLaterChecks() = runTest {
+        seed()
+        repo.update()
+        assertTrue(status(), status().startsWith("Today's idea was issued at 08:45"))
+        assertEquals(true, repo.state.first().issueStatus?.issued)
+        repo.update()
+        assertEquals("Today's idea was issued earlier today.", status())
+    }
+
+    @Test fun reportsMissingOptionChain() = runTest {
+        seed()
+        db.runInTransaction { db.openHelper.writableDatabase.execSQL("DELETE FROM option_chain") }
+        repo.update()
+        assertTrue(status(), status().contains("option chain hasn't loaded"))
+        assertEquals(0, db.signals().all().size)
+    }
+
+    @Test fun reportsDailyPricesBehind() = runTest {
+        seed()
+        db.runInTransaction { db.openHelper.writableDatabase.execSQL("DELETE FROM candles WHERE interval = '1d' AND instrumentKey = '${fut.key}'") }
+        db.market().upsertCandles(listOf(
+            c(fut.key, "1d", ms(day.minusDays(2), 9, 15), 4950.0, 5100.0, 4900.0, 5080.0),
+            c(fut.key, "1m", ms(day.minusDays(1), 10, 0), 5000.0, 5000.0, 5000.0, 5000.0),
+        ))
+        repo.update()
+        assertTrue(status(), status().contains("stop at ${day.minusDays(2)}"))
+    }
+
+    @Test fun reportsNoTradeWithTheReason() = runTest {
+        seed()
+        // Contract closed below its pivot while spot is above its average: the signals disagree.
+        db.market().upsertCandles(listOf(c(fut.key, "1d", ms(day.minusDays(1), 9, 15), 5050.0, 5100.0, 4900.0, 4910.0)))
+        repo.update()
+        assertTrue(status(), status().startsWith("No trade today."))
+        assertEquals(0, db.signals().all().size)
+    }
+
+    @Test fun reportsClosedMarketAndEarlyChecks() = runTest {
+        seed()
+        now = LocalDate.of(2026, 12, 12).atTime(LocalTime.of(9, 0)).atZone(`in`.smkt.vimana.data.IST)
+        repo.update()
+        assertTrue(status(), status().startsWith("Market closed today"))
+        now = day.atTime(LocalTime.of(7, 30)).atZone(`in`.smkt.vimana.data.IST)
+        repo.update()
+        assertEquals("Today's idea is worked out from 08:15.", status())
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -255,4 +304,5 @@ class BriefingInputsRepoTest {
         val inp = `in`.smkt.vimana.data.buildInputs(emptyList(), emptyList(), emptyList(), listOf(t("SAMPLE", "BUY", 150), t("MANUAL", "BUY", 300)))
         assertEquals("HAL:FUTURE:2026-12-29 +300", inp.items.single { it.label == "Your open positions" }.value)
     }
+
 }

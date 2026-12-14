@@ -57,7 +57,12 @@ data class SignalsState(
     val post: `in`.smkt.vimana.core.signals.PostMarketBriefing? = null,
     /** Everything the briefings look at, each with its formula and time. */
     val inputs: `in`.smkt.vimana.core.signals.BriefingInputs? = null,
+    /** Why today's pre-market idea was or was not issued, from the last check; null until the first check. */
+    val issueStatus: IssueStatus? = null,
 )
+
+/** The outcome of the last check for today's pre-market idea, in plain words, with when it was checked. */
+data class IssueStatus(val text: String, val checkedAt: Instant, val issued: Boolean = false)
 
 /**
  * The v3 signal ledger. Issues at most one pre-market signal per day, scores open signals against
@@ -76,9 +81,12 @@ class SignalRepository(
     /** Rules for new signals. Signals already stored keep the rules they were issued under. */
     private val rules = RuleVersion.V3_1
 
+    private val issueStatus = kotlinx.coroutines.flow.MutableStateFlow<IssueStatus?>(null)
+
     private val base: Flow<SignalsState> = combine(
         db.signals().observeAll(), db.market().observeAllCandles("1d"), db.market().observeQuotes(), db.market().observeLotSize(MarketKeys.UNDERLYING),
-    ) { rows, daily, quotes, lot ->
+        issueStatus,
+    ) { rows, daily, quotes, lot, status ->
         val today = clock().toLocalDate()
         val contract = lot?.let { nearestContract(quotes.map { it.instrumentKey } + daily.map { it.instrumentKey }, today, it) }
         val briefing = contract?.let { c ->
@@ -87,7 +95,7 @@ class SignalRepository(
                 .mapNotNull { it.substringAfterLast(':').toLongOrNull() }.map(::Paise)
             PreMarketPlan.build(0, c, prior(c.key), prior(MarketKeys.SPOT), clock().toInstant(), rules, sameExpiry)
         }
-        SignalsState(briefing, contract, rows.map { ScoredSignal(it.toSignal(), it.toOutcome()) }, rows)
+        SignalsState(briefing, contract, rows.map { ScoredSignal(it.toSignal(), it.toOutcome()) }, rows, issueStatus = status)
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -202,7 +210,15 @@ class SignalRepository(
 
     /** Called after each market refresh: issue today's pre-market and post-market ideas if due, then score open ones. */
     suspend fun update() {
-        issueToday()
+        // A failure here used to be swallowed by the caller, so the idea silently never appeared. Now it is reported.
+        val status = try {
+            issueToday()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            "Could not work out today's idea (${e.javaClass.simpleName}). Tap Update now to retry."
+        }
+        issueStatus.value = IssueStatus(status, clock().toInstant(), issued = status.startsWith(ISSUED))
         issuePost()
         score()
     }
@@ -251,21 +267,44 @@ class SignalRepository(
         r.option?.takeIf { !optBusy }?.let { db.signals().insert(found(it).toEntity(today, late = false)) }
     }
 
-    private suspend fun issueToday() {
+    /** Issues today's pre-market idea when due. Returns, in plain words, what happened or why nothing was issued. */
+    private suspend fun issueToday(): String {
+        val today = clock().toLocalDate()
+        val issuedBefore = db.signals().all().any { it.source == SignalSource.PRE_MARKET.name && it.tradeEpochDay == today.toEpochDay() }
+        val result = tryIssueToday()
+        // An idea issued on an earlier check still counts (a later check may add the option once strikes load).
+        return if (issuedBefore && !result.startsWith(ISSUED)) "$ISSUED earlier today." else result
+    }
+
+    @Suppress("ReturnCount", "CyclomaticComplexMethod")
+    private suspend fun tryIssueToday(): String {
         val now = clock()
         val t = now.toLocalTime()
         val today = now.toLocalDate()
-        val due = tradingDay(today) && !t.isBefore(ISSUE_FROM) && t.isBefore(rules.entryCutoff)
-        val lot = if (due) db.market().latestLotSize(MarketKeys.UNDERLYING) else null
-        val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
+        if (!tradingDay(today)) return "Market closed today (weekend or exchange holiday), so no idea."
+        if (t.isBefore(ISSUE_FROM)) return "Today's idea is worked out from ${ISSUE_FROM}."
+        if (!t.isBefore(rules.entryCutoff)) return "No pre-market idea was issued today, and none is issued after ${rules.entryCutoff}."
+        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING)
+            ?: return "The HAL option chain hasn't loaded, so the lot size is unknown. Tap Update now; if this stays, check your Upstox token."
+        val contract = nearestContract(db.market().allQuoteKeys(), today, lot)
+            ?: return "No price for a current HAL future is stored yet. Tap Update now."
         suspend fun prior(key: String) = db.market().candles(key, "1d").map { it.toCore() }.filter { date(it.time) < today }
         val strikes = contract.expiry?.let { db.derivatives().latestStrikes(MarketKeys.UNDERLYING, it.toEpochDay()) }.orEmpty().map(::Paise)
         val daily = prior(contract.key)
-        if (!dailyIsCurrent(daily, db.market().candles(contract.key, "1m").map { it.toCore() }, today)) return
+        val minute = db.market().candles(contract.key, "1m").map { it.toCore() }
+        if (!dailyIsCurrent(daily, minute, today)) {
+            val last = daily.maxOfOrNull { date(it.time) }
+            return if (last == null) "No daily prices for ${contract.label} are stored yet. Tap Update now."
+                else "Daily prices for ${contract.label} stop at $last, but a later session exists. Waiting for Upstox to publish it; tap Update now."
+        }
         val b = PreMarketPlan.build(0, contract, daily, prior(MarketKeys.SPOT), now.toInstant(), rules, strikes)
+        val ideas = listOfNotNull(b.signal, b.optionSignal)
+        if (ideas.isEmpty()) return "No trade today. " + b.reasons.last()
         val late = !t.isBefore(PRE_MARKET_END)
         val inp = currentInputs()
-        listOfNotNull(b.signal, b.optionSignal).forEach { db.signals().insert(it.withInputs(inp).toEntity(today, late)) }
+        val added = ideas.count { db.signals().insert(it.withInputs(inp).toEntity(today, late)) != -1L }
+        if (added == 0) return "No new idea: today's was already stored."
+        return "$ISSUED at ${t.withSecond(0).withNano(0)}" + if (late) " (after the pre-market window, so marked late)." else "."
     }
 
     /**
@@ -371,6 +410,7 @@ class SignalRepository(
         private val PRE_MARKET_END: LocalTime = `in`.smkt.vimana.core.market.BriefingWindow.PRE_MARKET.to
         private val POST_FROM: LocalTime = `in`.smkt.vimana.core.market.BriefingWindow.POST_MARKET.from
         private const val EVENT_NEWS_LIMIT = 500
+        private const val ISSUED = "Today's idea was issued"
         private val LIVE_FROM: LocalTime = LocalTime.of(9, 30)
         private val LIVE_TO: LocalTime = LocalTime.of(14, 31)
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.2 (2026-12-14): bug fix, pre-market idea
+- Bug: on the phone no pre-market idea appeared, and nothing said why. The check stopped quietly when data was missing, and an error during it was swallowed.
+- The Pre-market briefing card now starts with "Today's idea:" and the plain result of the last check, with its time. That is either the idea was issued, or the reason it wasn't: market closed, too early (from 08:15), past 15:20, option chain not loaded, no HAL future price, daily prices behind, or no trade today with the rule's reason.
+- An error during the check is now shown instead of hidden.
+- Opening the Signals tab now runs the check on stored data straight away, so it doesn't depend on the background refresh, which HyperOS may stop.
+- No change to the rule, scoring or stored data. 5 regression tests added.
+
 ## 0.31.1 (2026-12-13): fixes (feature freeze)
 - Background refresh now skips NSE trading holidays as well as weekends. Until the holiday list is loaded, only weekends are skipped. The code comment now matches the real window, 08:15 to 16:30.
 - Plan, Size check: the lot size fills in from the latest Upstox option chain instead of a fixed 150, and says where it came from. You can still type your own.

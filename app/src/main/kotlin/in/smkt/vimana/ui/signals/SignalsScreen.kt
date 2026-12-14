@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.signals
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -112,7 +114,7 @@ internal fun SignalsContent(
         }
         item { CalendarCard(briefing) }
         s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
-        item { BriefingCard(s.briefing, s.contract?.label) }
+        item { BriefingCard(s.briefing, s.contract?.label, s.issueStatus) }
         item { InputsCard(s.inputs, briefing.calendar?.status == `in`.smkt.vimana.core.market.DayStatus.OPEN) }
         ai?.let { a -> item(key = "ai-briefing") { AiBriefingCard(a) } }
         val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()
@@ -141,12 +143,13 @@ internal fun SignalsContent(
 }
 
 @Composable
-internal fun BriefingCard(b: Briefing?, contract: String?) {
+internal fun BriefingCard(b: Briefing?, contract: String?, status: `in`.smkt.vimana.data.IssueStatus? = null) {
     if (b == null) {
-        EmptyState("No briefing yet", "Needs Upstox data for the HAL future and its option chain. Tap Update now.")
+        EmptyState("No briefing yet", status?.text ?: "Needs Upstox data for the HAL future and its option chain. Tap Update now.")
         return
     }
     SectionCard("Pre-market briefing", trailing = contract) {
+        IssueLine(status)
         ValueRow("Bias", b.bias.label)
         ValueRow("Regime", b.regime)
         val lv = b.levels
@@ -231,4 +234,17 @@ private fun CostRows(o: Outcome.Closed) {
     ValueRow("Charges", "−${IndianFormat.rupees(o.costs.fees)}")
     ValueRow("Slippage", "−${IndianFormat.rupees(o.costs.slippage)}")
     o.excursion?.let { ValueRow("MFE / MAE per unit", "${IndianFormat.price(it.mfe)} / ${IndianFormat.price(it.mae)}") }
+}
+
+/** Today's idea: issued, or the plain reason it was not, with when it was last checked. */
+@Composable
+private fun IssueLine(status: `in`.smkt.vimana.data.IssueStatus?) {
+    val text = status?.let { "${it.text} Checked ${it.checkedAt.atZone(IST).format(TIME)}." }
+        ?: "Not checked yet since the app opened. Tap Update now."
+    Text(
+        "Today's idea: $text",
+        style = MaterialTheme.typography.bodyMedium,
+        color = if (status?.issued == true) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = androidx.compose.ui.Modifier.semantics { this.liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+    )
 }
