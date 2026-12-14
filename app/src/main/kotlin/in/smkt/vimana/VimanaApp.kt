@@ -73,7 +73,7 @@ class AppContainer(
     }
     val live by lazy {
         LiveFeed(database, upstox, market,
-            inMarketHours = { RefreshWorker.isMarketWindow(ZonedDateTime.now(IST)) },
+            inMarketHours = { RefreshWorker.isMarketWindow(ZonedDateTime.now(IST), settings.settings.first().holidays) },
             onTicks = {
                 // Plan alerts from live prices, at most every 15 seconds.
                 val now = System.currentTimeMillis()

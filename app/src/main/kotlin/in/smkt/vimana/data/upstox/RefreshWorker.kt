@@ -11,7 +11,6 @@ import androidx.work.WorkerParameters
 import `in`.smkt.vimana.VimanaApp
 import `in`.smkt.vimana.data.IST
 import kotlinx.coroutines.flow.first
-import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
@@ -36,6 +35,8 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         private val WORK_FROM: LocalTime = LocalTime.parse("08:15")
         /** End of the post-market briefing window. */
         private val WORK_TO: LocalTime = LocalTime.parse("16:30")
+        private val LIVE_FROM: LocalTime = LocalTime.of(9, 0)
+        private val LIVE_TO: LocalTime = LocalTime.of(15, 45)
 
         /**
          * Background refresh window: 08:15 (so the pre-market idea can be issued) to 16:30 (end of the
@@ -46,9 +47,10 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
             MarketCalendar.isTradingDay(t.toLocalDate(), holidays) &&
                 !t.toLocalTime().isBefore(WORK_FROM) && !t.toLocalTime().isAfter(WORK_TO)
 
-        fun isMarketWindow(t: ZonedDateTime): Boolean =
-            t.dayOfWeek != DayOfWeek.SATURDAY && t.dayOfWeek != DayOfWeek.SUNDAY &&
-                !t.toLocalTime().isBefore(LocalTime.of(9, 0)) && !t.toLocalTime().isAfter(LocalTime.of(15, 45))
+        /** Live-feed window, 09:00 to 15:45 on NSE trading days (weekends only until the holiday list is loaded). */
+        fun isMarketWindow(t: ZonedDateTime, holidays: Map<LocalDate, String>? = null): Boolean =
+            MarketCalendar.isTradingDay(t.toLocalDate(), holidays) &&
+                !t.toLocalTime().isBefore(LIVE_FROM) && !t.toLocalTime().isAfter(LIVE_TO)
 
         fun schedule(context: Context) {
             val req = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES)

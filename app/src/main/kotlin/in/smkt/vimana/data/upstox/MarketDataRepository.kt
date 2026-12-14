@@ -143,6 +143,17 @@ class MarketDataRepository(
             store(MarketKeys.SPOT, "5m", (hist + live).distinctBy { it.time }, now)
         }
 
+        // The pre-market rule needs the previous session's daily bars even on quick background refreshes.
+        // Its own part, stored first: before 09:15 the intraday call below can fail, and that must not
+        // stop the daily bars from being saved (it did, so no pre-market idea could be worked out).
+        part("Signal daily") {
+            val near = nearest(r)
+            val inst = futInstruments.getValue(near.instrumentKey)
+            val today = LocalDate.now(IST)
+            store(inst.key, "1d", candles(near.instrumentKey, "days", 1, today.minusDays(SIGNAL_DAILY_DAYS), today), now)
+            store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
+        }
+
         part("Signal candles") {
             // One-minute bars of the nearest future, used only to score v3 signals.
             val near = nearest(r)
@@ -161,9 +172,6 @@ class MarketDataRepository(
                 val l = UpstoxParser.candles(client.get("/v3/historical-candle/intraday/${enc(upKey)}/minutes/1"))
                 store(key, "1m", (h + l).distinctBy { it.time }, now)
             }
-            // The pre-market rule needs the previous session's daily bars even on quick background refreshes.
-            store(inst.key, "1d", candles(near.instrumentKey, "days", 1, today.minusDays(SIGNAL_DAILY_DAYS), today), now)
-            store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
         }
 
         part("NIFTY daily") {

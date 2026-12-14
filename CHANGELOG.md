@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 (2026-12-14): sixth code review
+- Likely cause of the missing pre-market idea: before 09:15, the request for today's one-minute bars can fail. When it did, the daily bars the pre-market rule needs were not saved either, because both were in the same step. Daily bars are now saved in their own step, first. There is a regression test with a simulated pre-open failure.
+- The live price feed no longer connects on NSE holidays. It used to skip weekends only.
+- The Signals tab now builds its plan, briefings and ledger off the main thread, so the screen shouldn't stutter while they are worked out.
+- "No trade today" can no longer fail when the rule gives no reason.
+
 ## 1.0.0 (2026-12-14): code rewrite, same features
 - Same screens, features and rules as 0.31.2. The code has been rebuilt piece by piece and is now organised by feature: every ViewModel, database table and large screen has its own file.
 - Database v11. A removed historical P&L entry now keeps its reason, and the removal and its audit record are saved together in one step. Before, they were two separate saves. Upgrading from v10 keeps all data, and this is tested.

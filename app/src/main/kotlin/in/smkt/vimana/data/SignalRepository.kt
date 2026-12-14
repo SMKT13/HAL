@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.data
 
+import kotlinx.coroutines.flow.flowOn
 import `in`.smkt.vimana.core.ai.AiPlan
 import `in`.smkt.vimana.core.ai.AiSend
 import `in`.smkt.vimana.core.ai.AiTracker
@@ -153,7 +154,7 @@ class SignalRepository(
         val yours = takes.associate { t -> t.signalId to t.toCore() }
         st.copy(takes = yours, yours = yours.mapNotNull { (id, t) -> bySignal[id]?.let { ScoredSignal(it.signal, YourTrades.outcome(it.signal, t)) } },
             live = live, post = post, events = ev, inputs = inp)
-    }
+    }.flowOn(Dispatchers.Default) // plan, briefings and ledger are built from thousands of bars: keep them off the main thread
 
     private suspend fun currentInputs() = buildInputs(db.market().observeQuotes().first(), db.market().candles(MarketKeys.SPOT, "1d"),
         db.derivatives().observeLatestChain(MarketKeys.UNDERLYING, clock().toLocalDate().toEpochDay()).first(), db.transactions().all().filter { !it.voided })
@@ -314,7 +315,7 @@ class SignalRepository(
         }
         val b = PreMarketPlan.build(0, contract, daily, prior(MarketKeys.SPOT), now.toInstant(), rules, strikes)
         val ideas = listOfNotNull(b.signal, b.optionSignal)
-        if (ideas.isEmpty()) return "No trade today. " + b.reasons.last()
+        if (ideas.isEmpty()) return "No trade today. " + (b.reasons.lastOrNull() ?: "The rule found no setup.")
         val late = !t.isBefore(PRE_MARKET_END)
         val inp = currentInputs()
         val added = ideas.count { db.signals().insert(it.withInputs(inp).toEntity(today, late)) != -1L }

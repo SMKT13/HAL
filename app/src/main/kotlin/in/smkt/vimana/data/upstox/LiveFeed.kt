@@ -42,7 +42,7 @@ class LiveFeed(
     private val client: UpstoxClient,
     private val market: MarketDataRepository,
     private val http: OkHttpClient = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build(),
-    private val inMarketHours: () -> Boolean,
+    private val inMarketHours: suspend () -> Boolean,
     /** Only tests may allow a plain ws:// URL. */
     private val requireSecureFeed: Boolean = true,
     /** Called after ticks are stored (about once a second while prices move). */

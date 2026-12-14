@@ -27,4 +27,12 @@ class RefreshWindowTest {
         assertFalse(RefreshWorker.isWorkWindow(at("2026-12-24", "08:14"), holidays))
         assertFalse(RefreshWorker.isWorkWindow(at("2026-12-24", "16:31"), holidays))
     }
+
+    @Test fun liveFeedSkipsHolidaysAndKeepsItsHours() {
+        assertTrue(RefreshWorker.isMarketWindow(at("2026-12-24", "09:00"), holidays))
+        assertTrue(RefreshWorker.isMarketWindow(at("2026-12-24", "15:45"), holidays))
+        assertFalse(RefreshWorker.isMarketWindow(at("2026-12-24", "15:46"), holidays))
+        assertFalse(RefreshWorker.isMarketWindow(at("2026-12-25", "11:00"), holidays))
+        assertFalse(RefreshWorker.isMarketWindow(at("2026-12-26", "11:00"), null))
+    }
 }

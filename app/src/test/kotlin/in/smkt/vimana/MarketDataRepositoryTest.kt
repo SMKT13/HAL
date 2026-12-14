@@ -28,6 +28,8 @@ class MarketDataRepositoryTest {
     private lateinit var server: HttpServer
     private val seen = CopyOnWriteArrayList<Triple<String, String, String?>>() // method, path+query, auth
     private val expiry = LocalDate.now().plusDays(20)
+    /** Before 09:15 Upstox has no intraday session yet; simulate the call failing. */
+    @Volatile private var intradayFails = false
 
     private fun route(path: String, query: String): Pair<Int, String> = when {
         path == "/v2/instruments/search" && "segments=EQ" in query -> 200 to """{"status":"success","data":[
@@ -47,6 +49,7 @@ class MarketDataRepositoryTest {
             {"expiry":"$expiry","strike_price":4400,"underlying_spot_price":4805.2,
              "call_options":{"market_data":{"ltp":0,"volume":0,"oi":0,"prev_oi":0},"option_greeks":{"iv":0}},
              "put_options":{"market_data":{"ltp":10.0,"volume":500,"oi":90000,"prev_oi":75000},"option_greeks":{"iv":36.5}}}]}"""
+        intradayFails && path.contains("historical-candle/intraday") -> 400 to """{"status":"error","errors":[{"message":"no intraday data"}]}"""
         path.contains("historical-candle") -> 200 to """{"status":"success","data":{"candles":[["2026-12-10T00:00:00+05:30",4790,4850,4770,4805.2,2000,0]]}}"""
         path.contains("key-ratios") -> 200 to """{"status":"success","data":[{"name":"P/E","company_value":38.2}]}"""
         path.contains("income-statement") -> 200 to """{"status":"success","data":{}}"""
@@ -79,6 +82,16 @@ class MarketDataRepositoryTest {
         assertTrue("VIX missing from response must not be invented", MarketKeys.INDIA_VIX !in quotes)
         assertTrue("news failure reported: ${r.errors}", r.errors.any { it.startsWith("News") })
         assertTrue("other parts still succeeded: ${r.errors}", r.errors.none { it.startsWith("Quotes") || it.startsWith("Option chain") })
+    }
+
+    @Test fun preMarketDailyBarsAreStoredEvenWhenIntradayFails() = runTest {
+        intradayFails = true
+        val r = repo().refresh(includeSlow = false)
+        val future = db.market().allQuoteKeys().first { MarketKeys.isHalFuture(it) }
+        assertTrue("future daily bars stored: ${r.errors}", db.market().candles(future, "1d").isNotEmpty())
+        assertTrue("spot daily bars stored", db.market().candles(MarketKeys.SPOT, "1d").isNotEmpty())
+        assertTrue("intraday failure still reported: ${r.errors}", r.errors.any { it.startsWith("Signal candles") })
+        assertTrue(r.errors.none { it.startsWith("Signal daily") })
     }
 
     @Test fun holidaysAreFetchedAndPeersThatCannotBeFoundAreSkipped() = runTest {
