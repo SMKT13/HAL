@@ -1,74 +1,61 @@
 package `in`.smkt.vimana.data
 
-import `in`.smkt.vimana.core.signals.BacktestLab
-import `in`.smkt.vimana.core.signals.LabResult
-import `in`.smkt.vimana.core.signals.Period
-import `in`.smkt.vimana.core.market.Instrument
-import `in`.smkt.vimana.core.market.InstrumentType
-import `in`.smkt.vimana.core.market.MarketKeys
-import `in`.smkt.vimana.core.money.Paise
-import `in`.smkt.vimana.core.charges.FeeRates
-import `in`.smkt.vimana.core.market.MarketCalendar
-import kotlinx.coroutines.flow.first
-import `in`.smkt.vimana.core.signals.Briefing
-import `in`.smkt.vimana.core.signals.CostModel
-import `in`.smkt.vimana.core.signals.CostRule
-import `in`.smkt.vimana.core.signals.Excursion
-import `in`.smkt.vimana.core.signals.TradeCosts
-import `in`.smkt.vimana.data.settings.DEFAULT_SLIPPAGE_TICKS
-import `in`.smkt.vimana.core.signals.Outcome
-import `in`.smkt.vimana.core.signals.PreMarketPlan
-import `in`.smkt.vimana.core.signals.RuleVersion
-import `in`.smkt.vimana.core.signals.ScoredSignal
-import `in`.smkt.vimana.core.signals.Signal
-import `in`.smkt.vimana.core.signals.SignalLedger
-import `in`.smkt.vimana.core.signals.SignalScorer
-import `in`.smkt.vimana.core.signals.SignalSource
-import `in`.smkt.vimana.core.signals.Validity
-import `in`.smkt.vimana.core.strategy.Direction
-import `in`.smkt.vimana.data.db.SignalEntity
-import `in`.smkt.vimana.data.db.SignalTakeEntity
-import `in`.smkt.vimana.core.signals.YourTrades
-import `in`.smkt.vimana.data.db.VimanaDatabase
-import `in`.smkt.vimana.data.db.toCore
-import `in`.smkt.vimana.data.db.toChain
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZonedDateTime
 import `in`.smkt.vimana.core.ai.AiPlan
 import `in`.smkt.vimana.core.ai.AiSend
 import `in`.smkt.vimana.core.ai.AiTracker
 import `in`.smkt.vimana.core.ai.BriefingKind
-import `in`.smkt.vimana.core.analysis.DerivativesSummary
+import `in`.smkt.vimana.core.charges.FeeRates
 import `in`.smkt.vimana.core.market.BriefingWindow
 import `in`.smkt.vimana.core.market.Candle
+import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.market.InstrumentType
+import `in`.smkt.vimana.core.market.MarketCalendar
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.signals.BacktestLab
+import `in`.smkt.vimana.core.signals.Briefing
 import `in`.smkt.vimana.core.signals.BriefingInputs
+import `in`.smkt.vimana.core.signals.CostModel
 import `in`.smkt.vimana.core.signals.EventDays
-import `in`.smkt.vimana.core.signals.ExitReason
 import `in`.smkt.vimana.core.signals.LabInterval
+import `in`.smkt.vimana.core.signals.LabResult
 import `in`.smkt.vimana.core.signals.LabWindow
 import `in`.smkt.vimana.core.signals.LiveBriefing
 import `in`.smkt.vimana.core.signals.LiveRule
 import `in`.smkt.vimana.core.signals.ManualIdea
 import `in`.smkt.vimana.core.signals.ManualIdeas
+import `in`.smkt.vimana.core.signals.Period
 import `in`.smkt.vimana.core.signals.PostMarketBriefing
+import `in`.smkt.vimana.core.signals.PreMarketPlan
+import `in`.smkt.vimana.core.signals.RuleVersion
+import `in`.smkt.vimana.core.signals.ScoredSignal
 import `in`.smkt.vimana.core.signals.SessionBriefings
+import `in`.smkt.vimana.core.signals.Signal
+import `in`.smkt.vimana.core.signals.SignalSource
 import `in`.smkt.vimana.core.signals.YourTrade
-import `in`.smkt.vimana.data.db.CandleEntity
+import `in`.smkt.vimana.core.signals.YourTrades
 import `in`.smkt.vimana.data.db.OptionChainRowEntity
-import `in`.smkt.vimana.data.db.QuoteEntity
-import `in`.smkt.vimana.data.db.TransactionEntity
+import `in`.smkt.vimana.data.db.SignalEntity
+import `in`.smkt.vimana.data.db.SignalTakeEntity
+import `in`.smkt.vimana.data.db.VimanaDatabase
+import `in`.smkt.vimana.data.db.toCore
+import `in`.smkt.vimana.data.settings.DEFAULT_SLIPPAGE_TICKS
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+
 
 data class SignalsState(
     val briefing: Briefing?,
@@ -109,6 +96,7 @@ class SignalRepository(
     private val rules = RuleVersion.V3_1
 
     private val issueStatus = MutableStateFlow<IssueStatus?>(null)
+    private val scoring = SignalScoring(db, cost, nseCosts)
 
     private val base: Flow<SignalsState> = combine(
         db.signals().observeAll(), db.market().observeAllCandles("1d"), db.market().observeQuotes(), db.market().observeLotSize(MarketKeys.UNDERLYING),
@@ -247,7 +235,7 @@ class SignalRepository(
         }
         issueStatus.value = IssueStatus(status, clock().toInstant(), issued = status.startsWith(ISSUED))
         issuePost()
-        score()
+        scoring.score()
     }
 
     private suspend fun tradingDay(d: LocalDate) = MarketCalendar.isTradingDay(d, holidays.first())
@@ -267,7 +255,7 @@ class SignalRepository(
             else -> {
                 val before = liveCount()
                 issueLive(now)
-                score()
+                scoring.score()
                 if (liveCount() > before) "Live idea added." else "No live setup right now."
             }
         }
@@ -382,56 +370,6 @@ class SignalRepository(
         }
     }
 
-    private suspend fun score() {
-        val rows = db.signals().all()
-        val open = rows.filter { it.lockedAtMillis == null }
-        if (open.isEmpty()) return
-        val c = cost()
-        val flat = CostModel.flat(Paise(c))
-        val nse = nseCosts()
-        val keys = open.flatMap { listOfNotNull(it.instrumentKey(), it.toSignal().levelsOn?.key) }.distinct()
-        val bars = keys.associateWith { k -> db.market().candles(k, "1m").map { it.toCore() } }
-        val locked = rows.filter { it.lockedAtMillis != null }.associate { it.id to it.toOutcome() }
-        val resolved = SignalLedger.resolve(rows.map { it.toSignal() }, locked) { s ->
-            val levels = s.levelsOn ?: s.instrument
-            SignalScorer.score(s, bars[levels.key].orEmpty(), optionBars = if (s.isOption) bars[s.instrument.key].orEmpty() else emptyList(),
-                costModel = if (s.rules.costs == CostRule.CHARGES_AND_SLIPPAGE) nse else flat)
-        }
-        val now = System.currentTimeMillis()
-        val byId = rows.associateBy { it.id }
-        for (r in resolved) {
-            val row = byId.getValue(r.signal.id)
-            if (row.lockedAtMillis != null) continue
-            persist(row.id, r.outcome, now)
-        }
-    }
-
-    private suspend fun persist(id: Long, outcome: Outcome, now: Long) {
-        when (val o = outcome) {
-            Outcome.Waiting -> db.signals().progress(id, "WAITING", null, null)
-            is Outcome.Live -> {
-                db.signals().details(id, o.t1HitAt?.toEpochMilli(), o.excursion?.mfe?.value, o.excursion?.mae?.value, null, null)
-                db.signals().progress(id, "LIVE", o.entryTime.toEpochMilli(), o.entryPrice?.value)
-            }
-            is Outcome.Closed -> {
-                db.signals().details(id, o.t1HitAt?.toEpochMilli(), o.excursion?.mfe?.value, o.excursion?.mae?.value,
-                    o.costs.fees.value, o.costs.slippage.value)
-                db.signals().lock(id, "CLOSED", o.entryTime.toEpochMilli(), o.entryPrice.value, o.exitTime.toEpochMilli(),
-                    o.exitPrice.value, o.reason.name, o.gross.value, o.net.value, o.costs.total.value, o.r, o.completeness, null, now)
-            }
-            is Outcome.Ambiguous -> db.signals().lock(id, "AMBIGUOUS", o.entryTime.toEpochMilli(), o.entryPrice.value, o.time.toEpochMilli(),
-                null, null, null, null, null, null, o.completeness, "Stop and Target 2 in the same minute: result unknown", now)
-            Outcome.Expired -> lockPlain(id, "EXPIRED", "Entry zone not reached in time", now)
-            is Outcome.Invalidated -> lockPlain(id, "INVALIDATED", "Opened beyond the stop before entry", now)
-            is Outcome.Unscored -> db.signals().lock(id, "UNSCORED", null, null, null, null, null, null, null, null, null, o.completeness,
-                "Only ${(o.completeness * PERCENT).toInt()}% of 1-minute bars present", now)
-            is Outcome.NotTaken -> lockPlain(id, "NOT_TAKEN", o.why, now)
-        }
-    }
-
-    private suspend fun lockPlain(id: Long, status: String, note: String, now: Long) =
-        db.signals().lock(id, status, null, null, null, null, null, null, null, null, null, null, note, now)
-
     companion object {
         private val ISSUE_FROM: LocalTime = BriefingWindow.PRE_MARKET.from
         private val PRE_MARKET_END: LocalTime = BriefingWindow.PRE_MARKET.to
@@ -441,12 +379,12 @@ class SignalRepository(
         private val LIVE_FROM: LocalTime = LocalTime.of(9, 30)
         private val LIVE_TO: LocalTime = LocalTime.of(14, 31)
 
+        private const val MAX_ERRORS = 5
+
         /**
          * False when one-minute bars show a session after the last stored daily bar (and before today):
          * the daily data is behind, so levels would come from the wrong day. No signal is issued then.
          */
-        private const val MAX_ERRORS = 5
-
         fun dailyIsCurrent(daily: List<Candle>, minute: List<Candle>, today: LocalDate): Boolean {
             val lastDaily = daily.maxOfOrNull { date(it.time) } ?: return false
             return minute.none { val d = date(it.time); d > lastDaily && d < today }
@@ -471,81 +409,3 @@ class SignalRepository(
             }
     }
 }
-
-internal fun SignalEntity.instrumentKey(): String = instrument().key
-
-internal fun SignalEntity.instrument() = Instrument(underlying, InstrumentType.valueOf(instrumentType), expiryEpochDay?.let(LocalDate::ofEpochDay),
-    strikePaise?.let(::Paise), lotSize)
-
-internal fun SignalEntity.toSignal() = Signal(
-    id, instrument(), Direction.valueOf(side), Paise(entryLowPaise), Paise(entryHighPaise), Paise(stopPaise), Paise(target1Paise), Paise(target2Paise),
-    Validity.valueOf(validity), SignalSource.valueOf(source), Instant.ofEpochMilli(issuedAtMillis),
-    RuleVersion.byId(ruleVersion), regime, reason,
-    levelsOn = levelSide?.let { Instrument(underlying, InstrumentType.FUTURE, expiryEpochDay?.let(LocalDate::ofEpochDay), lotSize = lotSize) },
-    levelSide = levelSide?.let(Direction::valueOf) ?: Direction.valueOf(side),
-)
-
-private fun SignalEntity.excursion() = if (mfePaise != null && maePaise != null) Excursion(Paise(mfePaise), Paise(maePaise)) else null
-
-/** Rows locked before v7 have only the total; it is shown as fees. */
-private fun SignalEntity.storedCosts() = when {
-    feesPaise != null -> TradeCosts(Paise(feesPaise), Paise(slippagePaise ?: 0))
-    else -> TradeCosts(Paise(costPaise ?: ((grossPaise ?: 0) - (netPaise ?: 0))), Paise.ZERO)
-}
-
-internal fun SignalEntity.toOutcome(): Outcome = when (status) {
-    "LIVE" -> Outcome.Live(Instant.ofEpochMilli(entryTimeMillis!!), entryPaise?.let(::Paise), t1HitAtMillis?.let(Instant::ofEpochMilli), excursion())
-    "CLOSED" -> Outcome.Closed(Instant.ofEpochMilli(entryTimeMillis!!), Paise(entryPaise!!), Instant.ofEpochMilli(exitTimeMillis!!), Paise(exitPaise!!),
-        ExitReason.valueOf(exitReason!!), Paise(grossPaise!!), Paise(netPaise!!), r ?: 0.0, completeness ?: 0.0,
-        t1HitAtMillis?.let(Instant::ofEpochMilli), excursion(), storedCosts())
-    "AMBIGUOUS" -> Outcome.Ambiguous(Instant.ofEpochMilli(entryTimeMillis!!), Paise(entryPaise!!), Instant.ofEpochMilli(exitTimeMillis!!), completeness ?: 0.0)
-    "EXPIRED" -> Outcome.Expired
-    "INVALIDATED" -> Outcome.Invalidated(Instant.ofEpochMilli(issuedAtMillis))
-    "UNSCORED" -> Outcome.Unscored(completeness ?: 0.0)
-    "NOT_TAKEN" -> Outcome.NotTaken(note ?: "")
-    else -> Outcome.Waiting
-}
-
-private fun Signal.toEntity(day: LocalDate, late: Boolean) = SignalEntity(
-    ruleVersion = rules.id, source = source.name, validity = validity.name, underlying = instrument.underlying,
-    instrumentType = instrument.type.name, expiryEpochDay = instrument.expiry?.toEpochDay(), strikePaise = instrument.strike?.value,
-    lotSize = instrument.lotSize, side = side.name, entryLowPaise = entryLow.value, entryHighPaise = entryHigh.value, stopPaise = stop.value,
-    target1Paise = target1.value, target2Paise = target2.value, issuedAtMillis = issuedAt.toEpochMilli(), tradeEpochDay = day.toEpochDay(),
-    levelSide = if (isOption) levelSide.name else null,
-    regime = regime, reason = if (late) "Issued after 08:55 (app was not refreshed in the pre-market window). $reason" else reason,
-)
-
-private fun SignalTakeEntity.toCore() = YourTrade(
-    signalId, Instant.ofEpochMilli(entryTimeMillis), Paise(entryPaise), quantity,
-    exitTimeMillis?.let(Instant::ofEpochMilli), exitPaise?.let(::Paise), Paise(chargesPaise),
-)
-
-
-/** Briefing inputs from stored data only. Sample trades are not counted as open positions. */
-internal fun buildInputs(
-    quotes: List<QuoteEntity>,
-    spotDaily: List<CandleEntity>,
-    chainRows: List<OptionChainRowEntity>,
-    txns: List<TransactionEntity>,
-): BriefingInputs {
-    val q = quotes.associateBy { it.instrumentKey }
-    fun change(k: String) = q[k]?.let { e -> e.previousClosePaise?.takeIf { it != 0L }?.let { (e.lastPaise - it) * PCT / it } }
-    val spot = q[MarketKeys.SPOT]
-    val fut = MarketKeys.nearestFuture(quotes, LocalDate.now(IST)) { it.instrumentKey }
-    val deriv = chainRows.toChain()?.let {
-        DerivativesSummary.of(it, spot?.let { s -> Paise(s.lastPaise) }, fut?.let { f -> Paise(f.lastPaise) },
-            fut?.previousClosePaise?.let(::Paise), fut?.openInterest, fut?.previousOpenInterest)
-    }
-    val peerQuotes = MarketKeys.PEERS.associateWith { change(MarketKeys.peerKey(it)) }
-    val peerAsOf = MarketKeys.PEERS.mapNotNull { q[MarketKeys.peerKey(it)]?.asOfMillis }.maxOrNull()?.let(Instant::ofEpochMilli)
-    val open = txns.filter { !it.voided && it.source != "SAMPLE" }.groupBy { it.instrumentKey }.mapNotNull { (k, rows) ->
-        rows.sumOf { if (it.side == "BUY") it.quantity else -it.quantity }.takeIf { it != 0 }?.let { "$k ${if (it > 0) "+" else ""}$it" }
-    }
-    return BriefingInputs.build(
-        spotDaily.map { it.toCore() }, spot?.asOfMillis?.let(Instant::ofEpochMilli),
-        change(MarketKeys.NIFTY_50), q[MarketKeys.NIFTY_50]?.asOfMillis?.let(Instant::ofEpochMilli),
-        peerQuotes, peerAsOf, deriv, open,
-    )
-}
-
-private const val PCT = 100.0
