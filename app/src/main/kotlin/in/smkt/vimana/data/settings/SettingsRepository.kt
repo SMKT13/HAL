@@ -28,6 +28,8 @@ data class AppSettings(
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     /** Phone notifications for trade-plan exit alerts. */
     val phoneAlerts: Boolean = true,
+    /** Show your P&L and loss left on the home screen widget, where anyone can see it. Off by default. */
+    val widgetShowsMine: Boolean = false,
     /** Optional monthly realised-loss cap in paise for the Plan tab; null = off (default). */
     val monthlyLossCapPaise: Long? = null,
     /** Optional date (epoch day) by which the owner wants the loss recovered. */
@@ -61,6 +63,7 @@ class SettingsRepository(private val context: Context) {
         val gemini = booleanPreferencesKey("gemini_connected")
         val geminiModel = stringPreferencesKey("gemini_model")
         val phoneAlerts = booleanPreferencesKey("phone_alerts")
+        val widgetMine = booleanPreferencesKey("widget_shows_mine")
         val lossCap = androidx.datastore.preferences.core.longPreferencesKey("monthly_loss_cap_paise")
         val target = androidx.datastore.preferences.core.longPreferencesKey("recovery_target_epoch_day")
         val signalCost = androidx.datastore.preferences.core.longPreferencesKey("signal_cost_paise")
@@ -81,6 +84,7 @@ class SettingsRepository(private val context: Context) {
             geminiConnected = p[K.gemini] ?: false,
             geminiModel = p[K.geminiModel]?.takeIf { it.isNotBlank() } ?: DEFAULT_GEMINI_MODEL,
             phoneAlerts = p[K.phoneAlerts] ?: true,
+            widgetShowsMine = p[K.widgetMine] ?: false,
             monthlyLossCapPaise = p[K.lossCap]?.takeIf { it > 0 },
             recoveryTargetEpochDay = p[K.target],
             signalCostPaise = p[K.signalCost]?.coerceAtLeast(0) ?: 0,
@@ -113,6 +117,7 @@ class SettingsRepository(private val context: Context) {
         if (epochDay == null) it.remove(K.target) else it[K.target] = epochDay
     }
     suspend fun setPhoneAlerts(v: Boolean) = context.dataStore.edit { it[K.phoneAlerts] = v }
+    suspend fun setWidgetShowsMine(v: Boolean) = context.dataStore.edit { it[K.widgetMine] = v }
 
     suspend fun setGemini(connected: Boolean, model: String? = null) = context.dataStore.edit {
         it[K.gemini] = connected

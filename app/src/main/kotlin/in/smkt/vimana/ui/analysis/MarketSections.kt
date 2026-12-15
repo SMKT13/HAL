@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 import `in`.smkt.vimana.ui.common.SectionCollapse
 
 /** Market cards that fold away. Overview and Assessment always stay open. Titles are the cards' own titles. */
@@ -31,7 +32,7 @@ internal fun rememberMarketSections(): (String) -> SectionCollapse? {
                 val now = open[title] ?: prefs.getBoolean(KEY + title, title in OPEN_BY_DEFAULT)
                 SectionCollapse(now) {
                     open[title] = !now
-                    prefs.edit().putBoolean(KEY + title, !now).apply()
+                    prefs.edit { putBoolean(KEY + title, !now) }
                 }
             }
         }

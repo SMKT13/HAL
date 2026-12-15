@@ -298,7 +298,7 @@ private fun AlertsSection(vm: SettingsViewModel, s: AppSettings) {
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted -> vm.setPhoneAlerts(granted) }
-    SectionCard("Alerts") {
+    SectionCard("Alerts and widget") {
         ToggleRow(
             "Phone notifications for plan alerts",
             "Stop-loss, T1 and T2 alerts for open trade plans. All alerts also appear under Notifications.",
@@ -309,6 +309,12 @@ private fun AlertsSection(vm: SettingsViewModel, s: AppSettings) {
                     PackageManager.PERMISSION_GRANTED
                 if (on && needsPermission) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.setPhoneAlerts(on)
             },
+        )
+        ToggleRow(
+            "Show my P&L on the home screen widget",
+            "Adds today's P&L and loss left to the Vimana widget. Anyone who sees your home screen can read them. Off by default.",
+            s.widgetShowsMine,
+            { vm.setWidgetShowsMine(it) },
         )
     }
 }

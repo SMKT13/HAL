@@ -30,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import `in`.smkt.vimana.core.money.Paise
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.sin
@@ -183,6 +184,32 @@ class ScreenshotTest {
     @Test fun planSizeDark() = render(ThemeMode.DARK, "plan-size-dark", scrollTo = "Explain with Ask Vimana")
     @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Assessment")
     @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", scrollTo = "Loss recovery")
+    @Test fun widget() {
+        org.junit.Assume.assumeTrue(enabled())
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val ist = ZoneId.of("Asia/Kolkata")
+        val now = java.time.ZonedDateTime.now(ist)
+        val texts = listOf(
+            `in`.smkt.vimana.core.widget.WidgetTexts.build(Paise.of("4980.35"), Paise.of("4900"), now, now, false, null, null),
+            `in`.smkt.vimana.core.widget.WidgetTexts.build(Paise.of("4812.10"), Paise.of("4900"), now, now, true,
+                Paise.of("-12500"), Paise.of("159740")),
+        )
+        val dm = app.resources.displayMetrics
+        val w = (340 * dm.density).toInt(); val h = (150 * dm.density).toInt(); val gap = (16 * dm.density).toInt()
+        val out = Bitmap.createBitmap(w + 2 * gap, texts.size * (h + gap) + gap, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(android.graphics.Color.rgb(0x2B, 0x3A, 0x55)) // stands in for a wallpaper
+        texts.forEachIndexed { i, t ->
+            val v = `in`.smkt.vimana.widget.VimanaWidget.render(app, t).apply(app, android.widget.FrameLayout(app))
+            v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, w, h)
+            canvas.save(); canvas.translate(gap.toFloat(), (gap + i * (h + gap)).toFloat()); v.draw(canvas); canvas.restore()
+        }
+        val dir = File("build/screenshots").apply { mkdirs() }
+        File(dir, "widget.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask")
     @Test fun marketFoldedDark() = render(ThemeMode.DARK, "market-folded-dark", "Market", scrollTo = "Shareholding and order book")
     @Config(qualifiers = "w393dp-h2400dp-xxhdpi")

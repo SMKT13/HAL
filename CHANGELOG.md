@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 (2026-12-15): home screen widget
+- New Vimana widget for the home screen. It shows the HAL price, the day's change in green or red, and when the price was stored. If the price is from an earlier day, the widget shows that date. Tap the widget to open Vimana.
+- To add today's P&L and loss left, turn on Settings → "Show my P&L on the home screen widget". It's off by default, because anyone who sees your home screen can read the widget.
+- The widget never fetches data or wakes the phone by itself. It updates after each refresh, including the 15-minute background refresh during market hours, and whenever you leave the app.
+- No change to any calculation, stored data or database version.
+
 ## 1.4.0 (2026-12-15): smarter Ask suggestions and folding Market cards
 - Ask opens with "Try asking" questions picked from what the app holds. Questions about your positions, hedge, loss recovery, plans or option chain appear only when that data exists.
 - After each answer, a row of follow-up questions based on what you just asked replaces the fixed list. Questions already asked in the chat are not offered again.

@@ -23,6 +23,10 @@ Android cloud backup is disabled (`allowBackup=false`), so nothing is copied to 
 
 Tokens and keys are sent only in request headers to their own service and are never logged.
 
+## Home screen widget
+
+The widget shows the stored HAL price, its change and when it was stored. Your P&L and loss left appear on it only if you turn on **Settings → Show my P&L on the home screen widget** (off by default); anyone who can see your home screen can then read them. The widget never fetches data itself.
+
 ## Permissions
 
 `INTERNET` and `ACCESS_NETWORK_STATE` only. Cleartext (non-HTTPS) traffic is blocked.

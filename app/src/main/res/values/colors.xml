@@ -1,4 +1,9 @@
 <resources>
     <color name="vimana_background">#FF0F1115</color>
     <color name="vimana_icon_bg">#FF0B1E33</color>
+    <color name="widget_bg">#FF181B21</color>
+    <color name="widget_text">#FFECEEF1</color>
+    <color name="widget_muted">#FFA3A9B3</color>
+    <color name="widget_gain">#FF3DDC97</color>
+    <color name="widget_loss">#FFFF7A7A</color>
 </resources>
