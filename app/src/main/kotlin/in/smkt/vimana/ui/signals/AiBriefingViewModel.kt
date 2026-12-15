@@ -27,7 +27,7 @@ import `in`.smkt.vimana.ui.analysis.analysisStateFlow
 /** A saved briefing; [briefing] is null only if a saved row can no longer be read. */
 data class AiBriefingItem(val row: AiBriefingEntity, val briefing: AiBriefing?)
 
-/** Optional Gemini briefings on the Signals tab. Nothing is sent until the user taps Generate. */
+/** Optional Gemini briefings on the Ideas tab. Nothing is sent until the user taps Generate. */
 class AiBriefingViewModel(private val c: AppContainer) : ViewModel() {
     val history: StateFlow<List<AiBriefingItem>> = c.aiBriefings.history()
         .map { rows -> rows.map { AiBriefingItem(it, (AiBriefingRepository.read(it) as? ParsedBriefing.Ok)?.briefing) } }

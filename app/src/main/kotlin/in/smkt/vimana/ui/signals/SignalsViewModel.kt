@@ -95,7 +95,7 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
             val proxy = period == Period.D180 || period == Period.Y1
             val err = if (proxy && c.hasUpstoxToken()) c.market.loadSpotProxy() else null
             lab.value = c.signals.lab(period)
-            message.value = err ?: if (lab.value == null) "The lab needs the HAL future and its option chain. Refresh on the Analysis tab first." else null
+            message.value = err ?: if (lab.value == null) "The lab needs the HAL future and its option chain. Refresh on the Market tab first." else null
         } finally { labRunning.value = false }
     }
 
@@ -116,7 +116,7 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
             val proxy = BacktestLab.usesProxy(w, today)
             val err = if (c.hasUpstoxToken()) c.market.loadLabBars(interval, w.from, w.to, proxy) else "Add your Upstox token in Settings to download history."
             lab.value = c.signals.labWindow(w, interval)
-            labError.value = err ?: if (lab.value == null) "The lab needs the HAL future. Refresh on the Analysis tab first." else null
+            labError.value = err ?: if (lab.value == null) "The lab needs the HAL future. Refresh on the Market tab first." else null
         } finally { labRunning.value = false }
     }
 

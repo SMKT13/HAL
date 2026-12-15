@@ -40,7 +40,7 @@ class AiBriefingRepository(
     suspend fun generate(kind: BriefingKind, focus: String?, settings: AppSettings, data: BriefingData, choice: ShareChoice): BriefingOutcome {
         val blocked = when {
             !settings.externalAiEnabled || !hasKey() -> "AI briefings use Gemini. Turn on external AI and save a key in Settings first."
-            data.reference == null -> "No HAL price is stored yet. Refresh on the Analysis tab first."
+            data.reference == null -> "No HAL price is stored yet. Refresh on the Market tab first."
             choice == ShareChoice.LOCAL_ONLY -> "Cancelled."
             else -> null
         }

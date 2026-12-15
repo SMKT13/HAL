@@ -88,7 +88,10 @@ class ScreensTest {
         assertTrue("Unlabelled clickables: $unlabelled", unlabelled.isEmpty())
     }
 
-    @Test fun analysisIsDefaultAndShowsUnavailableInsteadOfZero() {
+    @Test fun todayIsDefaultAndMarketShowsUnavailableInsteadOfZero() {
+        waitForText("Still to recover")
+        assertClickablesLabelled()
+        rule.onNodeWithText("Market").performClick()
         waitForText("Hindustan Aeronautics")
         rule.onNodeWithText("Hindustan Aeronautics").assertIsDisplayed()
         // Missing values show a quiet dash that TalkBack reads as "Unavailable", never a zero.
@@ -105,6 +108,22 @@ class ScreensTest {
         assertClickablesLabelled()
     }
 
+    @Test fun tappingAPositionShowsItsActionsOnTheCard() {
+        rule.onNodeWithText("Portfolio").performClick()
+        waitForText("42,480")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("2 lots", substring = true))
+        assertTrue(rule.onAllNodesWithText("Manage").fetchSemanticsNodes().isEmpty())
+        rule.onAllNodesWithText("2 lots", substring = true)[0].performClick()
+        waitForText("Manage")
+        // The fixture has no trade plans, so the card offers to add one and flags the missing plan.
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Add plan"))
+        rule.onNodeWithText("Days left").assertExists()
+        assertClickablesLabelled()
+        // The full position sheet is still one tap away.
+        rule.onNodeWithText("Manage").performClick()
+        waitForText("Trades in this position")
+    }
+
     @Test fun portfolioSubTabsSplitTheSections() {
         rule.onNodeWithText("Portfolio").performClick()
         waitForText("42,480")
@@ -118,15 +137,14 @@ class ScreensTest {
         assertClickablesLabelled()
     }
 
-    @Test fun lossRecoveryLivesOnPlanTab() {
-        rule.onNodeWithText("Plan").performClick()
+    @Test fun lossRecoveryLivesOnTodayTab() {
         waitForText("Still to recover")
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Loss recovery"))
         rule.onNodeWithText("Set lifetime loss").assertIsDisplayed()
     }
 
-    @Test fun signalsTabIsLabelledExperimentalAndSaysWhatItNeeds() {
-        rule.onNodeWithText("Signals").performClick()
+    @Test fun ideasTabIsLabelledExperimentalAndSaysWhatItNeeds() {
+        rule.onNodeWithText("Ideas").performClick()
         waitForText("Experimental")
         rule.onNodeWithText("Experimental", substring = true).assertIsDisplayed()
         // The cards above the briefing change with the time of day, so scroll to it rather than assume it is on screen.
@@ -143,9 +161,10 @@ class ScreensTest {
         assertClickablesLabelled()
     }
 
-    @Test fun planShowsRuleChecksAndHandsQuestionToAskWithoutSending() {
-        rule.onNodeWithText("Plan").performClick()
+    @Test fun todayShowsRuleChecksAndHandsQuestionToAskWithoutSending() {
         waitForText("Still to recover")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Needs your attention"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Today's idea"))
         // The fixture has open positions and no trade plans, so each is flagged.
         assertClickablesLabelled()
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Monthly loss cap"))
@@ -153,7 +172,7 @@ class ScreensTest {
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("has no stop-loss plan", substring = true))
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Explain with Ask Vimana"))
         rule.onNodeWithText("Explain with Ask Vimana").performClick()
-        waitForText("Explain my Plan tab")
+        waitForText("Explain my Today tab")
         // Prefilled only: no answer appears until the owner presses Send.
         assertTrue(rule.onAllNodesWithText("Answered on this device", substring = true).fetchSemanticsNodes().isEmpty())
         rule.onNodeWithContentDescription("Send").performClick()

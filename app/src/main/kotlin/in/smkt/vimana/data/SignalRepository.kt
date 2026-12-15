@@ -191,7 +191,7 @@ class SignalRepository(
 
     /** Adds your own idea (source Manual). Returns 1 when added, or null with the reason. */
     suspend fun addManual(i: ManualIdea): Pair<Long?, String> {
-        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return null to "No HAL lot size is stored. Refresh on the Analysis tab first."
+        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return null to "No HAL lot size is stored. Refresh on the Market tab first."
         val built = ManualIdeas.build(i, MarketKeys.UNDERLYING, lot, clock().toLocalDate(), clock().toInstant(), rules)
         val s = built.getOrNull()
         val (n, dup) = if (s != null) insertManual(listOf(s)) else 0 to (built.exceptionOrNull()?.message ?: "Invalid idea")
@@ -200,7 +200,7 @@ class SignalRepository(
 
     /** Imports ideas from CSV (source Manual). Returns a short summary with any skipped lines. */
     suspend fun importManual(text: String): String {
-        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return "No HAL lot size is stored. Refresh on the Analysis tab first."
+        val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return "No HAL lot size is stored. Refresh on the Market tab first."
         val r = ManualIdeas.parseCsv(text, MarketKeys.UNDERLYING, lot, clock().toLocalDate(), clock().toInstant(), rules)
         val (n, dup) = insertManual(r.signals)
         val skipped = r.errors + listOfNotNull(dup.takeIf { n < r.signals.size })
@@ -353,7 +353,7 @@ class SignalRepository(
     ): Pair<Long?, String> {
         val today = clock().toLocalDate()
         val contract = db.market().latestLotSize(MarketKeys.UNDERLYING)?.let { nearestContract(db.market().allQuoteKeys(), today, it) }
-            ?: return null to "No HAL future is stored. Refresh on the Analysis tab first."
+            ?: return null to "No HAL future is stored. Refresh on the Market tab first."
         val at = clock().toInstant()
         val send = if (option) {
             val strikes = db.derivatives().latestStrikes(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay()).map(::Paise)

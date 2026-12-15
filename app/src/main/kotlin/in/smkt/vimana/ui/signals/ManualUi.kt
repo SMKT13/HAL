@@ -58,7 +58,7 @@ internal fun ManualCard(ui: ManualUi) {
             OutlinedButton({ open = true }, enabled = ui.contract != null) { Text("Add idea") }
             OutlinedButton({ picker.launch(arrayOf("text/*", "text/csv", "text/comma-separated-values")) }) { Text("Import CSV") }
         }
-        if (ui.contract == null) Text("Refresh on the Analysis tab first, so the HAL future is known.", style = MaterialTheme.typography.bodySmall)
+        if (ui.contract == null) Text("Refresh on the Market tab first, so the HAL future is known.", style = MaterialTheme.typography.bodySmall)
     }
     val c = ui.contract
     if (open && c != null) ManualDialog(c, { ui.onAdd(it); open = false }) { open = false }

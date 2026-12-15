@@ -29,7 +29,7 @@ internal fun CapDialog(current: Paise?, onDismiss: () -> Unit, onSave: (Paise?) 
         title = { Text("Monthly loss cap") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("When booked losses this month reach this amount, the Plan tab tells you to stop trading until next month. Optional.")
+                Text("When booked losses this month reach this amount, the Today tab tells you to stop trading until next month. Optional.")
                 Num("Cap ₹", text, Modifier.fillMaxWidth()) { text = it }
             }
         },

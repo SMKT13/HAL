@@ -46,19 +46,22 @@ class ScreenshotTest {
 
     private fun enabled() = System.getProperty("vimana.screenshots") == "true"
 
-    private fun render(theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null) {
+    private fun render(theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null, tap: String? = null) {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
         db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
         val container = AppContainer(app) { db }
         runBlocking { seed(container) }
         rule.setContent { VimanaTheme(theme) { VimanaUi(vimanaViewModelFactory(container)) } }
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Hindustan Aeronautics").fetchSemanticsNodes().isNotEmpty() }
+        // The app opens on Today; other tabs are reached by their bar label.
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Still to recover").fetchSemanticsNodes().isNotEmpty() }
         if (tab != null) { rule.onNodeWithText(tab).performClick(); rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle() }
+        if (tab == "Market") rule.waitUntil(10_000) { rule.onAllNodesWithText("Hindustan Aeronautics").fetchSemanticsNodes().isNotEmpty() }
         if (scrollTo != null) {
             rule.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText(scrollTo))
             rule.waitForIdle()
         }
+        if (tap != null) { rule.onAllNodesWithText(tap, substring = true)[0].performClick(); rule.waitForIdle() }
         rule.mainClock.advanceTimeBy(1000)
         val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         val out = File("build/screenshots").apply { mkdirs() }
@@ -111,7 +114,7 @@ class ScreenshotTest {
         seedSignals(candles, expiry, now)
     }
 
-    /** Signals tab sample: the future's previous day, a chain snapshot and the day's issued signals. */
+    /** Ideas tab sample: the future's previous day, a chain snapshot and the day's issued signals. */
     private suspend fun seedSignals(candles: List<CandleEntity>, expiry: LocalDate, now: Long) {
         val zone = ZoneId.of("Asia/Kolkata")
         val futKey = "HAL:FUTURE:$expiry"
@@ -143,19 +146,20 @@ class ScreenshotTest {
 
     @After fun tearDown() { if (::db.isInitialized) db.close() }
 
-    @Test fun analysisDark() = render(ThemeMode.DARK, "analysis-dark")
-    @Test fun analysisLight() = render(ThemeMode.LIGHT, "analysis-light")
-    @Test fun analysisAmoled() = render(ThemeMode.AMOLED, "analysis-amoled")
+    @Test fun analysisDark() = render(ThemeMode.DARK, "analysis-dark", "Market")
+    @Test fun analysisLight() = render(ThemeMode.LIGHT, "analysis-light", "Market")
+    @Test fun analysisAmoled() = render(ThemeMode.AMOLED, "analysis-amoled", "Market")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
+    @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Portfolio", tap = "HAL FUT")
     @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Portfolio")
-    @Test fun planDark() = render(ThemeMode.DARK, "plan-dark", "Plan")
-    @Test fun planLight() = render(ThemeMode.LIGHT, "plan-light", "Plan")
-    @Test fun planZonesDark() = render(ThemeMode.DARK, "plan-zones-dark", "Plan", scrollTo = "Price zones")
-    @Test fun planSizeDark() = render(ThemeMode.DARK, "plan-size-dark", "Plan", scrollTo = "Explain with Ask Vimana")
-    @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", scrollTo = "Assessment")
-    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", "Plan", scrollTo = "Loss recovery")
+    @Test fun planDark() = render(ThemeMode.DARK, "plan-dark")
+    @Test fun planLight() = render(ThemeMode.LIGHT, "plan-light")
+    @Test fun planZonesDark() = render(ThemeMode.DARK, "plan-zones-dark", scrollTo = "Price zones")
+    @Test fun planSizeDark() = render(ThemeMode.DARK, "plan-size-dark", scrollTo = "Explain with Ask Vimana")
+    @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Assessment")
+    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", scrollTo = "Loss recovery")
     @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask")
     @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
-    @Test fun signalsDark() = render(ThemeMode.DARK, "signals-dark", "Signals")
+    @Test fun signalsDark() = render(ThemeMode.DARK, "signals-dark", "Ideas")
 }
