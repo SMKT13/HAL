@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.ask
 
+import `in`.smkt.vimana.core.ask.AskFacts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.smkt.vimana.AppContainer
@@ -40,6 +41,19 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val portfolio = c.portfolio.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val plans = c.plans.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** What the app holds, so suggestions only offer questions it can answer. */
+    val facts: StateFlow<AskFacts> = kotlinx.coroutines.flow.combine(
+        portfolio, plans, analysis,
+    ) { p, pl, a ->
+        AskFacts(
+            hasPositions = p?.summary?.valuations?.isNotEmpty() == true,
+            hasHedge = p?.hedge != null,
+            lossLeft = (p?.lossRecovery?.remainingRealised?.value ?: 0) > 0,
+            hasPlans = pl?.plans?.isNotEmpty() == true,
+            hasChain = a?.derivatives != null,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AskFacts())
 
     val messages: StateFlow<List<ChatMessageEntity>> = conversationId
         .flatMapLatest { id -> if (id == null) kotlinx.coroutines.flow.flowOf(emptyList()) else c.ask.conversation(id) }

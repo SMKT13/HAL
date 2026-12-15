@@ -184,6 +184,7 @@ class ScreenshotTest {
     @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Assessment")
     @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", scrollTo = "Loss recovery")
     @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask")
+    @Test fun marketFoldedDark() = render(ThemeMode.DARK, "market-folded-dark", "Market", scrollTo = "Shareholding and order book")
     @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
     @Test fun signalsDark() = render(ThemeMode.DARK, "signals-dark", "Ideas")
 }

@@ -32,6 +32,8 @@ import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -161,6 +163,32 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Send").performClick()
         waitForText("Answered on this device")
         assertTrue(rule.onAllNodesWithText("42,480", substring = true).fetchSemanticsNodes().isNotEmpty())
+        assertClickablesLabelled()
+    }
+
+    @Test fun askStarterChipAnswersThenOffersFollowUps() {
+        rule.onNodeWithText("Ask").performClick()
+        // The fixture holds positions, so a question about them is offered and answered from local data.
+        waitForText("What is my open P&L?")
+        rule.onNodeWithText("What is my open P&L?").performScrollTo().performClick()
+        waitForText("Answered on this device")
+        // Follow-ups come from the question just asked, and never repeat it.
+        waitForText("What is my break-even and max loss?")
+        assertTrue(rule.onAllNodesWithText("What is my open P&L?").fetchSemanticsNodes().size == 1) // only the sent bubble
+        assertClickablesLabelled()
+    }
+
+    @Test fun marketCardsFoldAndRememberTheirState() {
+        rule.onNodeWithText("Market").performClick()
+        waitForText("Hindustan Aeronautics")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Defence peers"))
+        val header = androidx.compose.ui.test.hasStateDescription("Collapsed") and hasText("Defence peers")
+        rule.onNode(header).performClick()
+        rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasStateDescription("Expanded") and hasText("Defence peers")).assertExists()
+        val prefs = ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences("vimana_ui", android.content.Context.MODE_PRIVATE)
+        assertTrue(prefs.getBoolean("market.open.Defence peers", false))
         assertClickablesLabelled()
     }
 

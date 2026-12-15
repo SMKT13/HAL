@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0 (2026-12-15): smarter Ask suggestions and folding Market cards
+- Ask opens with "Try asking" questions picked from what the app holds. Questions about your positions, hedge, loss recovery, plans or option chain appear only when that data exists.
+- After each answer, a row of follow-up questions based on what you just asked replaces the fixed list. Questions already asked in the chat are not offered again.
+- Market cards for Futures & options, Fundamentals, Defence peers, Financials, Shareholding and Material developments now fold. Tap a card's title to open or close it. Futures & options and Material developments start open, and the rest start folded. The phone remembers your choice. Overview and Assessment always stay open.
+- Display only: no change to any calculation, stored data or database version.
+
 ## 1.3.0 (2026-12-15): payoff chart with what-if sliders
 - New Payoff screen for all open HAL legs together. Open it from "See payoff and what-if" on Portfolio, in Positions or Risk.
 - The chart shows P&L at expiry across HAL ±20%, with a dashed line for the chosen day before expiry, the current price and breakevens. Above it are max profit, max loss and breakeven.

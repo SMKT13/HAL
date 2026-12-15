@@ -45,24 +45,27 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val peers by vm.peers.collectAsStateWithLifecycle()
     var prefill by remember { mutableStateOf<Prefill?>(null) }
     prefill?.let { p -> PrefillDialog(p, { prefill = null }, vm::addTrade) }
-    LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Hero(a, style, live, connected, marketStatus, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }, myPnl = myPnl) }
-        item { OverviewCard(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
-        item { AssessmentCard(a) }
-        if (a.derivatives != null) item { DerivativesCard(a, { vm.expiry.value = it }) { prefill = it } }
-        if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
-        item(key = "peers") { PeersCard(peers) }
-        if (a.fundamentals.isNotEmpty()) item(key = "financials") { FinancialsCard(a.fundamentals) }
-        item(key = "shareholding") { ShareholdingCard(a.fundamentals) }
-        if (a.news.isNotEmpty()) item { NewsCard(a, vm::setSaved) }
-        // Sections with no data are listed in one line instead of three empty cards.
-        val missing = listOfNotNull(
-            "option chain".takeIf { a.derivatives == null },
-            "fundamentals".takeIf { a.fundamentals.isEmpty() },
-            "news".takeIf { a.news.isEmpty() },
-        )
-        if (missing.isNotEmpty()) item { NotLoadedCard(missing, refreshing, vm::refresh) }
-        item { Spacer(Modifier.height(8.dp)) }
+    val sections = rememberMarketSections()
+    androidx.compose.runtime.CompositionLocalProvider(`in`.smkt.vimana.ui.common.LocalSectionCollapse provides sections) {
+        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Hero(a, style, live, connected, marketStatus, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }, myPnl = myPnl) }
+            item { OverviewCard(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
+            item { AssessmentCard(a) }
+            if (a.derivatives != null) item { DerivativesCard(a, { vm.expiry.value = it }) { prefill = it } }
+            if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
+            item(key = "peers") { PeersCard(peers) }
+            if (a.fundamentals.isNotEmpty()) item(key = "financials") { FinancialsCard(a.fundamentals) }
+            item(key = "shareholding") { ShareholdingCard(a.fundamentals) }
+            if (a.news.isNotEmpty()) item { NewsCard(a, vm::setSaved) }
+            // Sections with no data are listed in one line instead of three empty cards.
+            val missing = listOfNotNull(
+                "option chain".takeIf { a.derivatives == null },
+                "fundamentals".takeIf { a.fundamentals.isEmpty() },
+                "news".takeIf { a.news.isEmpty() },
+            )
+            if (missing.isNotEmpty()) item { NotLoadedCard(missing, refreshing, vm::refresh) }
+            item { Spacer(Modifier.height(8.dp)) }
+        }
     }
 }
 
