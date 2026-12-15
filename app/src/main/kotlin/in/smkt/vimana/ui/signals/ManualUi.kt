@@ -1,7 +1,5 @@
 package `in`.smkt.vimana.ui.signals
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.market.Instrument
@@ -38,15 +35,14 @@ import `in`.smkt.vimana.ui.common.ErrorText
 import androidx.compose.runtime.MutableState
 
 /** Your own ideas for the tracker: typed in, or imported from CSV. [contract] is the nearest HAL future. */
-internal class ManualUi(val contract: Instrument?, val onAdd: (ManualIdea) -> Unit, val onImport: (String) -> Unit)
+internal class ManualUi(
+    val contract: Instrument?, val onAdd: (ManualIdea) -> Unit, val onImport: (String) -> Unit, val onError: (String) -> Unit = {},
+)
 
 @Composable
 internal fun ManualCard(ui: ManualUi) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) context.contentResolver.openInputStream(uri)?.use { ui.onImport(it.readBytes().decodeToString()) }
-    }
+    val picker = `in`.smkt.vimana.ui.common.rememberCsvPicker(onError = ui.onError) { ui.onImport(it) }
     SectionCard("Your own ideas", trailing = "source: Manual") {
         Text(
             "Track ideas of your own with the same rule (fills, T1 trail to T2, charges). They are kept apart from Pre, Live, Post and AI. " +

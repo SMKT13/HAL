@@ -4,9 +4,6 @@ import `in`.smkt.vimana.ui.common.RollingText
 import `in`.smkt.vimana.core.accounting.PositionValuation
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -108,10 +104,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
     var alerting by remember { mutableStateOf<Position?>(null) }
     var rolling by remember { mutableStateOf<Position?>(null) }
     var section by rememberSaveable { mutableStateOf(PortfolioSection.POSITIONS) }
-    val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) context.contentResolver.openInputStream(uri)?.use { vm.import(it.readBytes().decodeToString()) }
-    }
+    val picker = `in`.smkt.vimana.ui.common.rememberCsvPicker(onError = { vm.say(it) }) { vm.import(it) }
 
     Box(Modifier.fillMaxSize()) {
         val s = state

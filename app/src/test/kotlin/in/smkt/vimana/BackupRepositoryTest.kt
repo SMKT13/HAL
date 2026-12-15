@@ -75,6 +75,34 @@ class BackupRepositoryTest {
         assertEquals("market data is not part of a backup but is left alone", 2, db.market().observeQuotes().first().size)
     }
 
+    @Test fun aFileOverTheLimitIsRefusedBeforeItIsAllRead() {
+        val big = java.io.ByteArrayInputStream(ByteArray(2048))
+        val e = runCatching { BackupRepository.readLimited(big, max = 1024) }.exceptionOrNull()
+        assertTrue(e is `in`.smkt.vimana.core.backup.BackupException)
+        assertEquals(10, BackupRepository.readLimited(java.io.ByteArrayInputStream(ByteArray(10)), max = 1024).size)
+    }
+
+    @Test fun restoreClearsALossCapTheBackupDidNotHave() = runTest {
+        val s = SettingsRepository(ApplicationProvider.getApplicationContext())
+        s.setMonthlyLossCap(null); s.setRecoveryTarget(null)
+        portfolio.import(csv)
+        val file = backup.export(pw, "test") // made with the cap and target off
+        s.setMonthlyLossCap(5_000_000); s.setRecoveryTarget(LocalDate.now().plusMonths(6).toEpochDay())
+        backup.restore(backup.read(file, pw).second)
+        assertEquals(null, s.settings.first().monthlyLossCapPaise)
+        assertEquals(null, s.settings.first().recoveryTargetEpochDay)
+    }
+
+    @Test fun settingsFailingAfterTheRecordsSaySoInsteadOfNothingChanged() = runTest {
+        portfolio.import(csv)
+        val file = backup.export(pw, "test")
+        portfolio.void(portfolio.state.first().transactions.first().id, "mistake")
+        backup.settingsWriter = { error("disk full") }
+        val e = runCatching { backup.restore(backup.read(file, pw).second) }.exceptionOrNull()
+        assertTrue(e?.message.orEmpty(), e?.message.orEmpty().startsWith("Records were restored, but settings could not be"))
+        assertEquals("the records themselves were restored", 2, portfolio.state.first().transactions.size)
+    }
+
     @Test fun signalLedgerAndYourTradesSurviveARestore() = runTest {
         val sig = `in`.smkt.vimana.data.db.SignalEntity(ruleVersion = "v3.0", source = "PRE_MARKET", validity = "INTRADAY", underlying = "HAL",
             instrumentType = "FUTURE", expiryEpochDay = expiry.toEpochDay(), strikePaise = null, lotSize = 150, side = "LONG",

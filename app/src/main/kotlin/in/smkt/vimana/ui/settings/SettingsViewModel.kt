@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import `in`.smkt.vimana.core.backup.BackupException
 import `in`.smkt.vimana.data.backup.BackupPreview
+import `in`.smkt.vimana.data.backup.BackupRepository
 import android.content.ContentResolver
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +105,9 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         backupMessage.value = "Reading backup…"
         val pw = password.toCharArray()
         try {
-            val bytes = kotlinx.coroutines.withContext(Dispatchers.IO) { resolver.openInputStream(uri)!!.use { it.readBytes() } }
+            val bytes = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                (resolver.openInputStream(uri) ?: throw BackupException("Could not open the file")).use { BackupRepository.readLimited(it) }
+            }
             restorePreview.value = c.backup.read(bytes, pw)
             backupMessage.value = null
         } catch (e: BackupException) { backupMessage.value = e.message } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
@@ -116,15 +119,18 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         val p = restorePreview.value ?: return@launch
         restorePreview.value = null
         busy.value = true
-        backupMessage.value = try {
-            c.backup.restore(p.second)
-            "Backup restored."
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            "Restore failed and nothing was changed: ${e.javaClass.simpleName}"
-        }
-        busy.value = false
+        try {
+            backupMessage.value = try {
+                c.backup.restore(p.second)
+                "Backup restored."
+            } catch (e: BackupException) {
+                e.message // a partial restore says exactly what was and was not restored
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Restore failed and nothing was changed: ${e.javaClass.simpleName}"
+            }
+        } finally { busy.value = false }
     }
     fun cancelRestore() { restorePreview.value = null }
 

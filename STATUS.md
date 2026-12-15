@@ -7,15 +7,15 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 0.17.0 (versionCode 22) |
+| Version | 1.6.1 (versionCode 51) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
-| Database | Room v4 (auto-migrations 1→2→3→4, tested from v1), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
+| Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
 
 ## Stage progress
 | Stage | State |
 |---|---|
-| 1 Foundation | Done: project, build, encrypted DB, navigation (3 tabs), dark/AMOLED theme, settings |
+| 1 Foundation | Done: project, build, encrypted DB, navigation (5 tabs since 1.1.0: Today, Portfolio, Market, Ideas, Ask), dark/AMOLED theme, settings |
 | 2 Analysis | UI done (chart 1D–1Y candle/line + overlays, assessment, technicals, F&O + chain, fundamentals, news) reading stored data; fed by Upstox since 0.4.0 |
 | 3 Portfolio | Done: transaction entry, CSV import (duplicate-safe), void with audit, historical P&L, positions, expiry settlement, hedge + payoff chart, hedge finder, stress table. Trade plans (immutable SL/T1/T2, linked entry/exit), compliance per plan, journal, performance report (overall/by setup/by strategy), rollover planner. Stage complete |
 | 4 Ask Vimana | Done: on-device engine answering from stored data via the shared engines (prices, technicals, assessment, F&O, fundamentals, news, portfolio, hedge, stress, recovery, plans); Standard and Deep Research modes; optional Gemini (key encrypted on device, model configurable, default gemini-3.8-flash) with per-question consent before any portfolio data is sent, Deep Research uses Google Search grounding with cited sources; falls back to the local answer if Gemini fails; history in the encrypted DB (or cleared when history is off) |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-15, 1.6.1: `:core:test` 281 passed; `:app:testDebugUnitTest` 169 run, 0 failures (18 screenshot tests skipped); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes after three suppressions with reasons and one split function, with the affected tests re-run; release APK versionCode 51 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-12, 0.17.0: `:core:test` 148 passed; `:app:testDebugUnitTest` 58 passed (12 screenshot tests skipped); `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-12, 0.16.0: `:core:test` 148 passed; `:app:testDebugUnitTest` 58 passed (12 screenshot tests skipped); `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-12, 0.15.0: `:core:test` 148 passed; `:app:testDebugUnitTest` 58 passed (12 screenshot tests skipped unless `-Pscreenshots=true`), incl. Portfolio sub-tabs and loss recovery on Plan; `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
@@ -52,6 +53,7 @@ Single authoritative status. Updated after each increment.
 - 1.4.0 Ask suggestions and follow-ups; folding Market cards.
 - 1.5.0 Home screen widget (placing it, resizing, updates on HyperOS).
 - 1.6.0 Motion (rolling figures, ring fill, detail screen slides).
+- 1.6.1 review fixes on the phone: backup restore with settings, CSV import of a large file, the widget after a failed start, and TalkBack on rolling figures.
 - Plan tab on the phone (0.14.0), including with real positions and plans.
 - 0.13.0 install over 0.12.0 on the phone (database v3→v4 migration is covered by the automated migration test).
 - Position removal, trade edit and lifetime loss flows on the phone.
@@ -60,6 +62,23 @@ Single authoritative status. Updated after each increment.
 - Backup and restore on the phone (file picker on HyperOS).
 
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
+
+## Code review (2026-12-15, 1.6.0), fixed in 1.6.1
+Review: https://claude.ai/artifact/QTXz6DSUP1oVf3hGWsPRnJ. No high-severity findings. The owner asked for all of them to be fixed:
+1. The widget could crash the app if the database failed to open. It now shows "Open Vimana to update".
+2. Restore said "nothing changed" if settings failed after the records were saved; it now says the records were restored. Restore also clears a monthly loss cap or target month the backup did not have.
+3. Backup files are capped at 50 MB, read without loading anything larger.
+4. Portfolio chains and daily marks now move to the new day at IST midnight without reopening the app.
+5. CSV import and export no longer run on the main thread; imports over 10 MB are refused.
+6. Payoff "loss left" now takes off the charges already paid to open; closing charges are still not included.
+7. After the nearest expiry, later options keep their time value instead of being settled at intrinsic.
+8. Shares and later futures keep today's price gap to the near future in payoff and in the stress table.
+9. A refresh no longer hides cancellation behind the widget update.
+10. Notifications are marked read when you leave the screen, not when the phone rotates.
+11. Gemini model names are checked (letters, digits, dots, dashes) before any call.
+12. Rolling figures expose only the new value to TalkBack.
+13. The restore spinner no longer stays on if a restore is cancelled.
+14. The recovery target month is checked against the IST month.
 
 ## Code review (2026-12-11, 0.9.1)
 Fixed:
@@ -79,7 +98,6 @@ See docs/AUDIT.md. Fixed: D1 position removal voided completed cycles; D2 lifeti
 ## Known limitations
 - Trade-plan evaluation uses daily candles and treats entry as 09:15 IST, so the entry-day candle (dated 00:00) is excluded: a stop-loss hit on the entry day itself is not seen.
 - A plan's realised P&L comes from FIFO matching across all trades in that instrument; if non-plan trades in the same contract are open at the time, the matched lots may include them.
-- The option-chain query fixes "today" when the app process starts; after midnight with the app left open the chain shown is the one from the previous day until restart.
 - Gemini answers each question on its own (no memory of earlier turns in the conversation).
 - The Analytics token cannot read Upstox holdings, positions or trades from a phone (Upstox requires a static IP for those), so broker sync is not available; trades are recorded by manual entry or CSV import.
 - Live streaming runs only while the app is open; in the background data is as fresh as the last 15-minute refresh. Live mode has no volume, so volume comes from the REST refresh.

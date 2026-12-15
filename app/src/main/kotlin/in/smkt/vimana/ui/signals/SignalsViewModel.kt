@@ -126,7 +126,9 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Imports Manual ideas from CSV text. */
-    fun importManual(text: String) = viewModelScope.launch { message.value = c.signals.importManual(text) }
+    fun importManual(text: String) = viewModelScope.launch {
+        message.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.signals.importManual(text) }
+    }
 
     /**
      * "Took it". Entry time is kept from an earlier record, else now; the exit is stamped now when first given.

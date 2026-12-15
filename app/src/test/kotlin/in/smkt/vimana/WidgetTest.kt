@@ -37,12 +37,16 @@ class WidgetTest {
         app = ApplicationProvider.getApplicationContext()
         db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).allowMainThreadQueries().build()
         c = AppContainer(app) { db }
+        VimanaWidget.containerOf = { c }
         runBlocking {
             db.market().upsertQuotes(listOf(QuoteEntity(MarketKeys.SPOT, 498_035, 490_000, null, null, null, "test",
                 now.minusMinutes(5).toInstant().toEpochMilli())))
         }
     }
-    @After fun tearDown() = db.close()
+    @After fun tearDown() {
+        VimanaWidget.containerOf = { (it.applicationContext as VimanaApp).container }
+        db.close()
+    }
 
     private fun inflate(): View {
         val views = VimanaWidget.render(app, runBlocking { VimanaWidget.text(c, now) })
@@ -74,5 +78,16 @@ class WidgetTest {
         assertTrue(id in ids)
         val view = shadowOf(manager).getViewFor(id)
         assertEquals("4,980.35", view.findViewById<TextView>(R.id.widget_price).text.toString())
+    }
+
+    @Test fun aDatabaseThatCannotOpenShowsOpenTheAppInsteadOfCrashing() {
+        val broken = AppContainer(app) { error("database locked") }
+        VimanaWidget.containerOf = { broken }
+        val manager = AppWidgetManager.getInstance(app)
+        val id = shadowOf(manager).createWidget(VimanaWidget::class.java, R.layout.widget_vimana)
+        runBlocking { VimanaWidget.updateAll(app, broken) } // must not throw
+        val view = shadowOf(manager).getViewFor(id)
+        assertEquals("—", view.findViewById<TextView>(R.id.widget_price).text.toString())
+        assertEquals("Open Vimana to update", view.findViewById<TextView>(R.id.widget_change).text.toString())
     }
 }

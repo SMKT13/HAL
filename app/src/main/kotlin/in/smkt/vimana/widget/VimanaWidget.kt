@@ -17,6 +17,7 @@ import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.widget.Move
 import `in`.smkt.vimana.core.widget.WidgetText
 import `in`.smkt.vimana.core.widget.WidgetTexts
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +46,7 @@ class VimanaWidget : AppWidgetProvider() {
 
         /** Redraws in the background, for callers that cannot wait. Failures are ignored: the widget is display only. */
         fun requestUpdate(context: Context) {
-            scope.launch { runCatching { updateAll(context) } }
+            scope.launch { updateAll(context) }
         }
 
         /** Redraws every placed widget; does nothing when none is placed. */
@@ -55,11 +56,28 @@ class VimanaWidget : AppWidgetProvider() {
             if (ids.isNotEmpty()) push(context, manager, ids, c)
         }
 
-        private fun container(context: Context) = (context.applicationContext as VimanaApp).container
+        /** Where the widget gets the app's data; tests swap in their own so launcher updates use the test database. */
+        @androidx.annotation.VisibleForTesting
+        internal var containerOf: (Context) -> AppContainer = { (it.applicationContext as VimanaApp).container }
+
+        private fun container(context: Context) = containerOf(context)
 
         private suspend fun push(context: Context, manager: AppWidgetManager, ids: IntArray, c: AppContainer = container(context)) {
-            val views = render(context, text(c))
+            val views = render(context, safeText(c))
             ids.forEach { manager.updateAppWidget(it, views) }
+        }
+
+        /**
+         * The widget runs in the background from the launcher, so a failure here must never end the app (for example
+         * a database that cannot be opened). It then shows a plain "open the app" state instead. Cancellation is kept.
+         */
+        @Suppress("TooGenericExceptionCaught", "SwallowedException") // the widget shows the failure as "open the app"
+        suspend fun safeText(c: AppContainer): WidgetText = try {
+            text(c)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            WidgetTexts.unavailable()
         }
 
         /** What the widget shows, from stored data only. */

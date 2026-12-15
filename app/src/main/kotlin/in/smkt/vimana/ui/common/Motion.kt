@@ -27,6 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 
@@ -58,7 +61,10 @@ fun RollingText(
         return
     }
     AnimatedContent(
-        targetState = Rolling(value, text), modifier = modifier, contentAlignment = Alignment.CenterStart, label = "rolling",
+        targetState = Rolling(value, text),
+        // While old and new figures cross, TalkBack should hear only the new one.
+        modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
+        contentAlignment = Alignment.CenterStart, label = "rolling",
         transitionSpec = { roll() },
     ) { s -> Text(s.text, style = style, color = color, fontWeight = fontWeight) }
 }

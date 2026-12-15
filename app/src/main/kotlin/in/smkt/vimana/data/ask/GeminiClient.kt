@@ -33,6 +33,7 @@ class GeminiClient(
     private val http: OkHttpClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).build(),
 ) {
     suspend fun generate(model: String, system: String, prompt: String, webSearch: Boolean, json: Boolean = false): GeminiAnswer = withContext(Dispatchers.IO) {
+        if (!isModelName(model)) throw GeminiException(MODEL_NAME_RULE)
         val k = key() ?: throw GeminiException("No Gemini API key saved")
         val body = buildJsonObject {
             putJsonObject("system_instruction") { putJsonArray("parts") { add(buildJsonObject { put("text", system) }) } }
@@ -67,6 +68,7 @@ class GeminiClient(
      * model does not make a valid key look invalid. Returns null when both are fine.
      */
     suspend fun validate(model: String): String? = withContext(Dispatchers.IO) {
+        if (!isModelName(model)) return@withContext MODEL_NAME_RULE
         val k = key() ?: return@withContext "No Gemini API key entered"
         fun get(path: String): Pair<Int, String> =
             http.newCall(Request.Builder().url("$baseUrl/v1beta/$path").header("x-goog-api-key", k).get().build()).execute().use { it.code to it.body.string() }
@@ -84,6 +86,12 @@ class GeminiClient(
     }
 
     companion object {
+        const val MODEL_NAME_RULE = "Model names use only letters, digits, dots and dashes, for example gemini-3.8-flash"
+        private val MODEL_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
+
+        /** A model name is placed in the request path, so only plain id characters are allowed (no slashes, ? or #). */
+        fun isModelName(m: String) = MODEL_NAME.matches(m)
+
         private const val MAX_ATTEMPTS = 4
         private val RETRYABLE = setOf(429, 500, 502, 503, 504)
         private fun backoff(attempt: Int) = 1500L * (1L shl (attempt - 1)) // 1.5s, 3s, 6s

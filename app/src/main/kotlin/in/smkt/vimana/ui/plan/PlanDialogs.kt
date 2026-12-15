@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.plan
 
+import `in`.smkt.vimana.data.IST
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,7 +47,7 @@ internal fun CapDialog(current: Paise?, onDismiss: () -> Unit, onSave: (Paise?) 
 @Composable
 internal fun TargetDialog(current: LocalDate?, onDismiss: () -> Unit, onSave: (LocalDate?) -> Unit) {
     var text by rememberSaveable { mutableStateOf(current?.let { YearMonth.from(it).toString() } ?: "") }
-    val ym = runCatching { YearMonth.parse(text.trim()) }.getOrNull()?.takeIf { !it.isBefore(YearMonth.now()) }
+    val ym = runCatching { YearMonth.parse(text.trim()) }.getOrNull()?.takeIf { !it.isBefore(YearMonth.now(IST)) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Recovery target") },
