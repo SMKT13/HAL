@@ -36,6 +36,7 @@ import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.SignalsState
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.signals.SignalsViewModel
+import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.EmptyState
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import `in`.smkt.vimana.ui.common.SectionCard
@@ -132,12 +133,15 @@ internal fun CostCard(costPaise: Long, onCost: (Long) -> Unit) {
 @Composable
 internal fun LedgerRow(x: ScoredSignal) {
     val o = x.outcome
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${x.signal.issuedAt.atZone(IST).format(DAY)} · ${x.signal.instrument.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        val net = (o as? Outcome.Closed)?.net
-        Text(net?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: status(o),
-            color = net?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-    }
+    val net = (o as? Outcome.Closed)?.net
+    LabelValue(
+        label = { Text("${x.signal.issuedAt.atZone(IST).format(DAY)} · ${x.signal.instrument.label}", style = MaterialTheme.typography.bodyMedium) },
+        value = {
+            Text(net?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: status(o),
+                color = net?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    )
 }
 
 

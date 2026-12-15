@@ -41,6 +41,7 @@ import `in`.smkt.vimana.core.risk.Bound
 import `in`.smkt.vimana.core.risk.PayoffCurve
 import `in`.smkt.vimana.core.risk.lossLeftAfter
 import `in`.smkt.vimana.ui.Loadable
+import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.EmptyState
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import `in`.smkt.vimana.ui.common.MISSING
@@ -191,12 +192,14 @@ private fun WhatIfCard(
                 steps = (c.daysToExpiry - 1).toInt().coerceAtLeast(0),
                 modifier = Modifier.semantics { contentDescription = "Days from today"; stateDescription = "$daysAhead days" })
         }
-        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-            Text("P&L then, before charges", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f))
-            Text(pnl?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: MISSING,
-                style = MaterialTheme.typography.titleLarge.merge(NumberStyle), fontWeight = FontWeight.Bold, color = pnlColor(pnl))
-        }
+        LabelValue(
+            label = { Text("P&L then, before charges", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            value = {
+                Text(pnl?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: MISSING,
+                    style = MaterialTheme.typography.titleLarge.merge(NumberStyle), fontWeight = FontWeight.Bold, color = pnlColor(pnl))
+            },
+            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        )
         if (pnl != null && remaining.value > 0) {
             Text("If you closed everything then, loss left would be " +
                 "${IndianFormat.rupees(lossLeftAfter(remaining, pnl, c.openCharges), showPaise = false)} before closing charges " +
@@ -208,10 +211,11 @@ private fun WhatIfCard(
 
 @Composable
 private fun SliderRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium.merge(NumberStyle), fontWeight = FontWeight.SemiBold)
-    }
+    LabelValue(
+        label = { Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        value = { Text(value, style = MaterialTheme.typography.bodyMedium.merge(NumberStyle), fontWeight = FontWeight.SemiBold) },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /** P&L for small moves on the chosen day, as tiles. */

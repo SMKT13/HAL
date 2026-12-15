@@ -134,20 +134,23 @@ fun Modifier.missing(isMissing: Boolean): Modifier = if (isMissing) semantics { 
 @Composable
 fun ValueRow(label: String, value: String?, valueColor: Color? = null) {
     // Merged so TalkBack reads "label, value" as one item.
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(
-            value ?: MISSING,
-            style = MaterialTheme.typography.bodyMedium.merge(NumberStyle),
-            fontWeight = FontWeight.Medium,
-            color = when {
-                value == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                valueColor != null -> valueColor
-                else -> MaterialTheme.colorScheme.onSurface
-            },
-            modifier = Modifier.missing(value == null),
-        )
-    }
+    LabelValue(
+        label = { Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        value = {
+            Text(
+                value ?: MISSING,
+                style = MaterialTheme.typography.bodyMedium.merge(NumberStyle),
+                fontWeight = FontWeight.Medium,
+                color = when {
+                    value == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                    valueColor != null -> valueColor
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier.missing(value == null),
+            )
+        },
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+    )
 }
 
 /** Small stat block: caption over a value, optional coloured sub-line. Used in 2-column grids. */

@@ -47,6 +47,21 @@ data class Instrument(
                     "${if (type == InstrumentType.CALL) "CE" else "PE"} ${expiry!!.dayOfMonth} ${expiry.month.name.take(3)}"
         }
 
+    companion object {
+        /** The instrument a [key] names, or null if the key is not one the app writes. Lot size is not in the key. */
+        fun fromKey(key: String): Instrument? = runCatching {
+            val p = key.split(':')
+            Instrument(p[0], InstrumentType.valueOf(p[1]), p.getOrNull(EXPIRY_PART)?.let(LocalDate::parse),
+                p.getOrNull(STRIKE_PART)?.toLong()?.let(::Paise))
+        }.getOrNull()
+
+        private const val EXPIRY_PART = 2
+        private const val STRIKE_PART = 3
+
+        /** A readable name for a stored key ("HAL 4400 PE 29 DEC"), or the key itself if it can't be read. */
+        fun labelOf(key: String): String = fromKey(key)?.label ?: key
+    }
+
     /** Value of one unit at expiry given the underlying settlement price. */
     fun intrinsicAt(underlyingPrice: Paise): Paise = when (type) {
         InstrumentType.EQUITY, InstrumentType.FUTURE -> underlyingPrice

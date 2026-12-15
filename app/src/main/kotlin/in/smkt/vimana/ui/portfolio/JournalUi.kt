@@ -38,6 +38,7 @@ import `in`.smkt.vimana.core.journal.TradeTag
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.RealisedRow
+import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.StatTile
 import `in`.smkt.vimana.ui.common.pnlColor
@@ -158,11 +159,14 @@ private fun CostCard(rows: List<RealisedRow>, tags: Map<Long, Set<TradeTag>>) {
         }
         cost.forEachIndexed { i, c ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {}) {
-                Text(c.tag.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text(IndianFormat.rupees(c.net, showPaise = false, signed = true) + " · ${c.trades}×",
-                    style = MaterialTheme.typography.bodyMedium.merge(NumberStyle), color = pnlColor(c.net))
-            }
+            LabelValue(
+                label = { Text(c.tag.label, style = MaterialTheme.typography.bodyMedium) },
+                value = {
+                    Text(IndianFormat.rupees(c.net, showPaise = false, signed = true) + " · ${c.trades}×",
+                        style = MaterialTheme.typography.bodyMedium.merge(NumberStyle), color = pnlColor(c.net))
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) {},
+            )
         }
         Text("Net of the trades with each tag. A trade with two tags counts in both.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

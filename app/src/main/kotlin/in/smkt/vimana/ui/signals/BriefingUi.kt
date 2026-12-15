@@ -22,6 +22,7 @@ import `in`.smkt.vimana.core.market.DayStatus
 import `in`.smkt.vimana.core.signals.BriefingInputs
 import `in`.smkt.vimana.core.signals.InputItem
 import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.SectionCard
 import java.time.Duration
 import java.time.Instant
@@ -72,11 +73,14 @@ private fun InputRow(item: InputItem, marketOpen: Boolean, now: Instant) {
     var open by rememberSaveable(item.label) { mutableStateOf(false) }
     val stale = marketOpen && item.asOf != null && Duration.between(item.asOf, now) > STALE_QUOTE && item.label in LIVE_INPUTS
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Show formula") { open = !open }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(item.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Text(item.value ?: "Unavailable", style = MaterialTheme.typography.bodyMedium,
-                color = if (item.value == null || stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
-        }
+        LabelValue(
+            label = { Text(item.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            value = {
+                Text(item.value?.let(::keepItemsTogether) ?: "Unavailable", style = MaterialTheme.typography.bodyMedium,
+                    color = if (item.value == null || stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (stale) Text("Stale: older than 15 minutes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         if (open) {
             Text(item.formula, style = MaterialTheme.typography.bodySmall)
@@ -85,6 +89,9 @@ private fun InputRow(item: InputItem, marketOpen: Boolean, now: Instant) {
         }
     }
 }
+
+/** A comma list wraps only between its items, so "HAL 4400 PE 29 DEC +300" is never split across two lines. */
+internal fun keepItemsTogether(v: String): String = v.split(", ").joinToString(", ") { it.replace(' ', '\u00A0') }
 
 private val STALE_QUOTE: Duration = Duration.ofMinutes(15)
 /** Inputs that come from live quotes (daily-bar indicators are not stale intraday). */
