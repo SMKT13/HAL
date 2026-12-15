@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.ui.plan
 
+import androidx.compose.runtime.getValue
+import `in`.smkt.vimana.ui.common.RollingText
+import `in`.smkt.vimana.ui.common.fillIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,7 +73,7 @@ internal fun RecoveryHero(r: PlanningReport, recovery: LossRecovery?) {
                     return@Column
                 }
                 Text("Still to recover", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(rs(g.remainingRealised), style = MaterialTheme.typography.headlineMedium.merge(NumberStyle),
+                RollingText(g.remainingRealised.value, rs(g.remainingRealised), MaterialTheme.typography.headlineMedium.merge(NumberStyle),
                     fontWeight = FontWeight.Bold,
                     color = if (g.remainingRealised.value > 0) MaterialTheme.colorScheme.onSurface else colors.gain)
                 recovery?.takeIf { it.startingLoss.value > 0 }?.let {
@@ -97,12 +100,13 @@ private fun ProgressRing(progress: Double?) {
     val label = progress?.let { "%.1f%%".format(it * PERCENT) } ?: MISSING
     Box(Modifier.size(RING).semantics { contentDescription = progress?.let { "$label recovered" } ?: "No starting loss entered" },
         contentAlignment = Alignment.Center) {
+        val shown by fillIn((progress ?: 0.0).coerceIn(0.0, 1.0).toFloat())
         Canvas(Modifier.size(RING)) {
             val w = RING_STROKE.toPx()
             val d = size.minDimension - w
             val tl = Offset(w / 2, w / 2)
             drawArc(track, 0f, FULL, false, tl, Size(d, d), style = Stroke(w))
-            val sweep = ((progress ?: 0.0).coerceIn(0.0, 1.0) * FULL).toFloat()
+            val sweep = shown * FULL
             if (sweep > 0f) drawArc(colors.gain, START, sweep, false, tl, Size(d, d), style = Stroke(w, cap = StrokeCap.Round))
         }
         Text(label, style = MaterialTheme.typography.titleSmall.merge(NumberStyle), fontWeight = FontWeight.Bold)

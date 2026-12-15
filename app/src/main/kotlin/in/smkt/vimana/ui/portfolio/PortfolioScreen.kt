@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.ui.common.RollingText
 import `in`.smkt.vimana.core.accounting.PositionValuation
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -244,7 +245,7 @@ private fun SummaryCard(p: PortfolioState) {
                 Text("Open P&L", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // With a missing price the total is unknown: show the priced positions only, clearly labelled.
                 val shown = s.openPnl ?: s.pricedOpenPnl.takeIf { s.pricedCount > 0 }
-                Text(shown?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: MISSING,
+                RollingText(shown?.value, shown?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: MISSING,
                     style = MaterialTheme.typography.headlineMedium.merge(NumberStyle), fontWeight = FontWeight.SemiBold,
                     color = if (shown == null) MaterialTheme.colorScheme.onSurfaceVariant else pnlColor(shown),
                     modifier = Modifier.missing(shown == null))
