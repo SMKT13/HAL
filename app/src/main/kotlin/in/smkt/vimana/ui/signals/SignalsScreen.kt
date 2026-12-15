@@ -89,7 +89,7 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
                 BriefingUi(calendar, finding, vm::findLive),
                 DashboardUi(filter, vm::setFilter),
                 AiBriefingUi(aiHistory, aiBusy, aiMsg, aiConsent, aiVm::generate, aiVm::cancelConsent) { item, option -> aiVm.send(item, option) },
-                ManualUi(s.value.contract, vm::addManual, vm::importManual))
+                ManualUi(s.value.contract, vm::addManual, vm::importManual) { vm.message.value = it })
         }
     }
 }

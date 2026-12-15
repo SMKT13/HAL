@@ -31,7 +31,7 @@ class PayoffScreenTest {
     private val put = Instrument("HAL", InstrumentType.PUT, expiry, Paise.of("4400"), 150)
     private val curve = PayoffCurve.of(
         listOf(Leg(fut, 300, Paise.of("4927.35") * 300), Leg(put, 300, Paise.of("29.45") * 300)),
-        Paise.of("4805.20"), mapOf(fut.key to Paise.of("4805.20"), put.key to Paise.of("10.00")), today,
+        Paise.of("4805.20"), mapOf(fut.key to Paise.of("4805.20"), put.key to Paise.of("10.00")), today, Paise.of("500"),
     )!!
 
     @Test fun showsBoundsBreakevenAndLossLeftWhenMovingToExpiry() {
@@ -40,11 +40,12 @@ class PayoffScreenTest {
         rule.onNodeWithText("Unlimited").assertIsDisplayed() // max profit of a long future with a put
         rule.onNodeWithText("4,956.80").assertIsDisplayed() // the single breakeven
         // Price slider to +5% (5045.46), days slider to expiry: exact payoff (5045.46 − 4956.80) × 300 = +26,598.
+        // Loss left = 5,00,000 − (26,598 − 500 paid to open) = 4,73,902.
         rule.onNodeWithContentDescription("Price change").performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
         rule.onNodeWithContentDescription("Days from today").performSemanticsAction(SemanticsActions.SetProgress) { it(18f) }
         rule.onNodeWithText("Expiry (18)").assertIsDisplayed()
         rule.onNodeWithText("+₹26,598").assertIsDisplayed()
-        rule.onNodeWithText("If you closed everything then, loss left would be ₹4,73,402 (now ₹5,00,000).").assertIsDisplayed()
+        rule.onNodeWithText("If you closed everything then, loss left would be ₹4,73,902 before closing charges (now ₹5,00,000).").assertIsDisplayed()
     }
 
     @Test fun withoutAnOptionPriceShowsTheExactExpiryValueAndNoDaysSlider() {

@@ -9,12 +9,13 @@ Package `in.smkt.vimana` · minimum Android 7.0 (API 24) · signed release APKs.
 
 | Tab | Contents |
 |---|---|
-| **Analysis** (default) | Market overview (HAL spot, near futures, Nifty 50, India VIX), live prices while open, price chart 1D–1Y (candles or line, EMA20/50, SMA200, volume), daily Bullish/Neutral/Bearish assessment with facts kept separate from interpretation, technicals (RSI, MACD, EMAs, SMA200, volume, trend, support/resistance, momentum), F&O (basis, OI, PCR, IV, max pain, option chain), fundamentals, top news |
-| **Portfolio** | Summary, positions, transaction entry, CSV import (duplicate-safe), historical P&L, FIFO or weighted-average accounting, hedge analysis and payoff chart, hedge finder, stress test, rollover, recovery price, trade plans (SL/T1/T2) with compliance, journal, performance report |
-| **Plan** | Recovery gap and the pace needed for an optional target month, optional monthly loss cap (off by default), action items from your positions, plans and rules (no stop plan, uncovered short options, adding to a loser, near stop/target, expiry, stale prices), price zones from stored support/resistance restating your rules, and a size check (loss if the stop is hit, plus put premium). Analysis only: nothing is traded |
-| **Ask Vimana** | Questions answered from data stored in the app; Standard and Deep Research modes; optional Gemini |
+| **Today** (home) | Loss left to recover with its ring and pace for an optional target month, optional monthly loss cap (off by default), what needs attention now from your positions, plans and rules, and today's idea from Ideas. Analysis only: nothing is traded |
+| **Portfolio** | Summary and filter chips, expandable position cards (stop and target bar, add, close, edit, remove), transaction entry, CSV import (duplicate-safe), FIFO or weighted-average accounting, hedge and stress, rollover, trade plans with compliance, Payoff screen with what-if sliders, and Journal (P&L calendar, mistake tags, trade history, ledger) |
+| **Market** | HAL spot, near futures, Nifty 50 and India VIX with live prices while open, price chart 1D to 5Y, daily assessment, technicals, F&O and option chains, fundamentals, defence peers, financials, shareholding and news, in cards that fold |
+| **Ideas** | Paper signals (pre-market, live and post-market), AI briefings, your scorecard, dashboard and backtest lab. Paper only |
+| **Ask** | Questions answered from data stored in the app, with suggested questions and follow-ups; Standard and Deep Research modes; optional Gemini |
 
-Header: Notifications and Settings.
+Header: Notifications and Settings. A home screen widget shows the HAL price and the day's change; your P&L appears on it only if you turn that on in Settings.
 
 ## Getting started
 
@@ -44,7 +45,7 @@ date,type,underlying,expiry,strike,side,quantity,price,charges,lot_size,notes,re
 2026-12-01,PE,HAL,2026-12-29,4400,BUY,300,29.45,0,150,,
 ```
 
-Required columns: `date`, `type`, `side`, `quantity`, `price`; column order does not matter. `type` is FUT, CE, PE or EQ; `side` BUY or SELL; quantity in units (not lots). `underlying` defaults to HAL; `charges`, `notes` and `ref` are optional. Rows already imported are skipped, so re-importing the same file is safe.
+Required columns: `date`, `type`, `side`, `quantity`, `price`; column order does not matter. `type` is FUT, CE, PE or EQ; `side` BUY or SELL; quantity in units (not lots). `underlying` defaults to HAL; `charges`, `notes` and `ref` are optional. Files over 10 MB are refused. Rows already imported are skipped, so re-importing the same file is safe.
 
 ## Accounting rules
 

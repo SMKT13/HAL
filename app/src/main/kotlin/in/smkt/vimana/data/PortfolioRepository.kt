@@ -27,9 +27,13 @@ import `in`.smkt.vimana.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import `in`.smkt.vimana.core.accounting.CostMethod
 import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.portfolio.DailyMtm
@@ -45,6 +49,21 @@ import `in`.smkt.vimana.data.db.OptionChainRowEntity
 import `in`.smkt.vimana.data.db.PriceAlertEntity
 
 val IST: ZoneId = ZoneId.of("Asia/Kolkata")
+
+/**
+ * Today's date in IST, emitted now and again just after each midnight, so screens left open overnight move to the
+ * new day (date-bound queries such as the latest option chain and the 30-day P&L window are re-run).
+ */
+fun istDates(now: () -> ZonedDateTime = { ZonedDateTime.now(IST) }): Flow<LocalDate> = flow {
+    while (true) {
+        val t = now()
+        emit(t.toLocalDate())
+        val next = t.toLocalDate().plusDays(1).atStartOfDay(IST)
+        kotlinx.coroutines.delay(java.time.Duration.between(t, next).toMillis() + MIDNIGHT_SLACK_MS)
+    }
+}.distinctUntilChanged()
+
+private const val MIDNIGHT_SLACK_MS = 1_000L
 
 /** Everything the Portfolio screen shows, all derived from the core engines. */
 data class PortfolioState(
@@ -114,20 +133,31 @@ data class ImportOutcome(val added: Int, val duplicates: Int, val errors: List<C
  * Single source of portfolio numbers: every screen observes [state], which is produced by the
  * core engines from stored transactions and cached market data.
  */
-class PortfolioRepository(private val db: VimanaDatabase, private val settings: SettingsRepository) {
+class PortfolioRepository(
+    private val db: VimanaDatabase,
+    private val settings: SettingsRepository,
+    private val dates: Flow<LocalDate> = istDates(),
+) {
 
     private fun today() = LocalDate.now(IST)
+
+    /** The date-bound inputs, re-queried when the date changes. */
+    private data class Dated(val today: LocalDate, val chains: List<OptionChainRowEntity>, val mtm: List<DailyMtmEntity>)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val dated: Flow<Dated> = dates.flatMapLatest { d ->
+        combine(db.derivatives().observeLatestChains(MarketKeys.UNDERLYING, d.toEpochDay()),
+            db.dailyMtm().observeSince(d.minusDays(MTM_DAYS).toEpochDay())) { c, m -> Dated(d, c, m) }
+    }
 
     val state: Flow<PortfolioState> = combine(
         combine(db.transactions().observeActive(), db.priceAlerts().observeActive()) { t, a -> t to a },
         db.adjustments().observeActive(),
         db.market().observeQuotes(),
-        combine(db.derivatives().observeLatestChains(MarketKeys.UNDERLYING, today().toEpochDay()),
-            db.dailyMtm().observeSince(today().minusDays(MTM_DAYS).toEpochDay())) { c, m -> c to m },
+        dated,
         settings.settings,
-    ) { (allTxns, alerts), adjs, quotes, (allChains, mtmRows), s ->
+    ) { (allTxns, alerts), adjs, quotes, (today, allChains, mtmRows), s ->
         val chainRows = allChains.filter { it.expiryEpochDay == allChains.minOfOrNull { r -> r.expiryEpochDay } }
-        val today = today()
         // Sample data never mixes with real positions or totals.
         val (samples, txnRows) = allTxns.partition { it.source == SAMPLE }
         val prices = quotes.associate { it.instrumentKey to Paise(it.lastPaise) }
@@ -141,7 +171,8 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
         )
         val open = summary.valuations.map { it.position }
         val expired = open.filter { p -> p.instrument.expiry?.isBefore(today) == true }
-        val halLegs = open.filter { it.instrument.underlying == MarketKeys.UNDERLYING && it !in expired }.map { Leg.from(it) }
+        val halOpen = open.filter { it.instrument.underlying == MarketKeys.UNDERLYING && it !in expired }
+        val halLegs = halOpen.map { Leg.from(it) }
         val fut = MarketKeys.nearestFuture(quotes, today) { it.instrumentKey }
         val spot = quotes.firstOrNull { it.instrumentKey == MarketKeys.SPOT }
         val under = (fut ?: spot)?.let { Paise(it.lastPaise) }
@@ -153,7 +184,7 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
             underlyingLabel = when { fut != null -> "HAL futures"; spot != null -> "HAL spot"; else -> null },
             hedge = halLegs.takeIf { it.isNotEmpty() }?.let { HedgeAnalysis.of(it, prices) },
             stress = if (halLegs.isNotEmpty() && under != null) StressTest.run(halLegs, under, prices, today) else null,
-            payoff = PayoffCurve.of(halLegs, under, prices, today),
+            payoff = PayoffCurve.of(halLegs, under, prices, today, Paise(halOpen.sumOf { it.openCharges.value })),
             finder = halLegs.takeIf { it.isNotEmpty() }?.let { legs ->
                 HedgeFinder.suggest(legs.filter { it.instrument.type == InstrumentType.FUTURE || it.instrument.type == InstrumentType.EQUITY }, chain)
             },

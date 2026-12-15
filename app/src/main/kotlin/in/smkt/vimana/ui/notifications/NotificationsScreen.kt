@@ -31,8 +31,9 @@ import java.time.format.DateTimeFormatter
 fun NotificationsScreen(factory: ViewModelProvider.Factory) {
     val vm: NotificationsViewModel = viewModel(factory = factory)
     val items by vm.items.collectAsStateWithLifecycle()
-    // Everything shown here counts as read once the screen is left.
-    DisposableEffect(Unit) { onDispose { vm.markAllRead() } }
+    // Everything shown here counts as read once the screen is left; turning the phone is not leaving.
+    val activity = androidx.activity.compose.LocalActivity.current
+    OnLeave(changingConfig = { activity?.isChangingConfigurations == true }, onLeave = vm::markAllRead)
     val fmt = remember { DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.of("Asia/Kolkata")) }
     if (items.isEmpty()) {
         EmptyState(
@@ -61,4 +62,10 @@ fun NotificationsScreen(factory: ViewModelProvider.Factory) {
             }
         }
     }
+}
+
+/** Runs [onLeave] when this leaves the screen, but not when the activity is only being recreated (rotation, theme). */
+@Composable
+internal fun OnLeave(changingConfig: () -> Boolean, onLeave: () -> Unit) {
+    DisposableEffect(Unit) { onDispose { if (!changingConfig()) onLeave() } }
 }

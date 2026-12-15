@@ -9,6 +9,7 @@ import `in`.smkt.vimana.core.backup.BackupException
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.settings.SettingsRepository
 import `in`.smkt.vimana.data.settings.ThemeMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -43,6 +44,24 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
     companion object {
         const val FORMAT = "vimana-backup"
         const val FORMAT_VERSION = 1
+        /** Far above any real backup (records only, no market data); stops a wrong large file from filling memory. */
+        const val MAX_BYTES = 50L * 1024 * 1024
+
+        /** Reads a backup file, refusing anything over [max] bytes before it is all in memory. */
+        fun readLimited(input: java.io.InputStream, max: Long = MAX_BYTES): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(BUFFER)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > max) throw BackupException("This file is too large to be a Vimana backup")
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+        private const val BUFFER = 64 * 1024
         /** Order matters for restore (parents first). */
         val TABLES = listOf(
             "transactions", "realised_adjustments", "trade_plans", "journal_entries", "audit_log", "announcements", "chat_messages",
@@ -132,9 +151,17 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
             })
             w.setTransactionSuccessful()
         } finally { w.endTransaction() }
-        (root["settings"] as? JsonObject)?.let { restoreSettings(it) }
         // Room observers watch these tables; tell them the data changed underneath.
         db.invalidationTracker.refreshVersionsAsync()
+        // Settings live outside the database, so they are written after the records are committed. If that fails,
+        // say plainly that the records were restored and the settings were not, instead of "nothing changed".
+        try {
+            settingsWriter(root["settings"] as? JsonObject ?: JsonObject(emptyMap()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            throw BackupException("Records were restored, but settings could not be: ${e.javaClass.simpleName}. Check them in Settings.", e)
+        }
     }
 
     private fun currentColumns(w: SupportSQLiteDatabase, table: String): Set<String> =
@@ -149,12 +176,17 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         }
     }
 
+    /** Writes the backup's settings; tests replace it to check a failure after the records are committed. */
+    @androidx.annotation.VisibleForTesting
+    internal var settingsWriter: suspend (JsonObject) -> Unit = ::restoreSettings
+
     private suspend fun restoreSettings(s: JsonObject) {
         fun str(k: String) = s[k]?.jsonPrimitive?.contentOrNull
         str("theme")?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } }?.let { settings.setTheme(it) }
         str("costMethod")?.let { v -> CostMethod.entries.firstOrNull { it.name == v } }?.let { settings.setCostMethod(it) }
-        str("monthlyLossCapPaise")?.toLongOrNull()?.let { settings.setMonthlyLossCap(it) }
-        str("recoveryTargetEpochDay")?.toLongOrNull()?.let { settings.setRecoveryTarget(it) }
+        // Absent means off in the backup, so it is cleared here: restore makes the settings match the backup.
+        settings.setMonthlyLossCap(str("monthlyLossCapPaise")?.toLongOrNull())
+        settings.setRecoveryTarget(str("recoveryTargetEpochDay")?.toLongOrNull())
         str("signalCostPaise")?.toLongOrNull()?.let { settings.setSignalCost(it) }
         str("slippageTicks")?.toIntOrNull()?.let { settings.setSlippageTicks(it) }
     }

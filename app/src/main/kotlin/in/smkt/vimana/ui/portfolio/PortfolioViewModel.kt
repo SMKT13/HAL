@@ -135,8 +135,12 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         messages.send(if (c.portfolio.void(id, reason)) "Transaction voided" else "Already voided")
     }
 
+    /** Shows [text] in the snackbar, for example a file that could not be read. */
+    fun say(text: String) = viewModelScope.launch { messages.send(text) }
+
     fun import(text: String) = viewModelScope.launch {
-        val o = c.portfolio.import(text)
+        // Parsing a large file is CPU work: keep it off the screen thread.
+        val o = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.portfolio.import(text) }
         messages.send(buildString {
             append("Imported ${o.added}")
             if (o.duplicates > 0) append(", skipped ${o.duplicates} already imported")

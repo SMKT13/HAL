@@ -141,8 +141,8 @@ class AppContainer(
         )
         val all = errors + followUp
         settings.recordRefresh(up.at.toEpochMilli(), all.joinToString("; ").ifEmpty { null })
-        // Display only; a widget failure must never fail the refresh.
-        runCatching { `in`.smkt.vimana.widget.VimanaWidget.updateAll(app, this) }
+        // Display only: the widget handles its own failures, so this never fails the refresh; cancellation still stops it.
+        `in`.smkt.vimana.widget.VimanaWidget.updateAll(app, this)
         up.copy(errors = all)
     }
 

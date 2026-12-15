@@ -67,6 +67,10 @@ object WidgetTexts {
         "Loss left " + (lossLeft?.let { IndianFormat.rupees(it, showPaise = false) } ?: DASH),
     ).joinToString("  ·  ")
 
+    /** Shown when the app's data could not be read. */
+    fun unavailable(): WidgetText =
+        WidgetText(DASH, "Open Vimana to update", Move.UNKNOWN, "", null, "HAL price unavailable. Open Vimana to update.")
+
     /** True when the stored price is from before today. */
     fun isStale(asOf: ZonedDateTime?, today: LocalDate) = asOf == null || asOf.toLocalDate().isBefore(today)
 

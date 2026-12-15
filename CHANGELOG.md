@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.6.1 (2026-12-15): fixes from the 1.6.0 code review
+- The widget no longer crashes the app if the database can't be opened. It shows "Open Vimana to update" instead.
+- Backup restore: if settings fail after the records are restored, the message now says so instead of "nothing was changed". A loss cap or target month that was off in the backup is now cleared on the phone. Files over 50 MB are refused before they are read. The spinner no longer sticks if a restore is cancelled.
+- Portfolio moves to the new day at midnight (IST) without reopening the app, so an expired option chain and the 30-day P&L window update on their own.
+- CSV import and export run off the main thread, so a large file no longer freezes the screen. Imports over 10 MB are refused.
+- Payoff: "loss left would be" now takes off the charges already paid to open the legs and says it is before closing charges. After the nearest expiry, later options keep their time value. Shares and later futures keep today's price gap to the near future, here and in the stress table, so those figures can move slightly.
+- Notifications are marked read when you leave the screen, not when the phone rotates.
+- Gemini model names are checked (letters, digits, dots and dashes) before any call.
+- TalkBack reads only the new figure while a number rolls.
+- The recovery target month is checked against the IST month.
+- STATUS and README brought up to date (version, database v12, five tabs, widget).
+- No database version change.
+
 ## 1.6.0 (2026-12-15): motion
 - Key figures roll when they change: up when they rise and down when they fall. This applies to the HAL price on Market, open P&L on Portfolio and "Still to recover" on Today. A refresh now shows which way each one moved. Nothing moves while you scrub the chart or when a figure stays the same.
 - The recovery ring on Today fills in when it first appears.

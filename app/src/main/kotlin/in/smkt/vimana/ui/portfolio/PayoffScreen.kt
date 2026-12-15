@@ -93,8 +93,12 @@ internal fun PayoffContent(c: PayoffCurve, remaining: Paise, underlyingLabel: St
                     "Showing expiry only: an option has no market price, so values before expiry cannot be estimated. " +
                         "Refresh on Market.",
                 )
-                if (c.mixedExpiries) add("Your legs expire on different dates; the expiry line assumes one settlement price for all.")
-                add("Charges are not included. Analysis only; nothing is traded.")
+                if (c.mixedExpiries) {
+                    add("Your legs expire on different dates. The expiry line assumes one settlement price for all; the days slider " +
+                        "settles the legs that have expired and keeps the estimated value of the later ones.")
+                }
+                add("P&L is before charges. Loss left takes off the charges already paid to open, not closing charges. " +
+                    "Analysis only; nothing is traded.")
             }
             notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
@@ -194,7 +198,8 @@ private fun WhatIfCard(
                 style = MaterialTheme.typography.titleLarge.merge(NumberStyle), fontWeight = FontWeight.Bold, color = pnlColor(pnl))
         }
         if (pnl != null && remaining.value > 0) {
-            Text("If you closed everything then, loss left would be ${IndianFormat.rupees(lossLeftAfter(remaining, pnl), showPaise = false)} " +
+            Text("If you closed everything then, loss left would be " +
+                "${IndianFormat.rupees(lossLeftAfter(remaining, pnl, c.openCharges), showPaise = false)} before closing charges " +
                 "(now ${IndianFormat.rupees(remaining, showPaise = false)}).",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

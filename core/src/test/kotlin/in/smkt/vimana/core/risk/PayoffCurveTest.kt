@@ -64,4 +64,38 @@ class PayoffCurveTest {
         assertEquals(p("179740"), lossLeftAfter(p("159740"), p("-20000")))
         assertEquals(p("0"), lossLeftAfter(p("159740"), p("200000")))
     }
+
+    @Test fun lossLeftTakesOffTheChargesAlreadyPaidToOpen() {
+        // Review #6: ₹59,740 profit before charges with ₹740 paid to open recovers ₹59,000, not ₹59,740.
+        assertEquals(p("100740"), lossLeftAfter(p("159740"), p("59740"), openCharges = p("740")))
+        val c = PayoffCurve.of(legs, p("4805.20"), prices, today, openCharges = p("740"))!!
+        assertEquals(p("740"), c.openCharges)
+    }
+
+    @Test fun afterTheNearExpiryALaterOptionKeepsItsTimeValue() {
+        // Review #7: near future plus a put two months out. On the future's expiry the put is still alive.
+        val later = EXPIRY.plusMonths(2)
+        val farPut = `in`.smkt.vimana.core.market.Instrument("HAL", `in`.smkt.vimana.core.market.InstrumentType.PUT, later,
+            p("4400"), `in`.smkt.vimana.core.Fixtures.LOT)
+        val book = listOf(Leg(FUT, 300, p("4927.35") * 300), Leg(farPut, 300, p("90.00") * 300))
+        val c = PayoffCurve.of(book, p("4805.20"), mapOf(FUT.key to p("4805.20"), farPut.key to p("85.00")), today)!!
+        assertTrue(c.mixedExpiries)
+        val atNearExpiry = c.on(p("4805.20"), c.daysToExpiry)!!
+        val putIntrinsicOnly = c.atExpiry(p("4805.20")) // the old answer: the put valued at zero intrinsic
+        assertTrue(atNearExpiry > putIntrinsicOnly, "time value kept: $atNearExpiry vs $putIntrinsicOnly")
+        // The futures leg itself settles exactly: (4805.20 − 4927.35) × 300.
+        val futOnly = PayoffCurve.of(listOf(book[0]), p("4805.20"), mapOf(FUT.key to p("4805.20")), today)!!
+        assertEquals(p("-36645"), futOnly.on(p("4805.20"), futOnly.daysToExpiry))
+    }
+
+    @Test fun sharesAndLaterFuturesKeepTodaysGapToTheUnderlying() {
+        // Review #8: shares bought at 4,790 while the near future is 4,805.20 (spot 15.20 below). A 1% move in the
+        // future keeps that gap, so the shares are valued at 4,853.25 − 15.20, not at the future's price.
+        val spot = `in`.smkt.vimana.core.market.Instrument("HAL", `in`.smkt.vimana.core.market.InstrumentType.EQUITY)
+        val shares = listOf(Leg(spot, 100, p("4790") * 100))
+        val m = StressTest.model(shares, p("4805.20"), mapOf(spot.key to p("4790.00")), today)
+        assertEquals(p("4805.20") * 100 - p("4790") * 100 - p("15.20") * 100, m.valueAt(4805.20, 0))
+        // Without a stored price for the leg there is no gap to keep.
+        assertEquals(p("1520"), StressTest.model(shares, p("4805.20"), emptyMap(), today).valueAt(4805.20, 0))
+    }
 }

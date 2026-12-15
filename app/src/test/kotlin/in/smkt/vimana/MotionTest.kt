@@ -25,14 +25,14 @@ class MotionTest {
         MaterialTheme { RollingText(value.longValue, "₹${value.longValue}", MaterialTheme.typography.titleLarge) }
     }
 
-    @Test fun aRiseRollsBothFiguresBrieflyThenSettlesOnTheNewOne() {
+    @Test fun midRollTalkBackHearsOnlyTheNewFigure() {
         show()
         rule.mainClock.autoAdvance = false
         value.longValue = 120
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         rule.mainClock.advanceTimeBy(MID)
-        // Mid-roll both figures are on screen: the old one leaving, the new one arriving.
-        assertEquals(1, rule.onAllNodesWithText("₹100").fetchSemanticsNodes().size)
+        // Both figures are drawn mid-roll, but only the new one is exposed to accessibility services.
+        assertEquals(0, rule.onAllNodesWithText("₹100").fetchSemanticsNodes().size)
         assertEquals(1, rule.onAllNodesWithText("₹120").fetchSemanticsNodes().size)
         rule.mainClock.advanceTimeBy(1_000)
         assertEquals(0, rule.onAllNodesWithText("₹100").fetchSemanticsNodes().size)

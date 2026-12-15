@@ -55,7 +55,7 @@ object StressTest {
         val notes = buildList {
             add("Expiry values are exact settlement payoffs.")
             add("Now and +7 day values are Black-76 estimates at ${"%.2f".format(rate * 100)}% rate with each option's current implied volatility held constant.")
-            add("Futures are assumed to move one-for-one with the underlying.")
+            add("Shares and futures move one-for-one with the underlying, keeping today's price gap to it.")
             if (!theoretical) add("Theoretical values unavailable: at least one option has no usable market price.")
             if (payoff.mixedExpiries) add("Legs expire on different dates; expiry values assume one common settlement price.")
         }
@@ -72,24 +72,30 @@ object StressTest {
         val impliedVols: Map<String, Double?>,
         private val today: LocalDate,
         private val rate: Double,
+        /** Today's price gap of each share or futures leg to the underlying, held fixed (for example next month's carry). */
+        private val basis: Map<String, Double> = emptyMap(),
     ) {
         val theoreticalAvailable: Boolean = impliedVols.values.all { it != null }
 
         fun valueAt(f: Double, daysForward: Long): Paise? {
             if (!theoreticalAvailable) return null
-            var total = Paise.ZERO
-            for (l in legs) {
-                val unit: Paise = when (l.instrument.type) {
-                    InstrumentType.EQUITY, InstrumentType.FUTURE -> Paise.ofRupees(f)
-                    InstrumentType.CALL, InstrumentType.PUT -> {
-                        val years = yearsTo(l.instrument.expiry!!, today.plusDays(daysForward))
-                        Paise.ofRupees(Black76.price(l.instrument.type == InstrumentType.CALL, f, l.instrument.strike!!.rupees, years,
-                            impliedVols[l.instrument.key]!!, rate))
-                    }
+            return legs.fold(Paise.ZERO) { acc, l -> acc + legPnl(l, f, daysForward)!! }
+        }
+
+        /**
+         * P&L of one leg if the underlying is at [f] after [daysForward] days: shares and futures at [f] plus their
+         * basis; options by Black-76. Null for an option with no usable market price.
+         */
+        fun legPnl(l: Leg, f: Double, daysForward: Long): Paise? {
+            val unit: Paise = when (l.instrument.type) {
+                InstrumentType.EQUITY, InstrumentType.FUTURE -> Paise.ofRupees(f + (basis[l.instrument.key] ?: 0.0))
+                InstrumentType.CALL, InstrumentType.PUT -> {
+                    val vol = impliedVols[l.instrument.key] ?: return null
+                    val years = yearsTo(l.instrument.expiry!!, today.plusDays(daysForward))
+                    Paise.ofRupees(Black76.price(l.instrument.type == InstrumentType.CALL, f, l.instrument.strike!!.rupees, years, vol, rate))
                 }
-                total += l.pnlAt(unit)
             }
-            return total
+            return l.pnlAt(unit)
         }
     }
 
@@ -102,7 +108,10 @@ object StressTest {
                 Black76.impliedVol(l.instrument.type == InstrumentType.CALL, it.rupees, f0, l.instrument.strike!!.rupees, years, rate)
             }
         }
-        return Model(legs, ivs, today, rate)
+        val basis = legs.filter { !it.instrument.type.isOption }.mapNotNull { l ->
+            prices[l.instrument.key]?.let { l.instrument.key to (it.rupees - f0) }
+        }.toMap()
+        return Model(legs, ivs, today, rate, basis)
     }
 
     /** Calendar-day time to expiry in years, measured to the 15:30 close on expiry day. */

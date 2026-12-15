@@ -129,6 +129,16 @@ class AskRepositoryTest {
         assertTrue("no generation calls", bodies.isEmpty())
     }
 
+    @Test fun oddModelNamesAreRefusedBeforeAnyCall() = runTest {
+        assertTrue(GeminiClient.isModelName("gemini-3.8-flash"))
+        assertFalse(GeminiClient.isModelName("x/../y"))
+        assertFalse(GeminiClient.isModelName("a?b"))
+        assertFalse(GeminiClient.isModelName(""))
+        val g = GeminiClient(key = { "AIza-test-key-0123456789" }, baseUrl = "http://127.0.0.1:${server.address.port}")
+        assertEquals(GeminiClient.MODEL_NAME_RULE, g.validate("../models"))
+        assertTrue("no calls made", bodies.isEmpty())
+    }
+
     @Test fun geminiFailureFallsBackToLocal() = runTest {
         status = 400
         repo().ask(1, "What is HAL trading at?", AskMode.STANDARD, gemOn, sections, ShareChoice.ASK)
