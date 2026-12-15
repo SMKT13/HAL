@@ -34,6 +34,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
@@ -72,19 +74,40 @@ fun VimanaCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, con
     }
 }
 
+/** Open state of a collapsible card and how to flip it. */
+class SectionCollapse(val open: Boolean, val onToggle: () -> Unit)
+
+/**
+ * Lets a screen make some [SectionCard]s collapsible by title without changing each card. Returns null for a card
+ * that always stays open. Default: every card is fixed open.
+ */
+val LocalSectionCollapse = androidx.compose.runtime.staticCompositionLocalOf<(String) -> SectionCollapse?> { { null } }
+
 @Composable
 fun SectionCard(title: String, modifier: Modifier = Modifier, trailing: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val collapse = LocalSectionCollapse.current(title)
+    val open = collapse?.open ?: true
     VimanaCard(modifier) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val header = if (collapse == null) Modifier else Modifier
+                .clickable(onClickLabel = if (open) "Collapse $title" else "Expand $title", onClick = collapse.onToggle)
+                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            Row(header.heightIn(min = if (collapse == null) 0.dp else 32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
                 trailing?.let {
                     // Bounded so a long caption can never squeeze the title (it once wrapped one letter per line).
                     Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 180.dp))
                 }
+                if (collapse != null) {
+                    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+                    Text("⌄", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp).graphicsLayer { rotationZ = turn }.clearAndSetSemantics {})
+                }
             }
-            content()
+            androidx.compose.animation.AnimatedVisibility(open) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+            }
         }
     }
 }

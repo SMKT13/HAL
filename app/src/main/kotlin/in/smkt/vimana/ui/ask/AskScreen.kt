@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.ask
 
+import `in`.smkt.vimana.core.ask.AskFacts
+import `in`.smkt.vimana.core.ask.AskSuggestions
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -66,14 +68,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.ui.graphics.Color
 
-private val SUGGESTIONS = listOf(
-    "What is HAL trading at?",
-    "What do RSI and MACD say?",
-    "What is the PCR and OI build-up?",
-    "What is my open P&L?",
-    "What is my break-even and max loss?",
-    "What if HAL falls 10%?",
-)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -84,6 +78,7 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val facts by vm.facts.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val prefill by vm.prefill.collectAsStateWithLifecycle()
     LaunchedEffect(prefill) { prefill?.let { input = it; vm.consumePrefill() } }
@@ -106,20 +101,14 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
 
         if (messages.isEmpty()) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("What would you like to know?", style = MaterialTheme.typography.headlineSmall)
-                Text("Ask about HAL, your positions and your hedge. Numbers always come from data stored in the app; when something is missing, Vimana says so.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!settings.geminiConnected) TextButton(onClick = onOpenSettings) { Text("Add a Gemini key in Settings (optional)") }
-            }
+            Welcome(AskSuggestions.starters(facts), settings.geminiConnected, busy, Modifier.weight(1f), onOpenSettings) { vm.send(it) }
         } else {
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(messages, key = { it.id }) { Bubble(it) }
             }
         }
 
-        if (messages.isEmpty() || input.isEmpty()) SuggestionRow(busy) { vm.send(it) }
+        if (messages.isNotEmpty() && input.isEmpty()) FollowUps(messages, facts, busy) { vm.send(it) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -221,12 +210,43 @@ private fun ModeMenu(mode: AskMode, modifier: Modifier, onMode: (AskMode) -> Uni
     }
 }
 
-/** Suggested questions as one horizontal row, so the chat keeps the space. */
+/** Empty chat: what Ask does and questions to start with. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SuggestionRow(busy: Boolean, onAsk: (String) -> Unit) {
+private fun Welcome(
+    starters: List<String>, geminiConnected: Boolean, busy: Boolean, modifier: Modifier,
+    onOpenSettings: () -> Unit, onAsk: (String) -> Unit,
+) {
+    Column(modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("What would you like to know?", style = MaterialTheme.typography.headlineSmall)
+        Text("Ask about HAL, your positions and your hedge. Numbers always come from data stored in the app; when something is missing, Vimana says so.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!geminiConnected) TextButton(onClick = onOpenSettings) { Text("Add a Gemini key in Settings (optional)") }
+        Text("Try asking", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            starters.forEach { q ->
+                SuggestionChip(onClick = { onAsk(q) }, label = { Text(q) }, enabled = !busy)
+            }
+        }
+    }
+}
+
+/** Follow-ups to the last question asked in this chat. */
+@Composable
+private fun FollowUps(messages: List<ChatMessageEntity>, facts: AskFacts, busy: Boolean, onAsk: (String) -> Unit) {
+    val asked = messages.filter { it.role == "USER" }.map { it.text }
+    val last = asked.lastOrNull() ?: return
+    SuggestionRow(AskSuggestions.followUps(last, asked.dropLast(1), facts), busy, onAsk)
+}
+
+/** Follow-up questions to the last one, as one horizontal row so the chat keeps the space. */
+@Composable
+private fun SuggestionRow(questions: List<String>, busy: Boolean, onAsk: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SUGGESTIONS.forEach { q ->
+        questions.forEach { q ->
             SuggestionChip(onClick = { if (!busy) onAsk(q) }, label = { Text(q, maxLines = 1) }, enabled = !busy)
         }
     }
