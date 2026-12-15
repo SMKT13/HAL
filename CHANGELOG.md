@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 (2026-12-15): payoff chart with what-if sliders
+- New Payoff screen for all open HAL legs together. Open it from "See payoff and what-if" on Portfolio, in Positions or Risk.
+- The chart shows P&L at expiry across HAL ±20%, with a dashed line for the chosen day before expiry, the current price and breakevens. Above it are max profit, max loss and breakeven.
+- What-if: move the price slider (±20%) and the days slider (today to expiry) to see P&L then, and how much loss would be left to recover if you closed everything at that point. A strip shows P&L for −5%, −2%, +2% and +5% on the chosen day.
+- At expiry is exact. Before expiry is a Black-76 estimate with current implied volatility held fixed; if an option has no price, only the expiry payoff is shown. Charges are not included.
+- Read only: no change to stored data or database version.
+
 ## 1.2.0 (2026-12-15): journal with P&L calendar and mistake tags
 - Portfolio has a new Journal section, which replaces History. At the top is a month calendar of booked P&L per day, net of charges: green for a winning day and red for a losing one, with a stronger colour for a bigger day. Tap a day to see its trades. Above the calendar are the month's net, win days and charges.
 - Tag any closed trade, for example "No stop-loss", "Late exit", "FOMO entry", "Oversized", "Averaged a loser", "Revenge trade", "Exited too early" or "Followed plan". "What cost you most" adds up the net result of each month's trades by tag, worst first.

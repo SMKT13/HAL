@@ -87,7 +87,7 @@ internal fun bound(b: Bound?) = when (b) {
 enum class PortfolioSection(val label: String) { POSITIONS("Positions"), RISK("Risk"), PLANS("Plans"), JOURNAL("Journal") }
 
 @Composable
-fun PortfolioScreen(factory: ViewModelProvider.Factory) {
+fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit = {}) {
     val vm: PortfolioViewModel = viewModel(factory = factory)
     val state by vm.state.collectAsStateWithLifecycle()
     val plans by vm.plans.collectAsStateWithLifecycle()
@@ -135,15 +135,17 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                                     onPlan = { planning = true },
                                 ))
                             }
+                            if (p.payoff != null) item { PayoffLinkCard(p.payoff, onOpenPayoff) }
                             item { ExposureCard(p) }
                             item { MtmSparklineCard(p.mtmHistory) }
                             item { AlertsCard(p, vm::removeAlert) }
                             item { SamplesCard(p, vm::clearSamples) }
                         }
                         PortfolioSection.RISK -> {
-                            if (listOf(p.hedge, p.stress, p.finder).all { it == null } && p.rollovers.isEmpty()) {
+                            if (listOf(p.hedge, p.stress, p.finder, p.payoff).all { it == null } && p.rollovers.isEmpty()) {
                                 item { SectionCard("Risk") { Note("Hedge, stress test and rollover appear once you hold an open position.") } }
                             }
+                            if (p.payoff != null) item { PayoffLinkCard(p.payoff, onOpenPayoff) }
                             if (p.hedge != null) item { HedgeCard(p) }
                             if (p.finder != null) item { HedgeFinderCard(p) }
                             if (p.stress != null) item { StressCard(p) }

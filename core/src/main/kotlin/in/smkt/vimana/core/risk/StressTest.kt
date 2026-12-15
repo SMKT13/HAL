@@ -43,30 +43,10 @@ object StressTest {
     ): Result {
         val payoff = ExpiryPayoff(legs)
         val f0 = underlyingPrice.rupees
-        val ivs = legs.filter { it.instrument.type.isOption }.associate { l ->
-            val px = prices[l.instrument.key]
-            val years = yearsTo(l.instrument.expiry!!, today)
-            l.instrument.key to px?.let {
-                Black76.impliedVol(l.instrument.type == InstrumentType.CALL, it.rupees, f0, l.instrument.strike!!.rupees, years, rate)
-            }
-        }
-        val theoretical = ivs.values.all { it != null }
-
-        fun valueAt(f: Double, daysForward: Long): Paise? {
-            if (!theoretical) return null
-            var total = Paise.ZERO
-            for (l in legs) {
-                val unit: Paise = when (l.instrument.type) {
-                    InstrumentType.EQUITY, InstrumentType.FUTURE -> Paise.ofRupees(f)
-                    InstrumentType.CALL, InstrumentType.PUT -> {
-                        val years = yearsTo(l.instrument.expiry!!, today.plusDays(daysForward))
-                        Paise.ofRupees(Black76.price(l.instrument.type == InstrumentType.CALL, f, l.instrument.strike!!.rupees, years, ivs[l.instrument.key]!!, rate))
-                    }
-                }
-                total += l.pnlAt(unit)
-            }
-            return total
-        }
+        val model = model(legs, underlyingPrice, prices, today, rate)
+        val ivs = model.impliedVols
+        val theoretical = model.theoreticalAvailable
+        fun valueAt(f: Double, daysForward: Long): Paise? = model.valueAt(f, daysForward)
 
         val rows = moves.map { m ->
             val s = Paise.ofRupees(f0 * (100 + m) / 100.0)
@@ -80,6 +60,49 @@ object StressTest {
             if (payoff.mixedExpiries) add("Legs expire on different dates; expiry values assume one common settlement price.")
         }
         return Result(rows, ivs, theoretical, notes)
+    }
+
+    /**
+     * Black-76 value of [legs] at any underlying price and number of days ahead, with each option's
+     * volatility implied from its current market price and then held fixed (sticky strike).
+     * [valueAt] is null when any option has no usable market price; nothing is guessed.
+     */
+    class Model internal constructor(
+        private val legs: List<Leg>,
+        val impliedVols: Map<String, Double?>,
+        private val today: LocalDate,
+        private val rate: Double,
+    ) {
+        val theoreticalAvailable: Boolean = impliedVols.values.all { it != null }
+
+        fun valueAt(f: Double, daysForward: Long): Paise? {
+            if (!theoreticalAvailable) return null
+            var total = Paise.ZERO
+            for (l in legs) {
+                val unit: Paise = when (l.instrument.type) {
+                    InstrumentType.EQUITY, InstrumentType.FUTURE -> Paise.ofRupees(f)
+                    InstrumentType.CALL, InstrumentType.PUT -> {
+                        val years = yearsTo(l.instrument.expiry!!, today.plusDays(daysForward))
+                        Paise.ofRupees(Black76.price(l.instrument.type == InstrumentType.CALL, f, l.instrument.strike!!.rupees, years,
+                            impliedVols[l.instrument.key]!!, rate))
+                    }
+                }
+                total += l.pnlAt(unit)
+            }
+            return total
+        }
+    }
+
+    fun model(legs: List<Leg>, underlyingPrice: Paise, prices: Map<String, Paise>, today: LocalDate, rate: Double = DEFAULT_RATE): Model {
+        val f0 = underlyingPrice.rupees
+        val ivs = legs.filter { it.instrument.type.isOption }.associate { l ->
+            val px = prices[l.instrument.key]
+            val years = yearsTo(l.instrument.expiry!!, today)
+            l.instrument.key to px?.let {
+                Black76.impliedVol(l.instrument.type == InstrumentType.CALL, it.rupees, f0, l.instrument.strike!!.rupees, years, rate)
+            }
+        }
+        return Model(legs, ivs, today, rate)
     }
 
     /** Calendar-day time to expiry in years, measured to the 15:30 close on expiry day. */
