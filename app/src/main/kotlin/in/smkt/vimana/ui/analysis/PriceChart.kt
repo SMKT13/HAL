@@ -114,9 +114,10 @@ fun PriceChart(
                 addPath(line)
                 lineTo(x(n - 1), priceH); lineTo(x(0), priceH); close()
             }
-            // Aurora: accent gradient line with a soft glow fill; direction is still shown by the coloured change text.
-            drawPath(fill, Brush.verticalGradient(listOf(colors.accent.copy(alpha = 0.30f), colors.accent.copy(alpha = 0f)), endY = priceH))
-            drawPath(line, Brush.horizontalGradient(listOf(colors.accent2, colors.accent)),
+            // Line takes the period's direction (green up, red down), with a faint fill; the change text carries the sign too.
+            val dir = if (model.candles.last().close >= model.candles.first().close) gain else loss
+            drawPath(fill, Brush.verticalGradient(listOf(dir.copy(alpha = 0.16f), dir.copy(alpha = 0f)), endY = priceH))
+            drawPath(line, dir,
                 style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
 

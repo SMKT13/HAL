@@ -49,14 +49,14 @@ class PolishTest {
     @Test fun tabletShowsNavigationRail() {
         showApp()
         rule.onNodeWithTag("tab_rail").assertIsDisplayed()
-        rule.onNodeWithText("Signals").assertIsDisplayed()
+        rule.onNodeWithText("Ideas").assertIsDisplayed()
     }
 
     @Config(qualifiers = "w411dp-h891dp")
     @Test fun phoneKeepsBottomBar() {
         showApp()
         assertTrue(rule.onAllNodesWithTag("tab_rail").fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithText("Signals").assertIsDisplayed()
+        rule.onNodeWithText("Ideas").assertIsDisplayed()
     }
 
     @Test fun errorTextIsAPoliteLiveRegion() {

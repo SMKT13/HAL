@@ -1,5 +1,15 @@
 package `in`.smkt.vimana.ui.common
 
+import androidx.compose.foundation.layout.heightIn
+
+import androidx.compose.foundation.selection.selectableGroup
+
+import androidx.compose.foundation.border
+
+import androidx.compose.foundation.layout.FlowRow
+
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -50,10 +60,10 @@ import androidx.compose.ui.text.style.TextAlign
 /** Card container: hairline border on light themes, tonal fill on dark ones. */
 @Composable
 fun VimanaCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    // Frosted card: translucent fill over the Aurora backdrop with a hairline border.
+    // Flat card: one step lighter than the ground; a hairline border only where the theme sets one (light).
     val v = LocalVimanaColors.current
     val colors = CardDefaults.cardColors(containerColor = v.cardFill, contentColor = MaterialTheme.colorScheme.onSurface)
-    val border = BorderStroke(1.dp, v.cardBorder)
+    val border = if (v.cardBorder.alpha > 0f) BorderStroke(1.dp, v.cardBorder) else null
     val elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     if (onClick != null) {
         Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = colors, border = border, elevation = elevation, content = content)
@@ -196,31 +206,34 @@ fun LoadingSkeleton(modifier: Modifier = Modifier) {
     }
 }
 
-/** Primary call to action with the Aurora accent gradient. */
+/** Primary call to action: solid accent, dark text, pill shape. */
 @Composable
 fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, leading: String? = null) {
     val v = LocalVimanaColors.current
     Row(
         modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(v.accentBrush)
+            .clip(CircleShape)
+            .background(v.accent)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        leading?.let { Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.clearAndSetSemantics {}) }
-        Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        val on = MaterialTheme.colorScheme.onPrimary
+        leading?.let { Text(it, color = on, style = MaterialTheme.typography.titleMedium, modifier = Modifier.clearAndSetSemantics {}) }
+        Text(text, color = on, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     }
 }
 
-/** Pill-shaped segmented selector (sub-tabs, ranges). */
+/** Filter chips (sub-sections, ranges): the selected one is filled, the rest outlined. Wraps if they do not fit. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> PillTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
-    val v = LocalVimanaColors.current
-    Row(
-        modifier.fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    val scheme = MaterialTheme.colorScheme
+    FlowRow(
+        modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items.forEach { item ->
             val on = item == selected
@@ -228,13 +241,14 @@ fun <T> PillTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
                 label(item),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (on) scheme.surface else scheme.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.weight(1f).clip(CircleShape)
-                    .then(if (on) Modifier.background(v.accentBrush) else Modifier)
+                modifier = Modifier.clip(CircleShape)
+                    .then(if (on) Modifier.background(scheme.onSurface) else Modifier.border(1.dp, scheme.outline, CircleShape))
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(item) })
-                    .padding(vertical = 9.dp),
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
     }

@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.planning.PlanningReport
 import java.time.LocalDate
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.db.QuoteEntity
 
 class PlanViewModel(private val c: AppContainer) : ViewModel() {
     /** HAL lot size from the latest Upstox option chain; null until one is stored. NSE revises lot sizes. */
@@ -22,6 +24,16 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
         .map<PlanningReport, Loadable<PlanningReport>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    /** Latest stored HAL spot quote, for the price row on Today. Read only; Today never refreshes on its own. */
+    val spot: StateFlow<QuoteEntity?> = c.database.market().observeQuotes()
+        .map { q -> q.firstOrNull { it.instrumentKey == MarketKeys.SPOT } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Today's paper idea as the Ideas tab last stored it. Read only: opening Today runs no signal check. */
+    val idea: StateFlow<TodayIdea?> = c.signals.state
+        .map { TodayIdea.from(it, LocalDate.now(IST)) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setMonthlyLossCap(paise: Long?) = viewModelScope.launch { c.settings.setMonthlyLossCap(paise) }
     fun setRecoveryTarget(date: LocalDate?) = viewModelScope.launch { c.settings.setRecoveryTarget(date?.toEpochDay()) }

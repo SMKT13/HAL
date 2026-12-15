@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (2026-12-15): calmer look and a Today home screen
+- New look: flat dark cards on a near-black ground with one green accent, in place of the glowing navy and cyan. Light and AMOLED themes follow the same style. The price chart line is green when the period is up and red when it is down.
+- Tabs are now Today, Portfolio, Market, Ideas and Ask. Plan became Today and is the screen the app opens on. Analysis is now Market and Signals is now Ideas. Nothing was removed.
+- Today opens with a ring showing how much of your lifetime loss is recovered, the amount still to recover and the loss cap left this month. Then the HAL price, what needs your attention, and today's paper idea. Tap the price for Market or the idea for Ideas. Opening Today does not check for a new idea on its own.
+- Portfolio positions now open in place when tapped. If a trade plan exists, a bar shows where the price sits between its stop and first target. You also see delta, days to expiry and whether a plan is set, with buttons for Alert (or Add plan), Manage and Roll. Manage opens the same position sheet as before (add, close, edit, remove).
+- Portfolio sections and chart ranges are now chips.
+- No change to any calculation, stored data or database version.
+
 ## 1.0.2 (2026-12-14): fixes from an outside audit
 - Privacy (H1): an AI briefing sent your open positions inside its market data even when you chose "Without positions". Positions now go only in the portfolio section, which is sent only with your consent. A regression test goes through the real briefing builder and checks the request sent to Gemini.
 - Tracker (H2): a signal still open at contract expiry never closed, because an expired contract gets no later prices. That blocked every later signal of the same kind. Scoring now uses today's date, so an open trade closes at the last bar on expiry day once that day has passed.

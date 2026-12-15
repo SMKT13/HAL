@@ -12,6 +12,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Text
@@ -55,12 +56,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 
-/** The primary destinations. Plan was added with the owner's approval (2026-12-12); do not add more without approval. */
+/**
+ * The primary destinations, in bar order. The owner approved the 2026-12-15 redesign: Plan became Today (the home
+ * screen), Analysis became Market and Signals became Ideas. Routes are unchanged. Do not add more without approval.
+ */
 enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int) {
-    ANALYSIS("analysis", "Analysis", R.drawable.ic_analysis),
+    PLAN("plan", "Today", R.drawable.ic_today),
     PORTFOLIO("portfolio", "Portfolio", R.drawable.ic_portfolio),
-    PLAN("plan", "Plan", R.drawable.ic_plan),
-    SIGNALS("signals", "Signals", R.drawable.ic_signals),
+    ANALYSIS("analysis", "Market", R.drawable.ic_analysis),
+    SIGNALS("signals", "Ideas", R.drawable.ic_signals),
     ASK("ask", "Ask", R.drawable.ic_ask),
 }
 
@@ -87,7 +91,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
     }
     val isSelected: (Tab) -> Boolean = { tab -> entry?.destination?.hierarchy?.any { it.route == tab.route } == true }
 
-    // Aurora backdrop behind every screen; bars and cards are drawn over it.
+    // Solid ground behind every screen; bars and cards are drawn over it.
     Box(
         Modifier.fillMaxSize().background(LocalVimanaColors.current.backdrop),
     ) {
@@ -124,7 +128,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         },
         bottomBar = {
             if (onTab && !wide) Column {
-                HorizontalDivider(color = LocalVimanaColors.current.cardBorder)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 NavigationBar(containerColor = LocalVimanaColors.current.barFill, tonalElevation = 0.dp) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
@@ -132,6 +136,11 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
                         onClick = { goTo(tab) },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
                         label = { Text(tab.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        ),
                     )
                 }
             } }
@@ -140,7 +149,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         Row(Modifier.padding(padding)) {
         if (onTab && wide) TabRail(isSelected, goTo)
         NavHost(
-            nav, startDestination = Tab.ANALYSIS.route, modifier = Modifier.weight(1f),
+            nav, startDestination = Tab.PLAN.route, modifier = Modifier.weight(1f),
             enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
             exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
         ) {
@@ -148,13 +157,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory) }
             composable(Tab.SIGNALS.route) { SignalsScreen(factory) }
             composable(Tab.PLAN.route) {
-                PlanScreen(factory, onExplain = {
-                    nav.navigate(Tab.ASK.route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                })
+                PlanScreen(factory, onExplain = { goTo(Tab.ASK) }, onOpen = { goTo(it) })
             }
             composable(Tab.ASK.route) { AskScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(SETTINGS) { SettingsScreen(factory) }
@@ -166,6 +169,9 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
 }
 
 private val RAIL_MIN_WIDTH = 600.dp
+
+/** Tabs whose title carries the small HAL price; Today and Market show the price themselves. */
+private val TICKER_TABS = setOf<Tab?>(Tab.PORTFOLIO, Tab.SIGNALS, Tab.ASK)
 
 @Composable
 private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
@@ -184,14 +190,14 @@ private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
     }
 }
 
-/** Tab name, with a small HAL price line on tabs other than Analysis (which shows the price itself). */
+/** Tab name, with a small HAL price line on tabs other than Today and Market (which show the price themselves). */
 @Composable
 private fun TopTitle(route: String?, spot: QuoteEntity?) {
     val tab = Tab.entries.firstOrNull { it.route == route }
     val title = when (route) { SETTINGS -> "Settings"; NOTIFICATIONS -> "Notifications"; else -> tab?.label ?: "Vimana" }
     Column {
         Text(title, fontWeight = FontWeight.SemiBold)
-        if (tab != null && tab != Tab.ANALYSIS && spot != null) {
+        if (tab in TICKER_TABS && spot != null) {
             val last = Paise(spot.lastPaise)
             val pct = spot.previousClosePaise?.takeIf { it != 0L }?.let { (spot.lastPaise - it) * 100.0 / it }
             Text(

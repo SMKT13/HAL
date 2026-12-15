@@ -54,6 +54,8 @@ import `in`.smkt.vimana.core.planning.Severity
 import `in`.smkt.vimana.core.planning.StopRisk
 import `in`.smkt.vimana.core.strategy.Direction
 import `in`.smkt.vimana.ui.Loadable
+import `in`.smkt.vimana.ui.Tab
+import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.ui.plan.PlanViewModel
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import `in`.smkt.vimana.ui.common.Pill
@@ -76,15 +78,17 @@ import androidx.compose.material3.LinearProgressIndicator
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
 private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy")
 
-const val EXPLAIN_QUESTION = "Explain my Plan tab: how far I am from recovering my lifetime loss, which action items matter most for my " +
+const val EXPLAIN_QUESTION = "Explain my Today tab: how far I am from recovering my lifetime loss, which action items matter most for my " +
     "open positions and trade plans, and what HAL's support and resistance mean for them."
 
 @Composable
-fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit) {
+fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen: (Tab) -> Unit = {}) {
     val vm: PlanViewModel = viewModel(factory = factory)
     val state by vm.report.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val liveLot by vm.lotSize.collectAsStateWithLifecycle()
+    val spot by vm.spot.collectAsStateWithLifecycle()
+    val idea by vm.idea.collectAsStateWithLifecycle()
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
     var settingLoss by rememberSaveable { mutableStateOf(false) }
@@ -107,6 +111,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit) {
                 onExplain = { vm.prefillAsk(EXPLAIN_QUESTION); onExplain() },
                 liveLot = liveLot,
                 events = st?.summary?.realisedEvents.orEmpty(),
+                top = TodayTop(spot, idea, onOpen),
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -140,14 +145,17 @@ fun PlanContent(
     onExplain: () -> Unit,
     events: List<RealisedEvent> = emptyList(),
     liveLot: Int? = null,
+    top: TodayTop? = null,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { RecoveryStrip(r, recovery) }
+        item { RecoveryHero(r, recovery) }
+        top?.let { t -> item { SpotRow(t.spot) { t.onOpen(Tab.ANALYSIS) } } }
         item { ActionsCard(r.actions) }
+        top?.let { t -> item { TodayIdeaCard(t.idea) { t.onOpen(Tab.SIGNALS) } } }
         item { TodayCard(r, onEditCap) }
         if (recovery != null) item {
             RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false, events = events) { PaceRows(r, onEditTarget) }
@@ -162,42 +170,6 @@ fun PlanContent(
         item {
             Text("Analysis and your own rules, from stored data. Not advice; nothing is traded.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** One glance: what is left, how far along, and the pace needed if a target is set. */
-@Composable
-private fun RecoveryStrip(r: PlanningReport, recovery: LossRecovery?) {
-    val colors = LocalVimanaColors.current
-    val g = r.gap
-    VimanaCard {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (g.goalReached) {
-                Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
-                return@Column
-            }
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                Column(Modifier.weight(1f)) {
-                    Text("Still to recover", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(rs(g.remainingRealised), style = MaterialTheme.typography.headlineSmall.merge(NumberStyle),
-                        color = if (g.remainingRealised.value > 0) colors.loss else colors.gain)
-                }
-                g.neededPerMonth?.let {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("Needed per month", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(rs(it), style = MaterialTheme.typography.titleMedium.merge(NumberStyle))
-                    }
-                }
-            }
-            recovery?.progress?.let { pr ->
-                LinearProgressIndicator(
-                    progress = { pr.toFloat() }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(MaterialTheme.shapes.small),
-                    color = colors.gain, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
-                )
-                Text("${"%.1f".format(pr * 100)}% recovered" + when (g.onPace) { true -> " · on pace"; false -> " · behind pace"; null -> "" },
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
         }
     }
 }
@@ -222,7 +194,7 @@ private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit) {
 private fun TodayCard(r: PlanningReport, onEditCap: () -> Unit) {
     val colors = LocalVimanaColors.current
     val guard = r.guard
-    SectionCard("Today", trailing = "Market: ${r.session.label}") {
+    SectionCard("This month", trailing = "Market: ${r.session.label}") {
         if (guard.status == GuardStatus.HIT) {
             VimanaCard {
                 Text("Stop trading this month", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.loss)
@@ -240,7 +212,7 @@ private fun TodayCard(r: PlanningReport, onEditCap: () -> Unit) {
 @Composable
 private fun ActionsCard(items: List<ActionItem>) {
     val colors = LocalVimanaColors.current
-    SectionCard("Action items", trailing = if (items.isEmpty()) null else "${items.size}") {
+    SectionCard("Needs your attention", trailing = if (items.isEmpty()) null else "${items.size}") {
         if (items.isEmpty()) {
             Text("Nothing needs attention from your positions, plans and rules right now.", style = MaterialTheme.typography.bodyMedium)
         }
@@ -313,7 +285,7 @@ private fun SizeCheckCard(liveLot: Int?) {
         }
         Text(
             when {
-                liveLot == null -> "Lot size not loaded yet. Refresh on Analysis, or type it."
+                liveLot == null -> "Lot size not loaded yet. Refresh on Market, or type it."
                 lotSize == liveLot.toString() -> "Lot size $liveLot, from Upstox."
                 else -> "Upstox lot size is $liveLot; you entered your own."
             },
@@ -362,3 +334,6 @@ internal fun Num(label: String, value: String, modifier: Modifier, decimal: Bool
     OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number))
 
+
+/** Today-only rows above the plan cards: HAL price and today's idea, each opening its tab. */
+class TodayTop(val spot: QuoteEntity?, val idea: TodayIdea?, val onOpen: (Tab) -> Unit)

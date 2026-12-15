@@ -21,7 +21,7 @@ Single authoritative status. Updated after each increment.
 | 4 Ask Vimana | Done: on-device engine answering from stored data via the shared engines (prices, technicals, assessment, F&O, fundamentals, news, portfolio, hedge, stress, recovery, plans); Standard and Deep Research modes; optional Gemini (key encrypted on device, model configurable, default gemini-3.8-flash) with per-question consent before any portfolio data is sent, Deep Research uses Google Search grounding with cited sources; falls back to the local answer if Gemini fails; history in the encrypted DB (or cleared when history is off) |
 | 5 Upstox | REST done with a read-only Analytics token entered in Settings (Keystore-encrypted): instrument lookup, quotes (spot, futures, Nifty, VIX), 5m/30m/daily candles, option chain (nearest + held expiries), fundamentals, news. Manual refresh plus WorkManager every 15 min, weekdays 09:00–15:45 IST. Backup source (0.7.0, owner's choice): NSE's official MCP servers (mcp.nseindia.in, no login) supply delayed HAL/Nifty/VIX quotes and daily history only when Upstox has no token or its quotes/daily part fails; labelled "NSE (delayed)", never overwrite newer data. Live streaming (0.8.0): Upstox Market Data Feed V3 over WebSocket in ltpc mode for HAL spot, two nearest futures, Nifty and VIX while the app is on screen during 09:00–15:45 IST; hand-written protobuf decoder for MarketDataFeed.proto; ticks batched into quotes once a second as "Upstox live"; reconnects with backoff, stops on 401/403 |
 | 6 QA | Backup/restore done (0.6.0): password-protected file (PBKDF2-SHA256 310k → AES-256-GCM, header authenticated) of transactions, historical P&L, plans, journal, audit log, news, Ask history and theme/cost method; never tokens or keys; restore previews counts, needs confirmation, is all-or-nothing and audited. 0.9.0: lint clean, accessibility pass (labelled controls, chart descriptions, merged label/value rows, headings), Robolectric Compose screen tests. Real TalkBack and other devices untested (no emulator) |
-| Plan tab (0.14.0) | Done: fourth tab approved by the owner on 2026-12-12. `core/planning/PlanningEngine` (recovery gap and pace, monthly loss cap guard, rule-based action items, price zones, loss at stop); settings for cap and target month (DataStore, in backups); Explain hands a question to Ask without sending |
+| Today tab (was Plan, 0.14.0; renamed and made the home screen in 1.1.0) | Done: fourth tab approved by the owner on 2026-12-12; 1.1.0 redesign approved 2026-12-15 (tabs Today, Portfolio, Market, Ideas, Ask). `core/planning/PlanningEngine` (recovery gap and pace, monthly loss cap guard, rule-based action items, price zones, loss at stop); settings for cap and target month (DataStore, in backups); Explain hands a question to Ask without sending |
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
@@ -46,7 +46,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
-- 0.15.0–0.17.0 layout and Aurora look on the phone.
+- 1.1.0 calm look, Today home and expandable position cards on the phone.
 - Plan tab on the phone (0.14.0), including with real positions and plans.
 - 0.13.0 install over 0.12.0 on the phone (database v3→v4 migration is covered by the automated migration test).
 - Position removal, trade edit and lifetime loss flows on the phone.

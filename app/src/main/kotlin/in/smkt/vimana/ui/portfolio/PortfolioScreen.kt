@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.core.accounting.PositionValuation
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -127,7 +128,12 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                         PortfolioSection.POSITIONS -> {
                             item { SummaryCard(p) }
                             if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
-                            item { PositionsCard(p, onOpen = { acting = it }) }
+                            item {
+                                PositionsCard(p, plans?.plans.orEmpty(), PositionActions(
+                                    onManage = { acting = it }, onAlert = { alerting = it }, onRoll = { rolling = it },
+                                    onPlan = { planning = true },
+                                ))
+                            }
                             item { ExposureCard(p) }
                             item { MtmSparklineCard(p.mtmHistory) }
                             item { AlertsCard(p, vm::removeAlert) }
@@ -267,40 +273,55 @@ private fun SummaryCard(p: PortfolioState) {
 }
 
 @Composable
-private fun PositionsCard(p: PortfolioState, onOpen: (Position) -> Unit) {
+private fun PositionsCard(p: PortfolioState, plans: List<PlanView>, actions: PositionActions) {
     SectionCard("Positions", trailing = p.summary.valuations.size.takeIf { it > 0 }?.let { "$it open" }) {
         if (p.summary.valuations.isEmpty()) { Note("No open positions."); return@SectionCard }
-        Note("Tap a position to add, close, edit or remove.")
-        val colors = LocalVimanaColors.current
+        Note("Tap a position for its stop, target and actions.")
+        var open by rememberSaveable { mutableStateOf<String?>(null) }
         p.summary.valuations.forEachIndexed { i, v ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             val pos = v.position
-            val lots = kotlin.math.abs(pos.netQty).toDouble() / pos.instrument.lotSize
-            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                .clickable(onClickLabel = "Manage position") { onOpen(pos) }
-                .padding(vertical = 6.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill(if (pos.isLong) "Long" else "Short", if (pos.isLong) colors.gain else colors.loss, if (pos.isLong) colors.gainSoft else colors.lossSoft)
-                        Text(pos.instrument.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                    }
-                    Text(
-                        "${kotlin.math.abs(pos.netQty)} qty · ${"%.2f".format(lots).trimEnd('0').trimEnd('.')} ${if (lots == 1.0) "lot" else "lots"}" +
-                            " · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
-                        style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    LegLine(p, pos.instrument.key)
-                    if (pos.openCharges.value != 0L) {
-                        Text("Charges ${rs(pos.openCharges)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(v.unrealisedGross?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "Unpriced",
-                        style = MaterialTheme.typography.titleSmall.merge(NumberStyle),
-                        color = if (v.unrealisedGross == null) colors.stale else pnlColor(v.unrealisedGross))
-                    Text("LTP ${px(v.price) ?: "–"}", style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            val key = pos.instrument.key
+            val isOpen = open == key
+            PositionRow(p, v, isOpen) { open = if (isOpen) null else key }
+            ExpandArea(isOpen) {
+                PositionExpanded(pos, v.price, p.legs.firstOrNull { it.position.instrument.key == key }?.delta,
+                    planFor(pos, plans), p.today, actions)
             }
+        }
+    }
+}
+
+/** One position's summary line; tapping it opens or closes the card. */
+@Composable
+private fun PositionRow(p: PortfolioState, v: PositionValuation, isOpen: Boolean, onToggle: () -> Unit) {
+    val colors = LocalVimanaColors.current
+    val pos = v.position
+    val key = pos.instrument.key
+    val lots = kotlin.math.abs(pos.netQty).toDouble() / pos.instrument.lotSize
+    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+        .expandToggle(isOpen, onToggle)
+        .padding(vertical = 6.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(if (pos.isLong) "Long" else "Short", if (pos.isLong) colors.gain else colors.loss, if (pos.isLong) colors.gainSoft else colors.lossSoft)
+                Text(pos.instrument.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            }
+            Text(
+                "${kotlin.math.abs(pos.netQty)} qty · ${"%.2f".format(lots).trimEnd('0').trimEnd('.')} ${if (lots == 1.0) "lot" else "lots"}" +
+                    " · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
+                style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LegLine(p, key)
+            if (pos.openCharges.value != 0L) {
+                Text("Charges ${rs(pos.openCharges)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(v.unrealisedGross?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "Unpriced",
+                style = MaterialTheme.typography.titleSmall.merge(NumberStyle),
+                color = if (v.unrealisedGross == null) colors.stale else pnlColor(v.unrealisedGross))
+            Text("LTP ${px(v.price) ?: "–"}", style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
