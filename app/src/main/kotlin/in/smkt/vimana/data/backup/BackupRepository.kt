@@ -46,14 +46,14 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         /** Order matters for restore (parents first). */
         val TABLES = listOf(
             "transactions", "realised_adjustments", "trade_plans", "journal_entries", "audit_log", "announcements", "chat_messages",
-            "signals", "signal_takes", "price_alerts", "fee_schedule", "daily_mtm", "ai_briefings",
+            "signals", "signal_takes", "price_alerts", "fee_schedule", "daily_mtm", "ai_briefings", "trade_tags",
         )
         val LABELS = mapOf(
             "transactions" to "Transactions", "realised_adjustments" to "Historical P&L entries", "trade_plans" to "Trade plans",
             "journal_entries" to "Journal notes", "audit_log" to "Audit entries", "announcements" to "News items", "chat_messages" to "Ask Vimana messages",
             "signals" to "Signal ledger", "signal_takes" to "Your signal trades",
             "price_alerts" to "Price alerts", "fee_schedule" to "Charge rates", "daily_mtm" to "Daily P&L history",
-            "ai_briefings" to "AI briefings",
+            "ai_briefings" to "AI briefings", "trade_tags" to "Journal tags",
         )
     }
 

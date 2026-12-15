@@ -94,6 +94,17 @@ class BackupRepositoryTest {
         assertEquals(509000L, db.signalTakes().active(id).single().exitPaise)
     }
 
+    @Test fun journalTagsSurviveARestore() = runTest {
+        db.tradeTags().setWithAudit(42, "NO_STOP", true, 1)
+        db.tradeTags().setWithAudit(42, "FOMO", true, 2)
+        val file = backup.export(pw, "test")
+        db.openHelper.writableDatabase.execSQL("DELETE FROM trade_tags")
+        val (preview, root) = backup.read(file, pw)
+        assertEquals(2, preview.counts["trade_tags"])
+        backup.restore(root)
+        assertEquals(setOf("NO_STOP", "FOMO"), db.tradeTags().observeAll().first().map { it.tag }.toSet())
+    }
+
     @Test fun priceAlertsChargeRatesAndSlippageSurviveARestore() = runTest {
         val alertId = db.priceAlerts().save(`in`.smkt.vimana.data.db.PriceAlertEntity(legKey = "HAL:FUTURE:$expiry", underlying = "HAL",
             watchKey = "NSE_EQ|HAL", direction = "BELOW", levelPaise = 480000, note = "stop", legQuantityAtCreate = 150, createdAtMillis = 0), null, 1)

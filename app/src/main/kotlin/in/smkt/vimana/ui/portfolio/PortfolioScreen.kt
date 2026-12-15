@@ -84,13 +84,14 @@ internal fun bound(b: Bound?) = when (b) {
 }
 
 /** Sub-sections of the Portfolio tab, so it is no longer one long scroll. */
-enum class PortfolioSection(val label: String) { POSITIONS("Positions"), RISK("Risk"), PLANS("Plans"), HISTORY("History") }
+enum class PortfolioSection(val label: String) { POSITIONS("Positions"), RISK("Risk"), PLANS("Plans"), JOURNAL("Journal") }
 
 @Composable
 fun PortfolioScreen(factory: ViewModelProvider.Factory) {
     val vm: PortfolioViewModel = viewModel(factory = factory)
     val state by vm.state.collectAsStateWithLifecycle()
     val plans by vm.plans.collectAsStateWithLifecycle()
+    val tags by vm.tags.collectAsStateWithLifecycle()
     var planning by rememberSaveable { mutableStateOf(false) }
     var exiting by remember { mutableStateOf<PlanView?>(null) }
     var noting by remember { mutableStateOf<PlanView?>(null) }
@@ -152,7 +153,9 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory) {
                             item { PlansCard(plans, onNew = { planning = true }, onExit = { exiting = it }, onNote = { noting = it }) }
                             item { PerformanceCard(plans) }
                         }
-                        PortfolioSection.HISTORY -> {
+                        PortfolioSection.JOURNAL -> {
+                            item { JournalSection(p.realised, tags, p.today, vm::setTag) }
+                            // Full records (realised ledger and every trade) sit under the journal, as History did before.
                             item { RealisedCard(p) }
                             item { HistoryCard(p.transactions, onVoid = { voiding = it }, onEdit = { editing = it }, onAdjust = { adjusting = true }) }
                         }
