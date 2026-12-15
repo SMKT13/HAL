@@ -1,5 +1,14 @@
 package `in`.smkt.vimana.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import `in`.smkt.vimana.ui.common.Motion
+import `in`.smkt.vimana.ui.common.reduceMotion
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,6 +80,23 @@ enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int)
 
 private const val SETTINGS = "settings"
 private const val PAYOFF = "payoff"
+private val DETAIL = setOf(SETTINGS, PAYOFF, NOTIFICATIONS)
+private const val FADE_IN = 180
+private const val FADE_OUT = 120
+private const val SLIDE_PARTS = 3
+
+/** A detail screen slides in from the side by a third of the width; anything else cross-fades. None when motion is off. */
+private fun enterFor(route: String?, still: Boolean): EnterTransition = when {
+    still -> EnterTransition.None
+    route in DETAIL -> slideInHorizontally(tween(Motion.ROLL)) { it / SLIDE_PARTS } + fadeIn(tween(FADE_IN))
+    else -> fadeIn(tween(FADE_IN))
+}
+
+private fun exitFor(route: String?, still: Boolean): ExitTransition = when {
+    still -> ExitTransition.None
+    route in DETAIL -> slideOutHorizontally(tween(Motion.ROLL)) { it / SLIDE_PARTS } + fadeOut(tween(FADE_OUT))
+    else -> fadeOut(tween(FADE_OUT))
+}
 private const val NOTIFICATIONS = "notifications"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -150,10 +176,14 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
     ) { padding ->
         Row(Modifier.padding(padding)) {
         if (onTab && wide) TabRail(isSelected, goTo)
+        val still = reduceMotion()
         NavHost(
             nav, startDestination = Tab.PLAN.route, modifier = Modifier.weight(1f),
-            enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
-            exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
+            // Tabs cross-fade; detail screens (Settings, Payoff, Notifications) slide in from the side and back out.
+            enterTransition = { enterFor(targetState.destination.route, still) },
+            exitTransition = { exitFor(null, still) },
+            popEnterTransition = { enterFor(null, still) },
+            popExitTransition = { exitFor(initialState.destination.route, still) },
         ) {
             composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
             composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory, onOpenPayoff = { nav.navigate(PAYOFF) }) }

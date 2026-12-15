@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0 (2026-12-15): motion
+- Key figures roll when they change: up when they rise and down when they fall. This applies to the HAL price on Market, open P&L on Portfolio and "Still to recover" on Today. A refresh now shows which way each one moved. Nothing moves while you scrub the chart or when a figure stays the same.
+- The recovery ring on Today fills in when it first appears.
+- Settings, Payoff and Notifications slide in from the side and slide back out. Tabs still cross-fade.
+- If "Remove animations" is turned on in the phone's settings, all of this is skipped and changes show at once.
+- Display only: no change to any calculation, stored data or database version.
+
 ## 1.5.0 (2026-12-15): home screen widget
 - New Vimana widget for the home screen. It shows the HAL price, the day's change in green or red, and when the price was stored. If the price is from an earlier day, the widget shows that date. Tap the widget to open Vimana.
 - To add today's P&L and loss left, turn on Settings → "Show my P&L on the home screen widget". It's off by default, because anyone who sees your home screen can read the widget.

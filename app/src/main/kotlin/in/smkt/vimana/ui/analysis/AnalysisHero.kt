@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.analysis
 
+import `in`.smkt.vimana.ui.common.RollingText
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.border
@@ -97,7 +98,8 @@ internal fun Hero(
         } else {
             priceText = null; changeText = null; changeValue = null; caption = "No price yet. Tap Refresh below."
         }
-        Text(priceText ?: "Price unavailable", style = if (priceText != null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
+        RollingText(spot?.lastPaise, priceText ?: "Price unavailable",
+            style = if (priceText != null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
             color = if (priceText != null) MaterialTheme.colorScheme.onSurface else colors.stale)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             changeText?.let { Text(it, style = MaterialTheme.typography.titleSmall.merge(NumberStyle), color = signColor(changeValue)) }

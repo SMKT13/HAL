@@ -51,6 +51,7 @@ Single authoritative status. Updated after each increment.
 - 1.3.0 Payoff screen and what-if sliders.
 - 1.4.0 Ask suggestions and follow-ups; folding Market cards.
 - 1.5.0 Home screen widget (placing it, resizing, updates on HyperOS).
+- 1.6.0 Motion (rolling figures, ring fill, detail screen slides).
 - Plan tab on the phone (0.14.0), including with real positions and plans.
 - 0.13.0 install over 0.12.0 on the phone (database v3→v4 migration is covered by the automated migration test).
 - Position removal, trade edit and lifetime loss flows on the phone.
