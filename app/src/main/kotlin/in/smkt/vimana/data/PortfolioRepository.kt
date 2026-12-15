@@ -38,6 +38,7 @@ import `in`.smkt.vimana.core.portfolio.LegAlerts
 import `in`.smkt.vimana.core.portfolio.LegView
 import `in`.smkt.vimana.core.portfolio.MtmHistory
 import `in`.smkt.vimana.core.portfolio.RealisedLedger
+import `in`.smkt.vimana.core.risk.PayoffCurve
 import `in`.smkt.vimana.core.portfolio.RealisedRow
 import `in`.smkt.vimana.data.db.DailyMtmEntity
 import `in`.smkt.vimana.data.db.OptionChainRowEntity
@@ -54,6 +55,8 @@ data class PortfolioState(
     val underlyingLabel: String?,
     val hedge: HedgeAnalysis?,
     val stress: StressTest.Result?,
+    /** HAL book payoff (expiry and before) around [underlyingPrice]; null with no open HAL legs or no price. */
+    val payoff: PayoffCurve? = null,
     val finder: HedgeFinder.Result?,
     val recovery: List<Paise>,
     /** Progress towards zero lifetime loss. */
@@ -150,6 +153,7 @@ class PortfolioRepository(private val db: VimanaDatabase, private val settings: 
             underlyingLabel = when { fut != null -> "HAL futures"; spot != null -> "HAL spot"; else -> null },
             hedge = halLegs.takeIf { it.isNotEmpty() }?.let { HedgeAnalysis.of(it, prices) },
             stress = if (halLegs.isNotEmpty() && under != null) StressTest.run(halLegs, under, prices, today) else null,
+            payoff = PayoffCurve.of(halLegs, under, prices, today),
             finder = halLegs.takeIf { it.isNotEmpty() }?.let { legs ->
                 HedgeFinder.suggest(legs.filter { it.instrument.type == InstrumentType.FUTURE || it.instrument.type == InstrumentType.EQUITY }, chain)
             },

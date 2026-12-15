@@ -35,6 +35,7 @@ import `in`.smkt.vimana.R
 import `in`.smkt.vimana.ui.analysis.AnalysisScreen
 import `in`.smkt.vimana.ui.ask.AskScreen
 import `in`.smkt.vimana.ui.notifications.NotificationsScreen
+import `in`.smkt.vimana.ui.portfolio.PayoffScreen
 import `in`.smkt.vimana.ui.portfolio.PortfolioScreen
 import `in`.smkt.vimana.ui.settings.SettingsScreen
 import `in`.smkt.vimana.core.money.IndianFormat
@@ -69,6 +70,7 @@ enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int)
 }
 
 private const val SETTINGS = "settings"
+private const val PAYOFF = "payoff"
 private const val NOTIFICATIONS = "notifications"
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,7 +156,8 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
         ) {
             composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
-            composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory) }
+            composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory, onOpenPayoff = { nav.navigate(PAYOFF) }) }
+            composable(PAYOFF) { PayoffScreen(factory) }
             composable(Tab.SIGNALS.route) { SignalsScreen(factory) }
             composable(Tab.PLAN.route) {
                 PlanScreen(factory, onExplain = { goTo(Tab.ASK) }, onOpen = { goTo(it) })
@@ -194,7 +197,7 @@ private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
 @Composable
 private fun TopTitle(route: String?, spot: QuoteEntity?) {
     val tab = Tab.entries.firstOrNull { it.route == route }
-    val title = when (route) { SETTINGS -> "Settings"; NOTIFICATIONS -> "Notifications"; else -> tab?.label ?: "Vimana" }
+    val title = when (route) { SETTINGS -> "Settings"; PAYOFF -> "Payoff"; NOTIFICATIONS -> "Notifications"; else -> tab?.label ?: "Vimana" }
     Column {
         Text(title, fontWeight = FontWeight.SemiBold)
         if (tab in TICKER_TABS && spot != null) {

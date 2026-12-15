@@ -156,6 +156,7 @@ class ScreenshotTest {
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
     @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Portfolio", tap = "HAL FUT")
+    @Test fun payoffDark() = render(ThemeMode.DARK, "payoff-dark", "Portfolio", scrollTo = "See payoff and what-if", tap = "See payoff and what-if")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Portfolio", tap = "Journal", extra = ::seedJournal)
 
