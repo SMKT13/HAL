@@ -132,8 +132,11 @@ class ScreensTest {
         waitForText("Hedge")
         rule.onNodeWithText("Plans").performClick()
         waitForText("Trade plans")
-        rule.onNodeWithText("History").performClick()
-        waitForText("Trade history")
+        rule.onNodeWithText("Journal").performClick()
+        waitForText("P&L calendar")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("What cost you most"))
+        // The full records that used to be under History are at the bottom of Journal.
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Trade history"))
         assertClickablesLabelled()
     }
 

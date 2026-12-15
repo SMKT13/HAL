@@ -21,6 +21,7 @@ import `in`.smkt.vimana.ui.VimanaUi
 import `in`.smkt.vimana.ui.vimanaViewModelFactory
 import `in`.smkt.vimana.ui.theme.VimanaTheme
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -46,12 +47,15 @@ class ScreenshotTest {
 
     private fun enabled() = System.getProperty("vimana.screenshots") == "true"
 
-    private fun render(theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null, tap: String? = null) {
+    private fun render(
+        theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null, tap: String? = null,
+        extra: suspend (AppContainer) -> Unit = {},
+    ) {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
         db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
         val container = AppContainer(app) { db }
-        runBlocking { seed(container) }
+        runBlocking { seed(container); extra(container) }
         rule.setContent { VimanaTheme(theme) { VimanaUi(vimanaViewModelFactory(container)) } }
         // The app opens on Today; other tabs are reached by their bar label.
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Still to recover").fetchSemanticsNodes().isNotEmpty() }
@@ -152,6 +156,25 @@ class ScreenshotTest {
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
     @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Portfolio", tap = "HAL FUT")
+    @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
+    @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Portfolio", tap = "Journal", extra = ::seedJournal)
+
+    /** A few more round trips last month, two of them tagged, so the calendar and costs have something to show. */
+    private suspend fun seedJournal(c: AppContainer) {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val m = LocalDate.now(zone).minusMonths(1)
+        val exp = LocalDate.now(zone).plusMonths(1).withDayOfMonth(25)
+        val days = listOf(9 to (4650 to 4700), 12 to (4700 to 4620), 13 to (4610 to 4630), 16 to (4640 to 4560), 20 to (4570 to 4655))
+        c.portfolio.import("date,type,expiry,strike,side,quantity,price,lot_size,charges\n" + days.joinToString("\n") { (d, px) ->
+            "${m.withDayOfMonth(d)},FUT,$exp,,BUY,150,${px.first},150,60\n${m.withDayOfMonth(d)},FUT,$exp,,SELL,150,${px.second},150,60"
+        })
+        val closes = c.database.transactions().observeActive().first().filter { it.side == "SELL" && it.expiryEpochDay == exp.toEpochDay() }
+            .sortedBy { it.tradeEpochDay }
+        c.database.tradeTags().setWithAudit(closes[1].id, "NO_STOP", true, 1)
+        c.database.tradeTags().setWithAudit(closes[3].id, "NO_STOP", true, 1)
+        c.database.tradeTags().setWithAudit(closes[3].id, "AVERAGED_LOSER", true, 1)
+        c.database.tradeTags().setWithAudit(closes[4].id, "FOLLOWED_PLAN", true, 1)
+    }
     @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Portfolio")
     @Test fun planDark() = render(ThemeMode.DARK, "plan-dark")
     @Test fun planLight() = render(ThemeMode.LIGHT, "plan-light")

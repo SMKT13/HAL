@@ -198,4 +198,34 @@ class PortfolioRepositoryTest {
         val audits = db.audit().observeAll().first().filter { it.entity == "adjustment" && it.entityId == id && it.action == "VOID" }
         assertEquals(listOf("Entered twice"), audits.map { it.detail })
     }
+
+    @Test fun tagsAreAuditedIgnoreDuplicatesAndNeverChangePnl() = runTest {
+        repo.import(csv)
+        val before = repo.state.first().summary
+        val fut = db.transactions().observeActive().first().first { it.instrumentType == "FUTURE" }
+        val tags = db.tradeTags()
+        assertTrue(tags.setWithAudit(fut.id, "NO_STOP", true, 1L))
+        assertEquals(false, tags.setWithAudit(fut.id, "NO_STOP", true, 2L)) // already there: no change, no audit
+        assertTrue(tags.setWithAudit(fut.id, "FOMO", true, 3L))
+        assertEquals(setOf("NO_STOP", "FOMO"), tags.observeAll().first().map { it.tag }.toSet())
+        assertTrue(tags.setWithAudit(fut.id, "FOMO", false, 4L))
+        assertEquals(false, tags.setWithAudit(fut.id, "FOMO", false, 5L))
+        assertEquals(listOf("NO_STOP"), tags.observeAll().first().map { it.tag })
+        val audit = db.audit().observeAll().first().filter { it.entity == "trade_tag" }
+        assertEquals(listOf("TAG", "TAG", "UNTAG"), audit.sortedBy { it.atMillis }.map { it.action })
+        val after = repo.state.first().summary
+        assertEquals(before.lifetimeRealised, after.lifetimeRealised)
+        assertEquals(before.valuations.map { it.position }, after.valuations.map { it.position })
+    }
+
+    @Test fun editingATradeKeepsItsTagsOnTheCorrectedTrade() = runTest {
+        repo.import(csv)
+        val fut = db.transactions().observeActive().first().first { it.instrumentType == "FUTURE" }
+        db.tradeTags().setWithAudit(fut.id, "LATE_EXIT", true, 1L)
+        val corrected = `in`.smkt.vimana.ui.portfolio.draftFor(fut).copy(price = "4900").validate()
+            as `in`.smkt.vimana.core.portfolio.TransactionDraft.Result.Ok
+        val newId = repo.edit(fut.id, corrected.transaction, "wrong price")
+        val rows = db.tradeTags().observeAll().first()
+        assertTrue(rows.any { it.txnId == newId && it.tag == "LATE_EXIT" })
+    }
 }

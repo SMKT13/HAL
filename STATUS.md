@@ -47,6 +47,7 @@ Single authoritative status. Updated after each increment.
 
 ## Not yet verified
 - 1.1.0 calm look, Today home and expandable position cards on the phone.
+- 1.2.0 Journal (P&L calendar, trade tags) and the v11→v12 upgrade on the phone (covered by an automated migration test).
 - Plan tab on the phone (0.14.0), including with real positions and plans.
 - 0.13.0 install over 0.12.0 on the phone (database v3→v4 migration is covered by the automated migration test).
 - Position removal, trade edit and lifetime loss flows on the phone.

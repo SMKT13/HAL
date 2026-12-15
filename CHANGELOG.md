@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (2026-12-15): journal with P&L calendar and mistake tags
+- Portfolio has a new Journal section, which replaces History. At the top is a month calendar of booked P&L per day, net of charges: green for a winning day and red for a losing one, with a stronger colour for a bigger day. Tap a day to see its trades. Above the calendar are the month's net, win days and charges.
+- Tag any closed trade, for example "No stop-loss", "Late exit", "FOMO entry", "Oversized", "Averaged a loser", "Revenge trade", "Exited too early" or "Followed plan". "What cost you most" adds up the net result of each month's trades by tag, worst first.
+- Tags are notes only. They never change any P&L, and each one added or removed is written to the audit log. Editing a trade keeps its tags. Tags are included in backups.
+- The realised ledger and full trade history are now at the bottom of Journal.
+- The database moves to version 12, which adds one new empty table. Existing data is unchanged. A phone on 1.2.0 can't go back to 1.1.0 without restoring a backup.
+
 ## 1.1.0 (2026-12-15): calmer look and a Today home screen
 - New look: flat dark cards on a near-black ground with one green accent, in place of the glowing navy and cyan. Light and AMOLED themes follow the same style. The price chart line is green when the period is up and red when it is down.
 - Tabs are now Today, Portfolio, Market, Ideas and Ask. Plan became Today and is the screen the app opens on. Analysis is now Market and Signals is now Ideas. Nothing was removed.

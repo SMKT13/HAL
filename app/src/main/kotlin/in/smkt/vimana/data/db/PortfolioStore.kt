@@ -84,6 +84,18 @@ data class JournalEntryEntity(
     val text: String,
 )
 
+/**
+ * A journal tag on a closing trade (schema v12). One row per trade and tag. Tags are notes about
+ * behaviour: they never change any P&L. Tag names are core TradeTag names.
+ */
+@Entity(tableName = "trade_tags", indices = [Index(value = ["txnId", "tag"], unique = true)])
+data class TradeTagEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val txnId: Long,
+    val tag: String,
+    val createdAtMillis: Long,
+)
+
 @Entity(tableName = "audit_log", indices = [Index("entity", "entityId")])
 data class AuditEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -191,6 +203,8 @@ interface TransactionDao {
         audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = oldId, action = "VOID", detail = "Edited: $reason"))
         // Keeps the original's place among same-day trades.
         val id = insert(replacement.copy(orderKey = old.orderKey ?: old.id))
+        // Journal tags follow the corrected trade, so editing a price never drops them.
+        copyTags(oldId, id)
         audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "CREATE",
             detail = "Replaces #$oldId: ${replacement.side} ${replacement.quantity} ${replacement.instrumentKey} @ ${replacement.pricePaise}p"))
         return id
@@ -209,6 +223,9 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun byId(id: Long): TransactionEntity?
+
+    @Query("INSERT OR IGNORE INTO trade_tags (txnId, tag, createdAtMillis) SELECT :newId, tag, createdAtMillis FROM trade_tags WHERE txnId = :oldId")
+    suspend fun copyTags(oldId: Long, newId: Long)
 
     @Query("SELECT * FROM transactions WHERE instrumentKey = :key AND voided = 0")
     suspend fun activeFor(key: String): List<TransactionEntity>
@@ -262,6 +279,30 @@ interface JournalDao {
 
     @Insert
     suspend fun insert(e: JournalEntryEntity): Long
+}
+
+@Dao
+interface TradeTagDao {
+    @Query("SELECT * FROM trade_tags ORDER BY txnId, tag")
+    fun observeAll(): Flow<List<TradeTagEntity>>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insert(t: TradeTagEntity): Long
+
+    @Query("DELETE FROM trade_tags WHERE txnId = :txnId AND tag = :tag")
+    suspend fun delete(txnId: Long, tag: String): Int
+
+    @Insert
+    suspend fun audit(e: AuditEntryEntity): Long
+
+    /** Adds or removes one tag with its audit record, in one transaction. Returns true if anything changed. */
+    @Transaction
+    suspend fun setWithAudit(txnId: Long, tag: String, on: Boolean, atMillis: Long): Boolean {
+        val changed = if (on) insert(TradeTagEntity(txnId = txnId, tag = tag, createdAtMillis = atMillis)) != -1L else delete(txnId, tag) == 1
+        if (changed) audit(AuditEntryEntity(atMillis = atMillis, entity = "trade_tag", entityId = txnId,
+            action = if (on) "TAG" else "UNTAG", detail = tag))
+        return changed
+    }
 }
 
 @Dao

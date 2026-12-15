@@ -47,4 +47,17 @@ class MigrationTest {
             assertEquals(1, c.getInt(1))
         }
     }
+
+    @Test fun v11ToV12KeepsTradesAndAddsAnEmptyTagTableThatRejectsDuplicates() {
+        helper.createDatabase("migration-12", 11).apply {
+            execSQL("INSERT INTO realised_adjustments (epochDay, amountPaise, note, createdAtMillis, voided) VALUES (20800, -50000000, 'Carried-forward loss', 1, 0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("migration-12", 12, true, *VimanaDatabase.MIGRATIONS)
+        db.query("SELECT amountPaise FROM realised_adjustments").use { c -> c.moveToFirst(); assertEquals(-50000000L, c.getLong(0)) }
+        db.query("SELECT COUNT(*) FROM trade_tags").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+        db.execSQL("INSERT INTO trade_tags (txnId, tag, createdAtMillis) VALUES (7, 'NO_STOP', 1)")
+        db.execSQL("INSERT OR IGNORE INTO trade_tags (txnId, tag, createdAtMillis) VALUES (7, 'NO_STOP', 2)")
+        db.query("SELECT COUNT(*) FROM trade_tags").use { c -> c.moveToFirst(); assertEquals(1, c.getInt(0)) }
+    }
 }

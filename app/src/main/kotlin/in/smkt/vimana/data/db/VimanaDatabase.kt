@@ -15,6 +15,7 @@ import androidx.room.migration.Migration
         AnnouncementEntity::class, ChatMessageEntity::class, OptionChainRowEntity::class, FundamentalEntity::class,
         NotificationEntity::class, SignalEntity::class, SignalTakeEntity::class, PriceAlertEntity::class,
         FeeScheduleEntity::class, DailyMtmEntity::class, AiBriefingEntity::class, PeerRatioEntity::class,
+        TradeTagEntity::class,
     ],
     version = VimanaDatabase.VERSION,
     exportSchema = true,
@@ -23,6 +24,7 @@ import androidx.room.migration.Migration
         AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 11, to = 12),
     ],
 )
 @Suppress("TooManyFunctions") // one accessor per DAO
@@ -44,9 +46,10 @@ abstract class VimanaDatabase : RoomDatabase() {
     abstract fun dailyMtm(): DailyMtmDao
     abstract fun aiBriefings(): AiBriefingDao
     abstract fun peerRatios(): PeerRatioDao
+    abstract fun tradeTags(): TradeTagDao
 
     companion object {
-        const val VERSION = 11
+        const val VERSION = 12
         const val NAME = "vimana.db"
 
         /** All migrations, in order. Destructive migration is never enabled: portfolio history must survive upgrades. */

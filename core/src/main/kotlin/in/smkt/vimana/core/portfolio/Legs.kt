@@ -98,6 +98,8 @@ data class RealisedRow(
     val gross: Paise,
     val charges: Paise,
     val kind: RealisedKind,
+    /** The closing transaction's id, so a journal tag can point at this line. 0 when unknown. */
+    val closeTxnId: Long = 0,
 ) {
     val net: Paise get() = gross - charges
 }
@@ -125,7 +127,7 @@ object RealisedLedger {
                 else -> RealisedKind.SQUARE_OFF
             }
             RealisedRow(close.date, close.instrument.label, ms.sumOf { it.qty }, ms.first().wasLong,
-                Paise(ms.sumOf { it.grossPnl.value }), Paise(ms.sumOf { it.charges.value }), kind)
+                Paise(ms.sumOf { it.grossPnl.value }), Paise(ms.sumOf { it.charges.value }), kind, closeId)
         }.sortedByDescending { it.date }
     }
 

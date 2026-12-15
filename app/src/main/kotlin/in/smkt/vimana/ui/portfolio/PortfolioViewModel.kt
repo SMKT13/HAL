@@ -15,6 +15,7 @@ import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.Rollover
 import `in`.smkt.vimana.core.portfolio.TransactionDraft
 import `in`.smkt.vimana.data.PlanView
+import `in`.smkt.vimana.core.journal.TradeTag
 import `in`.smkt.vimana.data.PlansState
 import `in`.smkt.vimana.data.PortfolioState
 import `in`.smkt.vimana.data.RemovalPlan
@@ -30,6 +31,15 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
 
     val plans: StateFlow<PlansState?> = c.plans.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Journal tags by closing-trade id. Unknown tag names (from a newer app's backup) are skipped. */
+    val tags: StateFlow<Map<Long, Set<TradeTag>>> = c.database.tradeTags().observeAll()
+        .map { rows -> rows.groupBy { it.txnId }.mapValues { (_, r) -> r.mapNotNull { TradeTag.of(it.tag) }.toSet() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Adds or removes one journal tag on a closing trade (audited). Tags never change any P&L. */
+    fun setTag(txnId: Long, tag: TradeTag, on: Boolean) =
+        write(null) { c.database.tradeTags().setWithAudit(txnId, tag.name, on, System.currentTimeMillis()) }
 
     /** Validates and creates a plan with its entry. Returns errors, empty on success. */
     fun createPlan(f: PlanForm): List<String> {
