@@ -29,5 +29,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Home screen widget. Not exported beyond the system's widget host broadcasts. -->
+        <receiver
+            android:name=".widget.VimanaWidget"
+            android:exported="false"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/vimana_widget_info" />
+        </receiver>
     </application>
 </manifest>

@@ -26,6 +26,10 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setPortfolioConsent(v: Boolean) = viewModelScope.launch { c.settings.setAiPortfolioConsent(v) }
     fun setKeepHistory(v: Boolean) = viewModelScope.launch { c.settings.setKeepChatHistory(v) }
     fun setPhoneAlerts(v: Boolean) = viewModelScope.launch { c.settings.setPhoneAlerts(v) }
+    fun setWidgetShowsMine(v: Boolean) = viewModelScope.launch {
+        c.settings.setWidgetShowsMine(v)
+        `in`.smkt.vimana.widget.VimanaWidget.updateAll(c.app, c)
+    }
 
     val busy = MutableStateFlow(false)
     val upstoxMessage = MutableStateFlow<String?>(null)

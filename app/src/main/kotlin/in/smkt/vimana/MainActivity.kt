@@ -37,5 +37,10 @@ class MainActivity : ComponentActivity() {
 
     // Live prices stream only while Vimana is on screen, to save battery and data.
     override fun onStart() { super.onStart(); (application as VimanaApp).container.onForeground(true) }
-    override fun onStop() { (application as VimanaApp).container.onForeground(false); super.onStop() }
+    override fun onStop() {
+        (application as VimanaApp).container.onForeground(false)
+        // Leaving the app: show the latest live price on the home screen widget.
+        `in`.smkt.vimana.widget.VimanaWidget.requestUpdate(applicationContext)
+        super.onStop()
+    }
 }
