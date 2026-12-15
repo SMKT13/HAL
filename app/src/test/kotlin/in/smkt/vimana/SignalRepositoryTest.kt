@@ -302,7 +302,7 @@ class BriefingInputsRepoTest {
             instrumentType = "FUTURE", expiryEpochDay = 1, strikePaise = null, lotSize = 150, side = side, quantity = q, pricePaise = 1, tradeEpochDay = 1,
             chargesPaise = 0, kind = "TRADE", notes = "", tradePlanId = null, source = src, externalRef = null, createdAtMillis = 0)
         val inp = `in`.smkt.vimana.data.buildInputs(emptyList(), emptyList(), emptyList(), listOf(t("SAMPLE", "BUY", 150), t("MANUAL", "BUY", 300)))
-        assertEquals("HAL:FUTURE:2026-12-29 +300", inp.items.single { it.label == "Your open positions" }.value)
+        assertEquals("HAL FUT 29 DEC +300", inp.items.single { it.label == "Your open positions" }.value)
     }
 
 }

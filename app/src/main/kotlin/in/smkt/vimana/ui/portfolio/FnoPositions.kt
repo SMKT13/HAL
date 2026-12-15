@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.LegView
@@ -94,7 +95,7 @@ internal fun AlertsCard(p: PortfolioState, onRemove: (Long) -> Unit) {
         p.alerts.forEach { a ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("HAL ${if (a.direction == "ABOVE") "above" else "below"} ${IndianFormat.price(Paise(a.levelPaise))} · ${a.legKey}",
+                    Text("HAL ${if (a.direction == "ABOVE") "above" else "below"} ${IndianFormat.price(Paise(a.levelPaise))} · ${Instrument.labelOf(a.legKey)}",
                         style = MaterialTheme.typography.bodyMedium)
                     val issue = p.alertIssues[a.id]
                     when {

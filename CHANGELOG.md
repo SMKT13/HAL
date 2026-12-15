@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.2 (2026-12-15): label rows fixed on narrow screens
+- Rows with a label and a value no longer squeeze the label into a column one letter wide when the value is long (seen on Ideas → Briefing inputs for "Defence peers" and "Your open positions"). Short values stay beside their label; long values now go on their own line under it, at full width.
+- The same layout is used for every label and value row: value rows across the app, briefing inputs, dashboard metrics, payoff sliders and "P&L then", journal tag costs and the ideas ledger.
+- Open positions in Briefing inputs and price alerts now show readable names (for example "HAL 4400 PE 29 DEC +300") instead of internal keys. Each name stays whole on its line.
+- Display only: no change to any calculation, stored data or database version.
+
 ## 1.6.1 (2026-12-15): fixes from the 1.6.0 code review
 - The widget no longer crashes the app if the database can't be opened. It shows "Open Vimana to update" instead.
 - Backup restore: if settings fail after the records are restored, the message now says so instead of "nothing was changed". A loss cap or target month that was off in the backup is now cleared on the phone. Files over 50 MB are refused before they are read. The spinner no longer sticks if a restore is cancelled.

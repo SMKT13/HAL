@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.6.1 (versionCode 51) |
+| Version | 1.6.2 (versionCode 52) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-15, 1.6.2: `:core:test` 284 passed; `:app:testDebugUnitTest` 175 run, 1 failure (a test fixture whose stored expiry didn't match its key), fixed and re-run with the affected tests, 0 failures (21 screenshot tests skipped); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; new LabelRowsTest fails on the 1.6.1 layout and passes on 1.6.2; release APK versionCode 52 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-15, 1.6.1: `:core:test` 281 passed; `:app:testDebugUnitTest` 169 run, 0 failures (18 screenshot tests skipped); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes after three suppressions with reasons and one split function, with the affected tests re-run; release APK versionCode 51 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-12, 0.17.0: `:core:test` 148 passed; `:app:testDebugUnitTest` 58 passed (12 screenshot tests skipped); `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-12, 0.16.0: `:core:test` 148 passed; `:app:testDebugUnitTest` 58 passed (12 screenshot tests skipped); `:app:lintRelease` 0 errors; `detekt` passes; release APK signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
@@ -53,6 +54,7 @@ Single authoritative status. Updated after each increment.
 - 1.4.0 Ask suggestions and follow-ups; folding Market cards.
 - 1.5.0 Home screen widget (placing it, resizing, updates on HyperOS).
 - 1.6.0 Motion (rolling figures, ring fill, detail screen slides).
+- 1.6.2 label rows on the phone (checked by layout tests at 320, 393 and 600dp and by screenshots).
 - 1.6.1 review fixes on the phone: backup restore with settings, CSV import of a large file, the widget after a failed start, and TalkBack on rolling figures.
 - Plan tab on the phone (0.14.0), including with real positions and plans.
 - 0.13.0 install over 0.12.0 on the phone (database v3→v4 migration is covered by the automated migration test).

@@ -214,4 +214,21 @@ class ScreenshotTest {
     @Test fun marketFoldedDark() = render(ThemeMode.DARK, "market-folded-dark", "Market", scrollTo = "Shareholding and order book")
     @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
     @Test fun signalsDark() = render(ThemeMode.DARK, "signals-dark", "Ideas")
+
+    /** Narrow phone: label/value rows must not squeeze their labels (1.6.1 phone report). */
+    @Config(qualifiers = "w320dp-h700dp-xxhdpi")
+    @Test fun briefingInputsNarrowDark() = render(ThemeMode.DARK, "briefing-inputs-320-dark", "Ideas", scrollTo = "Your open positions", extra = ::seedPeers)
+
+    @Test fun briefingInputsDark() = render(ThemeMode.DARK, "briefing-inputs-dark", "Ideas", scrollTo = "Your open positions", extra = ::seedPeers)
+
+    @Config(qualifiers = "w320dp-h700dp-xxhdpi")
+    @Test fun portfolioRiskNarrowDark() = render(ThemeMode.DARK, "portfolio-risk-320-dark", "Portfolio", tap = "Risk")
+
+    /** Sample peer quotes, clearly not market data, so the peers row has a long value. */
+    private suspend fun seedPeers(c: AppContainer) {
+        val now = System.currentTimeMillis()
+        db.market().upsertQuotes(MarketKeys.PEERS.mapIndexed { i, p ->
+            QuoteEntity(MarketKeys.peerKey(p), 30_000L + i * 1_000, 30_000L + i * 1_000 - (if (i % 2 == 0) 90 else -120), null, null, null, "Sample", now)
+        })
+    }
 }

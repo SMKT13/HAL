@@ -34,6 +34,7 @@ import `in`.smkt.vimana.core.signals.Scorecard
 import `in`.smkt.vimana.core.signals.ScoredSignal
 import `in`.smkt.vimana.core.signals.SignalSource
 import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
@@ -85,11 +86,14 @@ internal fun DashboardCard(ledger: List<ScoredSignal>, ui: DashboardUi, events: 
 internal fun MetricRow(m: Metric) {
     var open by rememberSaveable(m.label) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Show formula") { open = !open }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(m.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Text(m.value ?: "—", style = MaterialTheme.typography.bodyMedium,
-                color = m.sign?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurface)
-        }
+        LabelValue(
+            label = { Text(m.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            value = {
+                Text(m.value ?: "—", style = MaterialTheme.typography.bodyMedium,
+                    color = m.sign?.let { pnlColor(it) } ?: MaterialTheme.colorScheme.onSurface)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (open) Text(m.formula, style = MaterialTheme.typography.bodySmall)
     }
 }

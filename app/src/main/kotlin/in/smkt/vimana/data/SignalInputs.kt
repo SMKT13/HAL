@@ -1,6 +1,7 @@
 package `in`.smkt.vimana.data
 
 import `in`.smkt.vimana.core.analysis.DerivativesSummary
+import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.signals.BriefingInputs
@@ -31,7 +32,9 @@ internal fun buildInputs(
     val peerQuotes = MarketKeys.PEERS.associateWith { change(MarketKeys.peerKey(it)) }
     val peerAsOf = MarketKeys.PEERS.mapNotNull { q[MarketKeys.peerKey(it)]?.asOfMillis }.maxOrNull()?.let(Instant::ofEpochMilli)
     val open = txns.filter { !it.voided && it.source != "SAMPLE" }.groupBy { it.instrumentKey }.mapNotNull { (k, rows) ->
-        rows.sumOf { if (it.side == "BUY") it.quantity else -it.quantity }.takeIf { it != 0 }?.let { "$k ${if (it > 0) "+" else ""}$it" }
+        // Readable names ("HAL 4400 PE 29 DEC +300"), the same names the AI briefing uses for legs.
+        rows.sumOf { if (it.side == "BUY") it.quantity else -it.quantity }.takeIf { it != 0 }
+            ?.let { "${Instrument.labelOf(k)} ${if (it > 0) "+" else ""}$it" }
     }
     return BriefingInputs.build(
         spotDaily.map { it.toCore() }, spot?.asOfMillis?.let(Instant::ofEpochMilli),
