@@ -168,6 +168,10 @@ interface TransactionDao {
         return added
     }
 
+    /** Of [refs] imported from [source], those whose stored row was later removed (voided). */
+    @Query("SELECT externalRef FROM transactions WHERE source = :source AND voided = 1 AND externalRef IN (:refs)")
+    suspend fun voidedRefs(source: String, refs: List<String>): List<String>
+
     @Query("SELECT id FROM transactions WHERE source = 'SAMPLE' AND voided = 0")
     suspend fun activeSampleIds(): List<Long>
 

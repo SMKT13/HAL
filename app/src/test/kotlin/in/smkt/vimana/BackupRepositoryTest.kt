@@ -75,6 +75,19 @@ class BackupRepositoryTest {
         assertEquals("market data is not part of a backup but is left alone", 2, db.market().observeQuotes().first().size)
     }
 
+    /** Review 2026-12-17, finding 13: restore keeps this phone's own audit history instead of replacing it. */
+    @Test fun restoreKeepsAuditEntriesMadeAfterTheBackupWithoutDuplicates() = runTest {
+        portfolio.import(csv)
+        val file = backup.export(pw, "test")
+        val atBackup = db.audit().observeAll().first().size
+        portfolio.void(portfolio.state.first().transactions.first().id, "mistake after backup")
+        backup.restore(backup.read(file, pw).second)
+        val log = db.audit().observeAll().first()
+        assertTrue("the void made after the backup is still in the log", log.any { it.action == "VOID" && it.detail == "mistake after backup" })
+        assertEquals("backup entries + the later void + the restore entry, nothing doubled", atBackup + 2, log.size)
+        assertEquals(2, portfolio.state.first().transactions.size)
+    }
+
     @Test fun aFileOverTheLimitIsRefusedBeforeItIsAllRead() {
         val big = java.io.ByteArrayInputStream(ByteArray(2048))
         val e = runCatching { BackupRepository.readLimited(big, max = 1024) }.exceptionOrNull()

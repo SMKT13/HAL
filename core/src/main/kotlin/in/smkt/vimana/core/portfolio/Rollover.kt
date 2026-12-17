@@ -20,6 +20,8 @@ object Rollover {
     fun plan(
         p: Position, date: String, nextExpiry: LocalDate?, closePrice: String, openPrice: String,
         closeCharges: String = "0", openCharges: String = "0",
+        /** Lot size of the later expiry when known (NSE revises lot sizes); null keeps the current one. */
+        nextLotSize: Int? = null,
     ): Result {
         val i = p.instrument
         val errors = check(p, nextExpiry)
@@ -32,7 +34,8 @@ object Rollover {
         val base = TransactionDraft(date = date, type = type, underlying = i.underlying, expiry = i.expiry.toString(), strike = strike,
             side = closeSide, quantity = qty, price = closePrice, charges = closeCharges, lotSize = i.lotSize.toString(), notes = "Rollover: close")
         val close = base.validate()
-        val open = base.copy(expiry = nextExpiry.toString(), side = openSide, price = openPrice, charges = openCharges, notes = "Rollover: open").validate()
+        val open = base.copy(expiry = nextExpiry.toString(), side = openSide, price = openPrice, charges = openCharges, notes = "Rollover: open",
+            lotSize = (nextLotSize ?: i.lotSize).toString()).validate()
         val errs = listOf(close, open).filterIsInstance<TransactionDraft.Result.Invalid>().flatMap { it.errors }.distinct()
         return if (errs.isNotEmpty()) Result.Invalid(errs)
             else Result.Ok((close as TransactionDraft.Result.Ok).transaction, (open as TransactionDraft.Result.Ok).transaction)

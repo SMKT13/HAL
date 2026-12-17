@@ -32,6 +32,8 @@ data class PortfolioSummary(
     val issues: List<LedgerIssue>,
     /** Every realised amount with its date: closed trades (net of charges) and adjustments. */
     val realisedEvents: List<RealisedEvent> = emptyList(),
+    /** The ledger these totals came from, so other views (realised list) reuse it instead of replaying again. */
+    val ledger: Ledger? = null,
 ) {
     /**
      * Gross open P&L of the positions that do have a price. Only for display next to the count of
@@ -60,13 +62,16 @@ data class PortfolioSummary(
 
             val todayPnl = today?.let {
                 val now = totalPnl(ledger, prices)
-                val before = engine.process(transactions.filter { t -> t.date.isBefore(today) })
+                // With nothing dated today the ledger before today is the same ledger: no second replay.
+                val before = if (transactions.all { t -> t.date.isBefore(today) }) ledger
+                    else engine.process(transactions.filter { t -> t.date.isBefore(today) })
                 val prev = totalPnl(before, previousCloses)
                 if (now != null && prev != null) now - prev else null
             }
             val events = ledger.matches.map { RealisedEvent(it.date, it.netPnl, null) } +
                 ledger.adjustments.map { RealisedEvent(it.date, it.amount, it.note) }
-            return PortfolioSummary(vals, openPnl, openCharges, todayPnl, ledger.lifetimeRealised, lifetimeNet, premium, unpriced, ledger.issues, events)
+            return PortfolioSummary(vals, openPnl, openCharges, todayPnl, ledger.lifetimeRealised, lifetimeNet, premium, unpriced,
+                ledger.issues, events, ledger)
         }
 
         /** Trade realised P&L (net) + unrealised net; null if a needed price is missing. */

@@ -83,4 +83,33 @@ class LossRecoveryTest {
         assertNull(r.progress)
         assertTrue(!r.goalReached)
     }
+
+    /** Review 2026-12-17, finding 1: trades dated before the start made start − recovered ≠ remaining. */
+    @Test fun tradesBeforeTheStartDateAreAddedToTheStartingLossSoTheFiguresReconcile() {
+        val s = summary(listOf(
+            Transaction(1, fut, Side.BUY, 150, p("4000"), start.minusDays(20)),
+            Transaction(2, fut, Side.SELL, 150, p("3900"), start.minusDays(19)), // -15,000 before the start
+            Transaction(3, fut, Side.BUY, 150, p("3900"), start.plusDays(5)),
+            Transaction(4, fut, Side.SELL, 150, p("3940"), start.plusDays(6)), // +6,000 after
+        ), listOf(carried))
+        val r = LossRecovery.compute(s, today)
+        assertEquals(p("100000"), r.carriedForward)
+        assertEquals(p("-15000"), r.beforeStart)
+        assertEquals(p("115000"), r.startingLoss)
+        assertEquals(p("6000"), r.recoveredSoFar)
+        assertEquals(p("109000"), r.remainingRealised)
+        assertEquals(r.startingLoss - r.recoveredSoFar, r.remainingRealised)
+        assertEquals(6000.0 / 115000, r.progress!!, 1e-9)
+    }
+
+    @Test fun profitBeforeTheStartDateReducesTheStartingLoss() {
+        val s = summary(listOf(
+            Transaction(1, fut, Side.BUY, 150, p("4000"), start.minusDays(20)),
+            Transaction(2, fut, Side.SELL, 150, p("4100"), start.minusDays(19)), // +15,000 before
+        ), listOf(carried))
+        val r = LossRecovery.compute(s, today)
+        assertEquals(p("85000"), r.startingLoss)
+        assertEquals(Paise.ZERO, r.recoveredSoFar)
+        assertEquals(p("85000"), r.remainingRealised)
+    }
 }

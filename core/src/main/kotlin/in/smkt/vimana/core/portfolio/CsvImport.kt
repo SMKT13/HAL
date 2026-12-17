@@ -20,19 +20,17 @@ object CsvImport {
         "2026-12-01,FUT,HAL,2026-12-29,,BUY,300,4927.35,0,150,Example futures entry,\n"
 
     fun parse(text: String): Result {
-        val lines = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
-        val headerIdx = lines.indexOfFirst { it.isNotBlank() }
-        if (headerIdx < 0) return Result(emptyList(), listOf(Error(0, listOf("File is empty"))))
-        val header = split(lines[headerIdx]).map { it.trim().lowercase().replace(' ', '_') }
+        val records = records(text).filter { (_, cells) -> cells.any { it.isNotBlank() } }
+        if (records.isEmpty()) return Result(emptyList(), listOf(Error(0, listOf("File is empty"))))
+        val (headerLine, headerCells) = records.first()
+        val header = headerCells.map { it.trim().lowercase().replace(' ', '_') }
         val missing = listOf("date", "type", "side", "quantity", "price").filter { it !in header }
-        if (missing.isNotEmpty()) return Result(emptyList(), listOf(Error(headerIdx + 1, listOf("Missing column(s): ${missing.joinToString()}"))))
+        if (missing.isNotEmpty()) return Result(emptyList(), listOf(Error(headerLine, listOf("Missing column(s): ${missing.joinToString()}"))))
         fun col(cells: List<String>, name: String) = header.indexOf(name).let { if (it < 0 || it >= cells.size) "" else cells[it].trim() }
 
         val rows = mutableListOf<Row>()
         val errors = mutableListOf<Error>()
-        for (i in headerIdx + 1 until lines.size) {
-            if (lines[i].isBlank()) continue
-            val cells = split(lines[i])
+        for ((line, cells) in records.drop(1)) {
             val draft = TransactionDraft(
                 date = col(cells, "date"), type = col(cells, "type"),
                 underlying = col(cells, "underlying").ifBlank { "HAL" },
@@ -43,9 +41,9 @@ object CsvImport {
             when (val r = draft.validate()) {
                 is TransactionDraft.Result.Ok -> {
                     val ref = col(cells, "ref").ifBlank { "row:" + hash(r.transaction) }
-                    rows += Row(i + 1, r.transaction, ref)
+                    rows += Row(line, r.transaction, ref)
                 }
-                is TransactionDraft.Result.Invalid -> errors += Error(i + 1, r.errors)
+                is TransactionDraft.Result.Invalid -> errors += Error(line, r.errors)
             }
         }
         // Identical rows inside one file are genuine separate fills; make their hashes distinct.
@@ -60,6 +58,25 @@ object CsvImport {
     private fun hash(t: Transaction): String {
         val s = listOf(t.date, t.instrument.key, t.side, t.quantity, t.price.value, t.charges.value, t.notes).joinToString("|")
         return MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Splits a whole file into records, each with the line number it starts on. A double-quoted cell may hold
+     * commas, "" escapes and line breaks (spreadsheets write notes that way); CRLF and CR line ends are accepted.
+     */
+    fun records(text: String): List<Pair<Int, List<String>>> {
+        val lines = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n').split('\n')
+        val out = mutableListOf<Pair<Int, List<String>>>()
+        var i = 0
+        while (i < lines.size) {
+            val start = i + 1
+            var record = lines[i]
+            // An odd number of quotes means a quoted cell continues on the next line.
+            while (record.count { it == '"' } % 2 == 1 && i + 1 < lines.size) { i++; record += "\n" + lines[i] }
+            out += start to split(record)
+            i++
+        }
+        return out
     }
 
     /** Splits one CSV line, honouring double-quoted fields with embedded commas and "" escapes. */

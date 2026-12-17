@@ -127,7 +127,8 @@ data class RemovalPlan(
     val keptEarlier: Int,
 )
 
-data class ImportOutcome(val added: Int, val duplicates: Int, val errors: List<CsvImport.Error>)
+/** [matchedRemoved]: rows identical to trades imported before and later removed; they are not added back. */
+data class ImportOutcome(val added: Int, val duplicates: Int, val errors: List<CsvImport.Error>, val matchedRemoved: Int = 0)
 
 /**
  * Single source of portfolio numbers: every screen observes [state], which is produced by the
@@ -200,7 +201,9 @@ class PortfolioRepository(
                 Rollover(pos, days, next?.instrumentKey, prices[pos.instrument.key], next?.let { Paise(it.lastPaise) })
             },
             today = today,
-        ).withLegs(txnRows, prices, allChains, s.costMethod, today).copy(
+        ).withLegs(txnRows, prices, allChains, s.costMethod, today,
+            earlier = quotes.filter { java.time.Instant.ofEpochMilli(it.asOfMillis).isBefore(today.atStartOfDay(IST).toInstant()) }
+                .map { it.instrumentKey }.toSet()).copy(
             alerts = alerts, samples = samples, alertIssues = alertIssues(alerts, txnRows),
             futureExpiries = quotes.mapNotNull { q ->
                 q.instrumentKey.takeIf { it.startsWith("${MarketKeys.UNDERLYING}:FUTURE:") }?.substringAfterLast(':')
@@ -221,7 +224,8 @@ class PortfolioRepository(
      */
     suspend fun rollover(p: Position, date: String, nextExpiry: LocalDate?, closePrice: String, openPrice: String, closeCharges: String,
         openCharges: String): List<String> =
-        when (val r = `in`.smkt.vimana.core.portfolio.Rollover.plan(p, date, nextExpiry, closePrice, openPrice, closeCharges, openCharges)) {
+        when (val r = `in`.smkt.vimana.core.portfolio.Rollover.plan(p, date, nextExpiry, closePrice, openPrice, closeCharges, openCharges,
+            nextLotSize = nextExpiry?.let { db.derivatives().lotSizeFor(p.instrument.underlying, it.toEpochDay()) })) {
             is `in`.smkt.vimana.core.portfolio.Rollover.Result.Invalid -> r.errors
             is `in`.smkt.vimana.core.portfolio.Rollover.Result.Ok -> {
                 val now = now()
@@ -230,16 +234,23 @@ class PortfolioRepository(
             }
         }
 
-    /** Stores today's P&L snapshot (overwrites earlier snapshots of the same day). Skipped when today's P&L is unknown. */
-    suspend fun recordDailyMtm(nowMillis: Long = now()) {
+    /**
+     * Stores today's P&L snapshot (overwrites earlier snapshots of the same day). Skipped when today's P&L is unknown,
+     * or when any open position's price is not from today's session (before 09:15, or a failed refresh left old prices),
+     * so yesterday's move is never saved under today's date. Returns true when a snapshot was saved.
+     */
+    suspend fun recordDailyMtm(nowMillis: Long = now()): Boolean {
         val s = state.first()
-        val day = s.summary.todayPnl ?: return
+        val stamps = db.market().observeQuotes().first().associate { it.instrumentKey to java.time.Instant.ofEpochMilli(it.asOfMillis) }
+        val fresh = MtmHistory.canRecord(s.summary.valuations.map { stamps[it.position.instrument.key] }, s.today, IST)
+        val day = s.summary.todayPnl?.takeIf { fresh } ?: return false
         db.dailyMtm().upsert(DailyMtmEntity(s.today.toEpochDay(), day.value, s.summary.lifetimeNet?.value, nowMillis))
+        return true
     }
 
     private fun PortfolioState.withLegs(
         txnRows: List<TransactionEntity>, prices: Map<String, Paise>, chainRows: List<OptionChainRowEntity>,
-        method: CostMethod, today: LocalDate,
+        method: CostMethod, today: LocalDate, earlier: Set<String> = emptySet(),
     ): PortfolioState {
         val sources = txnRows.groupBy { it.instrumentKey }.mapValues { (_, r) -> r.map { it.source }.toSet() }
         val legs = summary.valuations.map { v ->
@@ -248,6 +259,7 @@ class PortfolioRepository(
             val iv = when (i.type) { InstrumentType.CALL -> row?.callIv; InstrumentType.PUT -> row?.putIv; else -> null }
             val forward = i.expiry?.let { prices["${i.underlying}:FUTURE:$it"] }
             LegView.of(v.position, v.price, sources[i.key].orEmpty(), forward, iv, today)
+                .copy(markFromEarlierDay = v.price != null && i.key in earlier)
         }
         val hal = legs.filter { it.position.instrument.underlying == MarketKeys.UNDERLYING }
         return copy(
@@ -257,7 +269,7 @@ class PortfolioRepository(
             netTheta = netOf(hal) { it.theta },
             netVega = netOf(hal) { it.vega },
             futuresNotional = Paise(hal.filter { it.position.instrument.type == InstrumentType.FUTURE }.sumOf { it.position.openCost.value }),
-            realised = RealisedLedger.of(txnRows.map { it.toCore() }, method),
+            realised = summary.ledger?.let { RealisedLedger.of(txnRows.map { t -> t.toCore() }, it) } ?: RealisedLedger.of(txnRows.map { it.toCore() }, method),
         )
     }
 
@@ -336,12 +348,15 @@ class PortfolioRepository(
         val parsed = CsvImport.parse(text)
         val rows = parsed.rows.map { it.transaction.toEntity("CSV", it.ref, now()) }
         val added = if (rows.isEmpty()) 0 else db.transactions().importWithAudit(rows, now())
-        return ImportOutcome(added, rows.size - added, parsed.errors)
+        // A row matching a trade you removed is not added back; it is counted apart so the message says so.
+        val removed = if (added == rows.size) 0 else rows.mapNotNull { it.externalRef }.chunked(SQL_IN_LIMIT)
+            .sumOf { db.transactions().voidedRefs("CSV", it).size }
+        return ImportOutcome(added, rows.size - added - removed, parsed.errors, matchedRemoved = removed)
     }
 
     /** Closes an expired position at its settlement value. Recorded as a new transaction; nothing is edited. */
-    suspend fun settleExpiry(position: Position, underlyingSettlement: Paise): Long =
-        add(AccountingEngine.expirySettlement(position, underlyingSettlement, 0))
+    suspend fun settleExpiry(position: Position, underlyingSettlement: Paise, charges: Paise = Paise.ZERO): Long =
+        add(AccountingEngine.expirySettlement(position, underlyingSettlement, 0).copy(charges = charges))
 
     /** The entry and its audit record are written in one transaction (audit M10). */
     suspend fun addAdjustment(date: LocalDate, amount: Paise, note: String): Long = db.withTransaction {
@@ -356,3 +371,4 @@ class PortfolioRepository(
 /** Transaction source for demo rows. */
 const val SAMPLE = "SAMPLE"
 private const val MTM_DAYS = 30L
+private const val SQL_IN_LIMIT = 500

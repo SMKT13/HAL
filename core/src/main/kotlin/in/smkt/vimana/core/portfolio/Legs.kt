@@ -2,6 +2,7 @@ package `in`.smkt.vimana.core.portfolio
 
 import `in`.smkt.vimana.core.accounting.AccountingEngine
 import `in`.smkt.vimana.core.accounting.CostMethod
+import `in`.smkt.vimana.core.accounting.Ledger
 import `in`.smkt.vimana.core.accounting.Position
 import `in`.smkt.vimana.core.accounting.Transaction
 import `in`.smkt.vimana.core.market.InstrumentType
@@ -33,6 +34,8 @@ data class LegView(
     val theta: Double? = null,
     val vega: Double? = null,
     val greeksFormula: String = "",
+    /** The mark is an older last trade (no trade today), so MTM uses a price from an earlier day. */
+    val markFromEarlierDay: Boolean = false,
 ) {
     companion object {
         private const val DAYS_PER_YEAR = 365.0
@@ -88,7 +91,9 @@ data class LegView(
 }
 
 /** How a realised line came about. */
-enum class RealisedKind(val label: String) { SQUARE_OFF("Square-off"), PARTIAL("Partial exit"), ROLLOVER("Rollover"), EXPIRY("Expiry settlement") }
+enum class RealisedKind(val label: String) { SQUARE_OFF("Square-off"), PARTIAL("Partial exit"), ROLLOVER("Rollover"), EXPIRY("Expiry settlement"),
+    /** Closed the whole position and opened the other way in one trade (long to short or short to long). */
+    REVERSAL("Reversal") }
 
 data class RealisedRow(
     val date: LocalDate,
@@ -106,8 +111,10 @@ data class RealisedRow(
 
 /** Realised ledger: every closing trade with its kind, gross, charges and net, from the accounting engine. */
 object RealisedLedger {
-    fun of(txns: List<Transaction>, method: CostMethod): List<RealisedRow> {
-        val ledger = AccountingEngine(method).process(txns)
+    fun of(txns: List<Transaction>, method: CostMethod): List<RealisedRow> = of(txns, AccountingEngine(method).process(txns))
+
+    /** Same, from a ledger already replayed from exactly [txns]. */
+    fun of(txns: List<Transaction>, ledger: Ledger): List<RealisedRow> {
         val byId = txns.associateBy { it.id }
         val ordered = txns.sortedWith(compareBy({ it.date }, { it.sequence }, { it.id }))
         // Open quantity of each instrument right after each trade.
@@ -123,6 +130,7 @@ object RealisedLedger {
             val kind = when {
                 close.kind == `in`.smkt.vimana.core.accounting.TxnKind.EXPIRY_SETTLEMENT -> RealisedKind.EXPIRY
                 isRoll(close, ordered) -> RealisedKind.ROLLOVER
+                (after[closeId] ?: 0).let { a -> a != 0 && (a > 0) == (a - close.signedQty < 0) } -> RealisedKind.REVERSAL
                 (after[closeId] ?: 0) != 0 -> RealisedKind.PARTIAL
                 else -> RealisedKind.SQUARE_OFF
             }

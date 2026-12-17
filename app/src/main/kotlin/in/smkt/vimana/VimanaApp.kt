@@ -49,6 +49,25 @@ class AppContainer(
     openDatabase: () -> VimanaDatabase = { VimanaDatabase.open(app, DatabaseKeyManager(app).passphrase()) },
 ) {
     val database: VimanaDatabase by lazy(openDatabase)
+
+    /**
+     * Opens the database once and returns why it can't be opened, or null when it is fine. A failed open is not
+     * cached, so a later call tries again (review finding 6: a lost Keystore key used to crash every launch).
+     */
+    @Suppress("TooGenericExceptionCaught") // any open failure is shown on the recovery screen instead of crashing
+    fun databaseProblem(): Throwable? = try {
+        database.openHelper.writableDatabase
+        null
+    } catch (e: Exception) {
+        e
+    }
+
+    /**
+     * Moves an unreadable database and its key aside (renamed, never deleted), so the app can start with an empty
+     * database and the owner can restore a backup. Returns the suffix the files were renamed with.
+     */
+    fun setAsideUnreadableDatabase(nowMillis: Long = System.currentTimeMillis()): String =
+        DatabaseKeyManager.setAside(app, VimanaDatabase.NAME, nowMillis)
     val settings = SettingsRepository(app)
     val secrets = SecretStore(app)
     val portfolio by lazy { PortfolioRepository(database, settings) }
@@ -87,7 +106,7 @@ class AppContainer(
 
     /** Called when the app comes to the foreground / goes to the background. */
     fun onForeground(visible: Boolean) {
-        if (visible && hasUpstoxToken()) live.start() else live.stop()
+        if (visible && hasUpstoxToken() && databaseProblem() == null) live.start() else live.stop()
     }
     private val gemini = GeminiClient(key = { secrets.get(SecretStore.GEMINI_KEY) })
     val ask by lazy { AskRepository(database, gemini) { secrets.get(SecretStore.GEMINI_KEY) != null } }

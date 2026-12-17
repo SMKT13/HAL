@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -42,7 +43,14 @@ class VimanaWidget : AppWidgetProvider() {
 
     companion object {
         private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val job = SupervisorJob()
+        private val scope = CoroutineScope(job + Dispatchers.Default)
+        /** One redraw at a time: a launcher update and an app refresh can arrive together. */
+        private val pushLock = kotlinx.coroutines.sync.Mutex()
+
+        /** Waits for background redraws already started (tests use it so nothing runs on after them). */
+        @androidx.annotation.VisibleForTesting
+        internal suspend fun awaitIdle() { job.children.toList().forEach { it.join() } }
 
         /** Redraws in the background, for callers that cannot wait. Failures are ignored: the widget is display only. */
         fun requestUpdate(context: Context) {
@@ -62,10 +70,11 @@ class VimanaWidget : AppWidgetProvider() {
 
         private fun container(context: Context) = containerOf(context)
 
-        private suspend fun push(context: Context, manager: AppWidgetManager, ids: IntArray, c: AppContainer = container(context)) {
-            val views = render(context, safeText(c))
-            ids.forEach { manager.updateAppWidget(it, views) }
-        }
+        private suspend fun push(context: Context, manager: AppWidgetManager, ids: IntArray, c: AppContainer = container(context)) =
+            pushLock.withLock {
+                val views = render(context, safeText(c))
+                ids.forEach { manager.updateAppWidget(it, views) }
+            }
 
         /**
          * The widget runs in the background from the launcher, so a failure here must never end the app (for example

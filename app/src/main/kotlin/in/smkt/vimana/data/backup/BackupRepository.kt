@@ -133,6 +133,9 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         val w = sql
         w.beginTransaction()
         try {
+            // This phone's own audit history is kept: entries the backup does not have are added back after it
+            // (review finding 13; restore used to replace the whole log with the backup's).
+            val ownAudit = auditRows(w)
             TABLES.reversed().forEach { w.execSQL("DELETE FROM `$it`") }
             TABLES.forEach { t ->
                 val tbl = tables[t] as? JsonObject ?: return@forEach
@@ -143,6 +146,12 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
                     row.jsonArray.forEachIndexed { i, v -> if (cols[i] in existing) putValue(cv, cols[i], v) }
                     w.insert(t, SQLiteDatabase.CONFLICT_ABORT, cv)
                 }
+            }
+            val restored = auditRows(w).toSet()
+            ownAudit.filter { it !in restored }.forEach { a ->
+                w.insert("audit_log", SQLiteDatabase.CONFLICT_ABORT, ContentValues().apply {
+                    put("atMillis", a.atMillis); put("entity", a.entity); put("entityId", a.entityId); put("action", a.action); put("detail", a.detail)
+                })
             }
             val counts = TABLES.joinToString { t -> "${(tables[t] as? JsonObject)?.get("rows")?.jsonArray?.size ?: 0} $t" }
             w.insert("audit_log", SQLiteDatabase.CONFLICT_ABORT, ContentValues().apply {
@@ -163,6 +172,15 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
             throw BackupException("Records were restored, but settings could not be: ${e.javaClass.simpleName}. Check them in Settings.", e)
         }
     }
+
+    private data class AuditRow(val atMillis: Long, val entity: String, val entityId: Long, val action: String, val detail: String)
+
+    private fun auditRows(w: SupportSQLiteDatabase): List<AuditRow> =
+        w.query("SELECT atMillis, entity, entityId, action, detail FROM audit_log ORDER BY atMillis, id").use { c ->
+            val at = c.getColumnIndexOrThrow("atMillis"); val en = c.getColumnIndexOrThrow("entity"); val id = c.getColumnIndexOrThrow("entityId")
+            val ac = c.getColumnIndexOrThrow("action"); val de = c.getColumnIndexOrThrow("detail")
+            buildList { while (c.moveToNext()) add(AuditRow(c.getLong(at), c.getString(en), c.getLong(id), c.getString(ac), c.getString(de))) }
+        }
 
     private fun currentColumns(w: SupportSQLiteDatabase, table: String): Set<String> =
         w.query("PRAGMA table_info(`$table`)").use { c -> buildSet { val n = c.getColumnIndexOrThrow("name"); while (c.moveToNext()) add(c.getString(n)) } }

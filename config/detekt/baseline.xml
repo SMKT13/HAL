@@ -84,8 +84,6 @@
     <ID>MagicNumber:FeedDecoder.kt:FeedDecoder.Reader$0x80</ID>
     <ID>MagicNumber:FeedDecoder.kt:FeedDecoder.Reader$0xff</ID>
     <ID>MagicNumber:FeedDecoder.kt:FeedDecoder.Reader$3</ID>
-    <ID>MagicNumber:FeedDecoder.kt:FeedDecoder.Reader$4</ID>
-    <ID>MagicNumber:FeedDecoder.kt:FeedDecoder.Reader$5</ID>
     <ID>MagicNumber:FeedDecoder.kt:FeedDecoder.Reader$63</ID>
     <ID>MagicNumber:FeedDecoder.kt:FeedDecoder.Reader$7</ID>
     <ID>MagicNumber:FeedDecoder.kt:FeedDecoder.Reader$8</ID>
@@ -142,9 +140,6 @@
     <ID>MagicNumber:Paise.kt:Paise.Companion$100L</ID>
     <ID>MagicNumber:PerformanceReport.kt:PerformanceReport.Companion$100.0</ID>
     <ID>MagicNumber:PortfolioViewModel.kt:PortfolioViewModel$3</ID>
-    <ID>MagicNumber:RefreshWorker.kt:RefreshWorker.Companion$15</ID>
-    <ID>MagicNumber:RefreshWorker.kt:RefreshWorker.Companion$45</ID>
-    <ID>MagicNumber:RefreshWorker.kt:RefreshWorker.Companion$9</ID>
     <ID>MagicNumber:SecretStore.kt:SecretStore$256</ID>
     <ID>MagicNumber:SettingsViewModel.kt:SettingsViewModel$1024</ID>
     <ID>MagicNumber:Strategy.kt:StrategyEvaluator$24</ID>
@@ -202,7 +197,6 @@
     <ID>MaxLineLength:AskRepository.kt:AskRepository$reply(conversationId, "Gemini was unavailable (${e.message}). Answer from data on this device:\n\n" + AskEngine.localAnswer(q, mode, sections), mode, "LOCAL", false)</ID>
     <ID>MaxLineLength:AskRepository.kt:AskRepository$val a = gemini.generate(settings.geminiModel, AskEngine.SYSTEM_PROMPT, AskEngine.externalPrompt(q, mode, sent), webSearch = mode == AskMode.DEEP_RESEARCH)</ID>
     <ID>MaxLineLength:AskScreen.kt:LazyColumn</ID>
-    <ID>MaxLineLength:AskScreen.kt:Text</ID>
     <ID>MaxLineLength:AskScreen.kt:if (!user &amp;&amp; m.sharedPortfolio) Text("Portfolio data was shared with Gemini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)</ID>
     <ID>MaxLineLength:BackupRepository.kt:BackupRepository$if (fv &gt; FORMAT_VERSION || dbv &gt; VimanaDatabase.VERSION) throw BackupException("This backup was made by a newer version of Vimana. Update the app first.")</ID>
     <ID>MaxLineLength:BackupRepository.kt:BackupRepository$put("detail", "Restored backup created ${root["createdAt"]?.jsonPrimitive?.longOrNull} (app ${root["appVersion"]?.jsonPrimitive?.contentOrNull}): $counts")</ID>
@@ -214,7 +208,6 @@
     <ID>MaxLineLength:FeedDecoder.kt:FeedDecoder$return """{"guid":"${esc(guid)}","method":"sub","data":{"mode":"$mode","instrumentKeys":[${keys.joinToString(",") { "\"${esc(it)}\"" }}]}}""".toByteArray()</ID>
     <ID>MaxLineLength:FeedDecoder.kt:FeedDecoder.Reader$fun bytes: Reader</ID>
     <ID>MaxLineLength:FeedDecoder.kt:FeedDecoder.Reader$fun fixed64: Long</ID>
-    <ID>MaxLineLength:FeedDecoder.kt:FeedDecoder.Reader$when (wire) { 0 -&gt; varint(); 1 -&gt; pos += 8; 2 -&gt; { val n = varint().toInt(); pos += n }; 5 -&gt; pos += 4; else -&gt; throw IllegalArgumentException("wire type $wire") }</ID>
     <ID>MaxLineLength:FeedDecoder.kt:ProtoWriter$private fun varint</ID>
     <ID>MaxLineLength:FeedDecoder.kt:ProtoWriter$varint(((field shl 3) or 1).toLong()); val bits = java.lang.Double.doubleToRawLongBits(v); for (i in 0 until 8) out.write(((bits ushr (8 * i)) and 0xff).toInt())</ID>
     <ID>MaxLineLength:GeminiClient.kt:GeminiClient.Companion$500, 502, 503, 504 -&gt; "Gemini is busy or temporarily unavailable ($code) after several retries. Try again in a minute, or choose another model in Settings."</ID>
@@ -225,9 +218,6 @@
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$QuoteEntity(ours, q.lastPrice.value, q.previousClose?.value, q.volume, q.oi, q.previousOi, UpstoxParser.SOURCE, (q.timestamp ?: now).toEpochMilli())</ID>
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$db.market().upsertCandles(c.map { CandleEntity(key, interval, it.time.toEpochMilli(), it.open, it.high, it.low, it.close, it.volume, it.openInterest, UpstoxParser.SOURCE, now.toEpochMilli()) })</ID>
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$ratios.map { FundamentalEntity(it.name, "Latest", it.value, if (it.name.startsWith("RO")) "%" else "×", UpstoxParser.SOURCE, now.toEpochMilli()) }</ID>
-    <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$row.callLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.CALL, chain.expiry, row.strike).key, it.value, row.callPrevClose?.value, row.callVolume, row.callOi, row.callOi?.let { oi -&gt; row.callOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) }</ID>
-    <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$row.putLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.PUT, chain.expiry, row.strike).key, it.value, row.putPrevClose?.value, row.putVolume, row.putOi, row.putOi?.let { oi -&gt; row.putOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) }</ID>
-    <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$try { block() } catch (e: UpstoxException) { errors += "$name: ${e.message}"; failed += name } catch (e: Exception) { errors += "$name: ${e.javaClass.simpleName}"; failed += name }</ID>
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$val</ID>
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$val futInstruments = r.futures.associate { it.instrumentKey to Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, it.expiry, lotSize = it.lotSize) }</ID>
     <ID>MaxLineLength:MarketDataRepository.kt:MarketDataRepository$val income = UpstoxParser.incomeStatement(client.get("/v2/fundamentals/$isin/income-statement", mapOf("type" to "consolidated", "time_period" to "quarterly")))</ID>
@@ -250,9 +240,7 @@
     <ID>MaxLineLength:PortfolioDialogs.kt:if</ID>
     <ID>MaxLineLength:PortfolioRepository.kt:PortfolioRepository$val id = db.adjustments().insert(RealisedAdjustmentEntity(epochDay = date.toEpochDay(), amountPaise = amount.value, note = note, createdAtMillis = now()))</ID>
     <ID>MaxLineLength:PortfolioRepository.kt:PortfolioRepository$val next = quotes.filter { it.instrumentKey.startsWith("${pos.instrument.underlying}:FUTURE:") &amp;&amp; it.instrumentKey &gt; pos.instrument.key }.minByOrNull { it.instrumentKey }</ID>
-    <ID>MaxLineLength:PortfolioScreen.kt:Pill(if (pos.isLong) "Long" else "Short", if (pos.isLong) colors.gain else colors.loss, if (pos.isLong) colors.gainSoft else colors.lossSoft)</ID>
     <ID>MaxLineLength:PortfolioScreen.kt:Text</ID>
-    <ID>MaxLineLength:PortfolioScreen.kt:Text("LTP ${px(v.price) ?: "–"}", style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
     <ID>MaxLineLength:PortfolioStore.kt:TransactionDao$audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "CREATE", detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source}"))</ID>
     <ID>MaxLineLength:PortfolioStore.kt:TransactionDao$audit(AuditEntryEntity(atMillis = now, entity = "transaction", entityId = id, action = "IMPORT", detail = "${t.side} ${t.quantity} ${t.instrumentKey} @ ${t.pricePaise}p via ${t.source} ref ${t.externalRef}"))</ID>
     <ID>MaxLineLength:PortfolioViewModel.kt:PortfolioViewModel$if (o.errors.isNotEmpty()) append(", ${o.errors.size} row(s) rejected (line ${o.errors.take(3).joinToString { it.line.toString() }}: ${o.errors.first().messages.first()})")</ID>
@@ -261,8 +249,6 @@
     <ID>MaxLineLength:SettingsScreen.kt:FilterChip(s.costMethod == CostMethod.WEIGHTED_AVERAGE, { vm.setCostMethod(CostMethod.WEIGHTED_AVERAGE) }, label = { Text("Weighted average") })</ID>
     <ID>MaxLineLength:SettingsScreen.kt:Text</ID>
     <ID>MaxLineLength:SettingsScreen.kt:if (b.isNotEmpty() &amp;&amp; a != b) Text("Passwords do not match", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)</ID>
-    <ID>MaxLineLength:SettingsViewModel.kt:SettingsViewModel$backupMessage.value = try { c.backup.restore(p.second); "Backup restored." } catch (e: Exception) { "Restore failed and nothing was changed: ${e.javaClass.simpleName}" }</ID>
-    <ID>MaxLineLength:StressTest.kt:StressTest$Paise.ofRupees(Black76.price(l.instrument.type == InstrumentType.CALL, f, l.instrument.strike!!.rupees, years, ivs[l.instrument.key]!!, rate))</ID>
     <ID>MaxLineLength:StressTest.kt:StressTest$add("Now and +7 day values are Black-76 estimates at ${"%.2f".format(rate * 100)}% rate with each option's current implied volatility held constant.")</ID>
     <ID>MaxLineLength:TechnicalAnalysis.kt:DailyAssessment.Companion$facts += "Close ${f(s.close)}; EMA20 ${s.ema20?.let(::f)}, EMA50 ${s.ema50?.let(::f)}, SMA200 ${s.sma200?.let(::f) ?: "n/a (under 200 sessions)"}."</ID>
     <ID>MaxLineLength:TechnicalAnalysis.kt:DailyAssessment.Companion$s.nearestSupport?.let { if ((s.close - it) / s.close &lt; 0.015) risks += "Price is within 1.5% of support ${f(it)}; a break would weaken the structure." }</ID>

@@ -128,15 +128,30 @@ class FnoPositionsTest {
         assertEquals(2, db.audit().observeAll().first().count { it.detail.contains("(rollover)") })
     }
 
+    /** A time in today's IST session, so the snapshot guard sees prices from today. */
+    private fun sessionMillis() = LocalDate.now(`in`.smkt.vimana.data.IST).atTime(10, 0).atZone(`in`.smkt.vimana.data.IST).toInstant().toEpochMilli()
+
     @Test fun dailyMtmSnapshotIsOnePerDayAndShownInHistory() = runTest {
         trade(Side.BUY, 150, "5000")
-        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("5100").value, Paise.of("5050").value, null, null, null, "test", System.currentTimeMillis())))
-        repo.recordDailyMtm()
-        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("5150").value, Paise.of("5050").value, null, null, null, "test", System.currentTimeMillis())))
-        repo.recordDailyMtm()
+        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("5100").value, Paise.of("5050").value, null, null, null, "test", sessionMillis())))
+        assertTrue(repo.recordDailyMtm())
+        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("5150").value, Paise.of("5050").value, null, null, null, "test", sessionMillis())))
+        assertTrue(repo.recordDailyMtm())
         val h = repo.state.first().mtmHistory
         assertEquals(1, h.size)
         assertEquals(repo.state.first().summary.todayPnl, h.single().dayPnl)
+    }
+
+    /** Review 2026-12-17, finding 2: a refresh that left yesterday's prices saved yesterday's move under today. */
+    @Test fun dailyMtmIsNotSavedFromPricesOlderThanTodaysSession() = runTest {
+        trade(Side.BUY, 150, "5000")
+        val yesterday = sessionMillis() - 24L * 3600 * 1000
+        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("5100").value, Paise.of("5050").value, null, null, null, "test", yesterday)))
+        assertEquals(false, repo.recordDailyMtm())
+        val preOpen = LocalDate.now(`in`.smkt.vimana.data.IST).atTime(8, 30).atZone(`in`.smkt.vimana.data.IST).toInstant().toEpochMilli()
+        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, Paise.of("5100").value, Paise.of("5050").value, null, null, null, "test", preOpen)))
+        assertEquals(false, repo.recordDailyMtm())
+        assertTrue(repo.state.first().mtmHistory.isEmpty())
     }
 
     @Test fun optionInNextExpiryGetsGreeksFromItsOwnChain() = runTest {

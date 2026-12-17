@@ -63,6 +63,24 @@ class LegsTest {
         assertEquals(RealisedKind.SQUARE_OFF, rows.single().kind); assertEquals(p("-7500"), rows.single().gross)
     }
 
+    /** Review 2026-12-17, finding 8: a sell larger than the long position was labelled "Partial exit". */
+    @Test fun aCloseThatFlipsThePositionIsAReversal() {
+        val rows = RealisedLedger.of(listOf(t(1, fut, Side.BUY, 150, "5000"), t(2, fut, Side.SELL, 300, "5100", d1.plusDays(1))), CostMethod.FIFO)
+        assertEquals(RealisedKind.REVERSAL, rows.single().kind)
+        assertEquals(150, rows.single().qty)
+        val partial = RealisedLedger.of(listOf(t(1, fut, Side.BUY, 300, "5000"), t(2, fut, Side.SELL, 150, "5100", d1.plusDays(1))), CostMethod.FIFO)
+        assertEquals(RealisedKind.PARTIAL, partial.single().kind)
+    }
+
+    /** Review 2026-12-17, finding 10: the realised list reuses the summary's ledger and gives the same rows. */
+    @Test fun realisedRowsFromTheSummaryLedgerMatchAFreshReplay() {
+        val txns = listOf(t(1, fut, Side.BUY, 300, "5000"), t(2, fut, Side.SELL, 450, "5100", d1.plusDays(1), ch = "40"),
+            t(3, fut, Side.BUY, 150, "5050", d1.plusDays(2), ch = "20"))
+        val summary = `in`.smkt.vimana.core.accounting.PortfolioSummary.compute(txns, emptyList(), CostMethod.FIFO, emptyMap(),
+            today = d1.plusDays(5))
+        assertEquals(RealisedLedger.of(txns, CostMethod.FIFO), RealisedLedger.of(txns, summary.ledger!!))
+    }
+
     @Test fun alertsTriggerOnTheirSideAndOrphansAreFlagged() {
         val below = LegAlert(1, fut.key, "HAL:EQUITY", above = false, level = p("4900"), legQtyAtCreate = 300)
         val above = LegAlert(2, fut.key, "HAL:EQUITY", above = true, level = p("5200"), legQtyAtCreate = 300)

@@ -116,15 +116,19 @@ interface MarketDao {
     suspend fun allQuoteKeys(): List<String>
 
     /** Contract lot size from the latest stored option-chain snapshot, or null if none is stored. */
-    @Query("SELECT lotSize FROM option_chain WHERE underlying = :underlying ORDER BY asOfMillis DESC LIMIT 1")
+    @Query("SELECT lotSize FROM option_chain WHERE underlying = :underlying ORDER BY asOfMillis DESC, expiryEpochDay LIMIT 1")
     suspend fun latestLotSize(underlying: String): Int?
 
-    @Query("SELECT lotSize FROM option_chain WHERE underlying = :underlying ORDER BY asOfMillis DESC LIMIT 1")
+    @Query("SELECT lotSize FROM option_chain WHERE underlying = :underlying ORDER BY asOfMillis DESC, expiryEpochDay LIMIT 1")
     fun observeLotSize(underlying: String): Flow<Int?>
 }
 
 @Dao
 interface DerivativesDao {
+    /** Lot size of one expiry from its latest stored chain, or null if that expiry's chain is not stored. */
+    @Query("SELECT lotSize FROM option_chain WHERE underlying = :underlying AND expiryEpochDay = :expiryEpochDay ORDER BY asOfMillis DESC LIMIT 1")
+    suspend fun lotSizeFor(underlying: String, expiryEpochDay: Long): Int?
+
     /** Strikes of the latest stored chain snapshot for one expiry. */
     @Query(
         "SELECT strikePaise FROM option_chain WHERE underlying = :underlying AND expiryEpochDay = :expiry AND asOfMillis = " +

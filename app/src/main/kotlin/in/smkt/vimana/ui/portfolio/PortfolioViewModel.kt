@@ -144,12 +144,13 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         messages.send(buildString {
             append("Imported ${o.added}")
             if (o.duplicates > 0) append(", skipped ${o.duplicates} already imported")
+            if (o.matchedRemoved > 0) append(", skipped ${o.matchedRemoved} matching trades you removed (add them by hand if needed)")
             if (o.errors.isNotEmpty()) append(", ${o.errors.size} row(s) rejected (line ${o.errors.take(3).joinToString { it.line.toString() }}: ${o.errors.first().messages.first()})")
         })
     }
 
-    fun settle(p: Position, underlying: Paise) = write("Expiry settlement recorded") {
-        c.portfolio.settleExpiry(p, underlying)
+    fun settle(p: Position, underlying: Paise, charges: Paise = Paise.ZERO) = write("Expiry settlement recorded") {
+        c.portfolio.settleExpiry(p, underlying, charges)
     }
 
     fun addAdjustment(date: LocalDate, amount: Paise, note: String) = write("Historical P&L recorded") {

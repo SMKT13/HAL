@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.3 (2026-12-17): fixes from the full code review
+- Loss recovery now adds up: starting loss − recovered = still to recover. Trades recorded with a date before your carried-forward loss are added to the starting loss (the carried-forward figure is for history not entered as trades), and the card says how the starting loss is made up. Lifetime P&L and "still to recover" are unchanged; starting loss and progress can change if you have such trades.
+- Today's P&L snapshot (30-day history) is saved only when every open position has a price from today's session (09:15 IST or later). Before the open, or after a refresh that failed, nothing is saved, so yesterday's move is never stored under today.
+- Option prices from the chain keep an earlier time when the strike has not traded today, and the position sheet shows "(earlier day)" with a note. Such a price no longer counts as today's.
+- If the phone can't unlock the encrypted database (for example the key store was reset), Vimana shows a recovery screen instead of crashing on every start. "Start with an empty app" renames the old files aside (nothing is deleted); then restore your backup from Settings.
+- Rollover uses the later contract's own lot size when NSE has revised it, and refuses a quantity that is not whole lots. Each expiry's option chain now stores that expiry's lot size; signals use the nearest expiry's.
+- A trade that flips a position (long to short in one sell) is labelled "Reversal" in the realised list, not "Partial exit".
+- Recovery pace per month and per trading day now come from one calculation, rounded up to the rupee, on every screen.
+- Expiry settlement takes optional charges (STT on exercise or delivery, from your contract note); they count in realised P&L.
+- CSV import reads notes with line breaks and files that start with a byte-order mark (as Vimana's own exports do). Rows that match trades you removed are reported apart and not added back.
+- Restoring a backup keeps this phone's own audit entries made after the backup (no duplicates).
+- Fewer full replays of the trade ledger per update (the realised list reuses the summary's ledger).
+- Repo: widget test made reliable (two redraws touched the widget manager at once), GitHub Actions pinned to commits, Gradle download checksum, Dependabot updates, detekt baseline trimmed (298 → 284), README/STATUS refresh hours corrected (08:15–16:30 IST).
+- No database version change.
+
 ## 1.6.2 (2026-12-15): label rows fixed on narrow screens
 - Rows with a label and a value no longer squeeze the label into a column one letter wide when the value is long (seen on Ideas → Briefing inputs for "Defence peers" and "Your open positions"). Short values stay beside their label; long values now go on their own line under it, at full width.
 - The same layout is used for every label and value row: value rows across the app, briefing inputs, dashboard metrics, payoff sliders and "P&L then", journal tag costs and the ideas ledger.

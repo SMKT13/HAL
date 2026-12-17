@@ -10,13 +10,18 @@ data class RealisedEvent(val date: LocalDate, val amount: Paise, val note: Strin
 /**
  * Tracks progress towards a lifetime net P&L of zero.
  *
- * The starting point is the carried-forward loss the owner enters (adjustments whose note starts
- * with [CARRIED_FORWARD]). Everything realised after that, trades and other adjustments, counts
- * as recovery. Figures are arithmetic on recorded data only; nothing is forecast except the
+ * The starting point is the lifetime position on the date of the carried-forward loss the owner enters
+ * (adjustments whose note starts with [CARRIED_FORWARD]): that loss plus anything recorded with an earlier
+ * date (trades entered one by one are not part of the carried-forward figure, so they are added to it).
+ * Everything realised from that date on, trades and other adjustments, counts as recovery. So
+ * starting loss − recovered = remaining, whenever anything is left to recover. Figures are arithmetic on recorded data only; nothing is forecast except the
  * clearly labelled "at the recent average" pace, which is just remaining ÷ average.
  */
 data class LossRecovery(
-    /** Carried-forward loss entered by the owner, as a positive amount; zero if none entered. */
+    /**
+     * Loss at the start date, as a positive amount: the carried-forward loss plus the net of everything dated
+     * earlier ([beforeStart]); zero if no carried-forward loss is entered or the start was not a loss.
+     */
     val startingLoss: Paise,
     val startDate: LocalDate?,
     /** Realised since the starting point (trades + other adjustments), net of charges. */
@@ -37,6 +42,10 @@ data class LossRecovery(
     val peakDrawdown: Paise = Paise.ZERO,
     /** Lifetime net including open positions at current prices; null when a price is missing. */
     val lifetimeNet: Paise? = null,
+    /** The carried-forward loss as entered, positive; zero if none. */
+    val carriedForward: Paise = Paise.ZERO,
+    /** Net realised of trades and other entries dated before the start date (negative = loss); zero without a start. */
+    val beforeStart: Paise = Paise.ZERO,
 ) {
     val goalReached: Boolean get() = remainingRealised.value == 0L && (startingLoss.value > 0 || recoveredSoFar.value != 0L)
 
@@ -47,9 +56,13 @@ data class LossRecovery(
 
         fun compute(summary: PortfolioSummary, today: LocalDate): LossRecovery {
             val starts = summary.realisedEvents.filter { isCarriedForward(it.note) }
-            val startingLoss = Paise(-starts.sumOf { it.amount.value }).let { if (it.value < 0) Paise.ZERO else it }
+            val carried = Paise(maxOf(0L, -starts.sumOf { it.amount.value }))
             val startDate = starts.minOfOrNull { it.date }
-            val after = summary.realisedEvents.filter { !isCarriedForward(it.note) && (startDate == null || !it.date.isBefore(startDate)) }
+            val others = summary.realisedEvents.filter { !isCarriedForward(it.note) }
+            val before = if (startDate == null) Paise.ZERO else Paise(others.filter { it.date.isBefore(startDate) }.sumOf { it.amount.value })
+            // The loss standing on the start date: what was carried forward plus whatever was recorded before it.
+            val startingLoss = if (carried.value == 0L) Paise.ZERO else Paise(maxOf(0L, carried.value - before.value))
+            val after = others.filter { startDate == null || !it.date.isBefore(startDate) }
             val recovered = Paise(after.sumOf { it.amount.value })
             val remaining = Paise(maxOf(0L, -summary.lifetimeRealised.value))
             val remainingOpen = summary.lifetimeNet?.let { Paise(maxOf(0L, -it.value)) }
@@ -63,7 +76,7 @@ data class LossRecovery(
             val avg = if (monthly.isEmpty()) null else Paise(monthly.sumOf { it.second.value } / monthly.size)
             val monthsAt = if (avg != null && avg.value > 0 && remaining.value > 0) ((remaining.value + avg.value - 1) / avg.value).toInt() else null
             return LossRecovery(startingLoss, startDate, recovered, remaining, remainingOpen, progress, monthly, avg, monthsAt,
-                RecoveryPlanner.peakDrawdown(summary.realisedEvents), summary.lifetimeNet)
+                RecoveryPlanner.peakDrawdown(summary.realisedEvents), summary.lifetimeNet, carried, before)
         }
     }
 }
