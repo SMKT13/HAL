@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.ask
 
+import androidx.compose.foundation.border
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.core.ask.AskFacts
 import `in`.smkt.vimana.core.ask.AskSuggestions
 import androidx.compose.material3.SegmentedButton
@@ -153,16 +155,21 @@ private fun Bubble(m: ChatMessageEntity) {
     Box(Modifier.fillMaxWidth(), contentAlignment = if (user) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier.widthIn(max = 320.dp)
-                .background(
-                    if (user) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    if (user) RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp) else RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp),
+                .then(
+                    // Desk look: your question on a slate bubble; Vimana's reply on a bordered card.
+                    if (user) {
+                        Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp, 12.dp, 4.dp, 12.dp))
+                    } else {
+                        val shape = RoundedCornerShape(12.dp, 12.dp, 12.dp, 4.dp)
+                        Modifier.background(LocalVimanaColors.current.cardFill, shape).border(1.dp, LocalVimanaColors.current.cardBorder, shape)
+                    },
                 )
                 .padding(horizontal = 14.dp, vertical = 10.dp)
                 .semantics { contentDescription = (if (user) "You: " else "Vimana: ") + m.text },
         ) {
-            Text(if (user) AnnotatedString(m.text) else markdown(m.text, MaterialTheme.colorScheme.primary),
+            Text(if (user) AnnotatedString(m.text) else markdown(m.text, LocalVimanaColors.current.info),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (user) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                color = MaterialTheme.colorScheme.onSurface)
             if (!user && m.sharedPortfolio) Text("Portfolio data was shared with Gemini", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
         }
     }

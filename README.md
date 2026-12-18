@@ -17,6 +17,8 @@ Package `in.smkt.vimana` · minimum Android 7.0 (API 24) · signed release APKs.
 
 Header: Notifications and Settings. A home screen widget shows the HAL price and the day's change; your P&L appears on it only if you turn that on in Settings.
 
+Look (since 1.7.0): the HAL Equity Desk style, in Dark (default), Light or AMOLED. Fonts are bundled: DM Sans, Plus Jakarta Sans and IBM Plex Mono, all under the SIL Open Font License 1.1 (texts in `app/src/main/assets/licenses/fonts-OFL.txt`). On tablets the tabs move to a sidebar.
+
 ## Getting started
 
 1. Install the APK: save it to **Downloads** first, then open it from the file manager (on Xiaomi/HyperOS phones installing straight from a chat app fails).

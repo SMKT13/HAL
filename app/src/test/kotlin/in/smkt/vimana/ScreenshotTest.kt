@@ -224,6 +224,31 @@ class ScreenshotTest {
     @Config(qualifiers = "w320dp-h700dp-xxhdpi")
     @Test fun portfolioRiskNarrowDark() = render(ThemeMode.DARK, "portfolio-risk-320-dark", "Portfolio", tap = "Risk")
 
+    // 1.7.0 desk look: every main screen at the narrowest supported phone width in all three themes, plus a tablet.
+    @Config(qualifiers = "w320dp-h900dp-xxhdpi")
+    @Test fun todayNarrowDark() = render(ThemeMode.DARK, "today-320-dark")
+    @Config(qualifiers = "w320dp-h900dp-xxhdpi")
+    @Test fun todayNarrowLight() = render(ThemeMode.LIGHT, "today-320-light")
+    @Config(qualifiers = "w320dp-h900dp-xxhdpi")
+    @Test fun todayNarrowAmoled() = render(ThemeMode.AMOLED, "today-320-amoled")
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun portfolioNarrowDark() = render(ThemeMode.DARK, "portfolio-320-dark", "Portfolio")
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun portfolioNarrowLight() = render(ThemeMode.LIGHT, "portfolio-320-light", "Portfolio")
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun portfolioNarrowAmoled() = render(ThemeMode.AMOLED, "portfolio-320-amoled", "Portfolio")
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun marketNarrowDark() = render(ThemeMode.DARK, "market-320-dark", "Market")
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun marketNarrowLight() = render(ThemeMode.LIGHT, "market-320-light", "Market")
+    @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
+    @Test fun ideasNarrowDark() = render(ThemeMode.DARK, "ideas-320-dark", "Ideas")
+    @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
+    @Test fun ideasNarrowLight() = render(ThemeMode.LIGHT, "ideas-320-light", "Ideas")
+    @Test fun askLight() = render(ThemeMode.LIGHT, "ask-light", "Ask")
+    @Config(qualifiers = "w840dp-h1200dp-xxhdpi")
+    @Test fun tabletDark() = render(ThemeMode.DARK, "tablet-dark", "Portfolio")
+
     /** Sample peer quotes, clearly not market data, so the peers row has a long value. */
     private suspend fun seedPeers(c: AppContainer) {
         val now = System.currentTimeMillis()

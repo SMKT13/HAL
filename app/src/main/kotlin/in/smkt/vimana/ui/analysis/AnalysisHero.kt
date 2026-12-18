@@ -99,7 +99,7 @@ internal fun Hero(
             priceText = null; changeText = null; changeValue = null; caption = "No price yet. Tap Refresh below."
         }
         RollingText(spot?.lastPaise, priceText ?: "Price unavailable",
-            style = if (priceText != null) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall,
+            style = if (priceText != null) MaterialTheme.typography.displaySmall.merge(NumberStyle) else MaterialTheme.typography.headlineSmall,
             color = if (priceText != null) MaterialTheme.colorScheme.onSurface else colors.stale)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             changeText?.let { Text(it, style = MaterialTheme.typography.titleSmall.merge(NumberStyle), color = signColor(changeValue)) }
@@ -151,10 +151,10 @@ private fun RangeTabs(selected: ChartRange, onRange: (ChartRange) -> Unit) {
 private fun SmallToggle(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label, style = MaterialTheme.typography.labelMedium,
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (selected) LocalVimanaColors.current.info else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .clip(MaterialTheme.shapes.small)
-            .border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
+            .border(1.dp, if (selected) LocalVimanaColors.current.info else MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )

@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.settings
 
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -142,7 +143,7 @@ private fun UpstoxSection(vm: SettingsViewModel, s: AppSettings) {
                 Text("Save and test")
             }
         } else {
-            Text("Connected", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Connected", style = MaterialTheme.typography.bodyMedium, color = LocalVimanaColors.current.gain)
             Text(
                 "Last refresh: " + (s.lastRefreshMillis?.let { fmt.format(Instant.ofEpochMilli(it)) + " IST" } ?: "never"),
                 style = MaterialTheme.typography.bodySmall,
@@ -185,7 +186,7 @@ private fun GeminiSection(vm: SettingsViewModel, s: AppSettings) {
             )
             Button(onClick = { vm.connectGemini(key, model); key = "" }, enabled = !busy && key.length >= 20) { Text("Save and test") }
         } else {
-            Text("Connected · model ${s.geminiModel}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Connected · model ${s.geminiModel}", style = MaterialTheme.typography.bodyMedium, color = LocalVimanaColors.current.gain)
             OutlinedTextField(
                 value = model, onValueChange = { model = it.trim() }, label = { Text("Model") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             )

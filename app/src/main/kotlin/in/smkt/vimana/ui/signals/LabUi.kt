@@ -117,7 +117,7 @@ private fun LabResultView(r: LabResult) {
 internal fun EquityChart(points: List<EquityPoint>) {
     if (points.isEmpty()) return
     val v = LocalVimanaColors.current
-    val line = MaterialTheme.colorScheme.primary
+    val line = LocalVimanaColors.current.accent
     val dd = v.loss.copy(alpha = DD_ALPHA)
     val axis = MaterialTheme.colorScheme.outlineVariant
     val last = points.last()

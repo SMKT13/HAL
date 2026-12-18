@@ -21,7 +21,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.accounting.LossRecovery
 import `in`.smkt.vimana.core.money.IndianFormat
@@ -77,8 +79,14 @@ internal fun RecoveryHero(r: PlanningReport, recovery: LossRecovery?) {
                     fontWeight = FontWeight.Bold,
                     color = if (g.remainingRealised.value > 0) MaterialTheme.colorScheme.onSurface else colors.gain)
                 recovery?.takeIf { it.startingLoss.value > 0 }?.let {
-                    Text(IndianFormat.rupees(it.recoveredSoFar, showPaise = false, signed = true) + " recovered so far",
-                        style = MaterialTheme.typography.labelLarge.merge(NumberStyle), color = signColor(it.recoveredSoFar.value.toDouble()))
+                    // Only the figure is monospaced, so the words can wrap like normal text on a narrow phone.
+                    Text(
+                        buildAnnotatedString {
+                            withStyle(NumberStyle.toSpanStyle()) { append(IndianFormat.rupees(it.recoveredSoFar, showPaise = false, signed = true)) }
+                            append(" recovered so far")
+                        },
+                        style = MaterialTheme.typography.labelLarge, color = signColor(it.recoveredSoFar.value.toDouble()),
+                    )
                 }
                 r.guard.roomLeft?.let {
                     Text("Loss cap this month: ${rs(it)} left", style = MaterialTheme.typography.labelMedium,

@@ -60,8 +60,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import `in`.smkt.vimana.ui.theme.NumberStyle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -127,6 +143,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
+            Column {
             TopAppBar(
                 title = {
                     val spot by notificationsVm.spot.collectAsStateWithLifecycle()
@@ -140,34 +157,40 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
                 actions = {
                     if (onTab) {
                         val unread by notificationsVm.unread.collectAsStateWithLifecycle()
-                        IconButton(onClick = { nav.navigate(NOTIFICATIONS) }) {
+                        BarAction(onClick = { nav.navigate(NOTIFICATIONS) }) {
                             BadgedBox(badge = { if (unread > 0) Badge { Text(if (unread > 99) "99+" else "$unread") } }) {
                                 Icon(painterResource(R.drawable.ic_notifications),
                                     contentDescription = if (unread > 0) "Notifications, $unread new" else "Notifications")
                             }
                         }
-                        IconButton(onClick = { nav.navigate(SETTINGS) }) {
+                        BarAction(onClick = { nav.navigate(SETTINGS) }) {
                             Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings")
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = LocalVimanaColors.current.barFill),
             )
+            HorizontalDivider(color = LocalVimanaColors.current.cardBorder)
+            }
         },
         bottomBar = {
             if (onTab && !wide) Column {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = LocalVimanaColors.current.cardBorder)
                 NavigationBar(containerColor = LocalVimanaColors.current.barFill, tonalElevation = 0.dp) {
+                val scheme = MaterialTheme.colorScheme
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = isSelected(tab),
                         onClick = { goTo(tab) },
                         icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                        label = { Text(tab.label) },
+                        label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                        // Desk look: the chosen tab is white (slate-900 on light) on a slate pill; the rest are muted.
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = scheme.onSurface,
+                            selectedTextColor = scheme.onSurface,
+                            indicatorColor = scheme.surfaceVariant,
+                            unselectedIconColor = scheme.onSurfaceVariant,
+                            unselectedTextColor = scheme.onSurfaceVariant,
                         ),
                     )
                 }
@@ -206,37 +229,87 @@ private val RAIL_MIN_WIDTH = 600.dp
 /** Tabs whose title carries the small HAL price; Today and Market show the price themselves. */
 private val TICKER_TABS = setOf<Tab?>(Tab.PORTFOLIO, Tab.SIGNALS, Tab.ASK)
 
+/** The desk's sidebar on tablets and wide foldables: brand at the top, then one row per tab. */
 @Composable
 private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
-    NavigationRail(
-        containerColor = LocalVimanaColors.current.barFill,
-        modifier = Modifier.testTag("tab_rail"),
-    ) {
-        Tab.entries.forEach { tab ->
-            NavigationRailItem(
-                selected = isSelected(tab),
-                onClick = { goTo(tab) },
-                icon = { Icon(painterResource(tab.icon), contentDescription = null) },
-                label = { Text(tab.label) },
-            )
+    val v = LocalVimanaColors.current
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxHeight().testTag("tab_rail")) {
+        Column(
+            Modifier.width(SIDEBAR_WIDTH).fillMaxHeight().background(v.barFill).padding(12.dp).selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Vimana", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
+            Text("HAL analysis", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp, bottom = 12.dp))
+            Tab.entries.forEach { tab ->
+                val on = isSelected(tab)
+                val shape = MaterialTheme.shapes.small
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(shape)
+                        .then(if (on) Modifier.background(scheme.surfaceVariant) else Modifier)
+                        .selectable(selected = on, role = Role.Tab, onClick = { goTo(tab) })
+                        .heightIn(min = 44.dp)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    val tint = if (on) scheme.onSurface else scheme.onSurfaceVariant
+                    Icon(painterResource(tab.icon), contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                    Text(tab.label, style = MaterialTheme.typography.labelLarge, color = tint,
+                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                }
+            }
         }
+        VerticalDivider(color = v.cardBorder)
     }
 }
 
-/** Tab name, with a small HAL price line on tabs other than Today and Market (which show the price themselves). */
+private val SIDEBAR_WIDTH = 220.dp
+
+/** A square, hairline-bordered top bar button, as on the desk; the touch target stays 48dp. */
+@Composable
+private fun BarAction(onClick: () -> Unit, content: @Composable () -> Unit) {
+    IconButton(onClick = onClick) {
+        Box(
+            Modifier.size(36.dp).border(1.dp, LocalVimanaColors.current.cardBorder, MaterialTheme.shapes.small),
+            contentAlignment = Alignment.Center,
+        ) { content() }
+    }
+}
+
+/**
+ * Breadcrumb title ("Vimana / Portfolio") as one text, so the tab name is not a second exact match for the tab label.
+ * Tabs other than Today and Market add a small HAL price line (those two show the price themselves).
+ */
 @Composable
 private fun TopTitle(route: String?, spot: QuoteEntity?) {
     val tab = Tab.entries.firstOrNull { it.route == route }
-    val title = when (route) { SETTINGS -> "Settings"; PAYOFF -> "Payoff"; NOTIFICATIONS -> "Notifications"; else -> tab?.label ?: "Vimana" }
+    val title = when (route) { SETTINGS -> "Settings"; PAYOFF -> "Payoff"; NOTIFICATIONS -> "Notifications"; else -> tab?.label }
+    val scheme = MaterialTheme.colorScheme
     Column {
-        Text(title, fontWeight = FontWeight.SemiBold)
+        Text(
+            buildAnnotatedString {
+                if (title == null) {
+                    append("Vimana")
+                } else {
+                    withStyle(SpanStyle(color = scheme.onSurfaceVariant, fontWeight = FontWeight.Medium)) { append("Vimana") }
+                    withStyle(SpanStyle(color = scheme.outline)) { append("  /  ") }
+                    append(title)
+                }
+            },
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (tab in TICKER_TABS && spot != null) {
             val last = Paise(spot.lastPaise)
             val pct = spot.previousClosePaise?.takeIf { it != 0L }?.let { (spot.lastPaise - it) * 100.0 / it }
             Text(
                 "HAL " + IndianFormat.price(last) +
                     (pct?.let { "  " + IndianFormat.percent(it) } ?: ""),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.merge(NumberStyle),
                 color = signColor(pct),
             )
         }

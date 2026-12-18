@@ -6,9 +6,7 @@ import androidx.compose.foundation.selection.selectableGroup
 
 import androidx.compose.foundation.border
 
-import androidx.compose.foundation.layout.FlowRow
 
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -38,7 +36,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.widthIn
@@ -62,10 +59,10 @@ import androidx.compose.ui.text.style.TextAlign
 /** Card container: hairline border on light themes, tonal fill on dark ones. */
 @Composable
 fun VimanaCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    // Flat card: one step lighter than the ground; a hairline border only where the theme sets one (light).
+    // Desk card: flat slate fill with a 1dp hairline border and 12dp corners, in every theme.
     val v = LocalVimanaColors.current
     val colors = CardDefaults.cardColors(containerColor = v.cardFill, contentColor = MaterialTheme.colorScheme.onSurface)
-    val border = if (v.cardBorder.alpha > 0f) BorderStroke(1.dp, v.cardBorder) else null
+    val border = BorderStroke(1.dp, v.cardBorder)
     val elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     if (onClick != null) {
         Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = colors, border = border, elevation = elevation, content = content)
@@ -93,11 +90,23 @@ fun SectionCard(title: String, modifier: Modifier = Modifier, trailing: String? 
                 .clickable(onClickLabel = if (open) "Collapse $title" else "Expand $title", onClick = collapse.onToggle)
                 .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
             Row(header.heightIn(min = if (collapse == null) 0.dp else 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
-                trailing?.let {
-                    // Bounded so a long caption can never squeeze the title (it once wrapped one letter per line).
-                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).widthIn(max = 180.dp))
+                val titleText = @Composable {
+                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                }
+                if (trailing == null) {
+                    Box(Modifier.weight(1f)) { titleText() }
+                } else {
+                    // Caption beside the title when both fit, otherwise under it, so the wider desk fonts can never
+                    // squeeze the title to a few letters per line (seen at 320dp with "Futures & options").
+                    LabelValue(
+                        label = titleText,
+                        value = {
+                            Text(trailing, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+                        },
+                        modifier = Modifier.weight(1f),
+                        gap = 8.dp,
+                    )
                 }
                 if (collapse != null) {
                     val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "chevron")
@@ -118,7 +127,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
     Row(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
         if (action != null && onAction != null) {
-            Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            Text(action, style = MaterialTheme.typography.labelLarge, color = LocalVimanaColors.current.info,
                 modifier = Modifier.clickable(onClick = onAction).padding(8.dp))
         }
     }
@@ -181,11 +190,18 @@ fun StatGrid(tiles: List<@Composable (Modifier) -> Unit>) {
 /** Rounded tinted label, e.g. "Bullish" or "+2.4%". */
 @Composable
 fun Pill(text: String, color: Color, background: Color, modifier: Modifier = Modifier) {
+    // Desk tag chip: tinted fill, a border in the same hue and small corners.
+    val shape = MaterialTheme.shapes.extraSmall
     Text(
         text, style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = color, fontWeight = FontWeight.SemiBold,
-        modifier = modifier.background(background, MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = modifier
+            .background(background, shape)
+            .border(1.dp, color.copy(alpha = TAG_BORDER_ALPHA), shape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
+
+private const val TAG_BORDER_ALPHA = 0.35f
 
 @Composable
 fun pnlColor(p: Paise?) = when {
@@ -235,50 +251,66 @@ fun LoadingSkeleton(modifier: Modifier = Modifier) {
 /** Primary call to action: solid accent, dark text, pill shape. */
 @Composable
 fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, leading: String? = null) {
-    val v = LocalVimanaColors.current
+    // The desk's main button: solid white on dark themes (slate-900 on light) with dark text, 10dp corners.
+    val scheme = MaterialTheme.colorScheme
     Row(
         modifier
-            .clip(CircleShape)
-            .background(v.accent)
+            .clip(MaterialTheme.shapes.medium)
+            .background(scheme.primary)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val on = MaterialTheme.colorScheme.onPrimary
+        val on = scheme.onPrimary
         leading?.let { Text(it, color = on, style = MaterialTheme.typography.titleMedium, modifier = Modifier.clearAndSetSemantics {}) }
-        Text(text, color = on, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text(text, color = on, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     }
 }
 
-/** Filter chips (sub-sections, ranges): the selected one is filled, the rest outlined. Wraps if they do not fit. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Segmented control (sub-sections, ranges): equal parts on one track; long labels wrap to two lines. */
 @Composable
 fun <T> PillTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    // Desk segmented control: one tinted track, the chosen item raised on the page colour.
     val scheme = MaterialTheme.colorScheme
-    FlowRow(
-        modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    val v = LocalVimanaColors.current
+    val track = if (v.isLight) scheme.surfaceVariant else scheme.surfaceVariant.copy(alpha = SEGMENT_TRACK_ALPHA)
+    Row(
+        modifier.fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(track)
+            .padding(3.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { item ->
             val on = item == selected
-            Text(
-                label(item),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (on) scheme.surface else scheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier.clip(CircleShape)
-                    .then(if (on) Modifier.background(scheme.onSurface) else Modifier.border(1.dp, scheme.outline, CircleShape))
+            val shape = MaterialTheme.shapes.small
+            Box(
+                Modifier.weight(1f)
+                    .clip(shape)
+                    .then(if (on) Modifier.background(scheme.surfaceContainerLowest).border(1.dp, scheme.outlineVariant, shape) else Modifier)
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(item) })
-                    .heightIn(min = 40.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
+                    .heightIn(min = 36.dp)
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label(item),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (on) scheme.onSurface else scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+            }
         }
     }
 }
+
+private const val SEGMENT_TRACK_ALPHA = 0.5f
 
 /** An error or warning message that TalkBack announces when it appears (polite live region). */
 @Composable

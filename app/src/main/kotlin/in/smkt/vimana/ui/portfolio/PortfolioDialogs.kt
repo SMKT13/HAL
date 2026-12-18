@@ -190,7 +190,7 @@ fun ExpiryPayoffChart(p: PortfolioState) {
     val gain = LocalVimanaColors.current.gain
     val loss = LocalVimanaColors.current.loss
     val axis = MaterialTheme.colorScheme.outline
-    val marker = MaterialTheme.colorScheme.primary
+    val marker = LocalVimanaColors.current.info
     var pick by androidx.compose.runtime.remember(legs) { androidx.compose.runtime.mutableIntStateOf(xs.size / 2) }
     Text("Expiry payoff (±25%). Touch the chart to read a price.", style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant)
