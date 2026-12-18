@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.0 (2026-12-18): HAL Equity Desk look
+- New look taken from the HAL Equity Desk web app: slate colours, flat cards with a thin border and 12dp corners, emerald for gains, red for losses, sky blue for indicators and links, amber for warnings.
+- Three bundled fonts (no download at run time): DM Sans for text, Plus Jakarta Sans for headings and IBM Plex Mono for every figure, so prices and P&L line up. Licences (SIL Open Font License 1.1) are in the app at assets/licenses/fonts-OFL.txt.
+- Main buttons are solid white with dark text (dark text on light in the Light theme). Sub-section and chart range pickers are now one segmented bar. Tags (Long, Short, Check, Info) are small bordered chips.
+- Top bar shows "Vimana / screen" with square bordered buttons and a thin line under it. Bottom tabs keep the same five tabs; the chosen one is white on a slate pill.
+- Tablets and wide foldables (600dp and wider) get a sidebar like the desk's instead of the icon rail.
+- Light and AMOLED themes use the same slate palette (AMOLED keeps a pure black ground).
+- Big figures (recovery amount, Market price, open P&L) shrink to fit on one line on narrow phones; card captions move under the title when both don't fit.
+- Display only: no change to any calculation, stored data or database version.
+
 ## 1.6.3 (2026-12-17): fixes from the full code review
 - Loss recovery now adds up: starting loss − recovered = still to recover. Trades recorded with a date before your carried-forward loss are added to the starting loss (the carried-forward figure is for history not entered as trades), and the card says how the starting loss is made up. Lifetime P&L and "still to recover" are unchanged; starting loss and progress can change if you have such trades.
 - Today's P&L snapshot (30-day history) is saved only when every open position has a price from today's session (09:15 IST or later). Before the open, or after a refresh that failed, nothing is saved, so yesterday's move is never stored under today.

@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.6.3 (versionCode 53) |
+| Version | 1.7.0 (versionCode 54) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -15,7 +15,7 @@ Single authoritative status. Updated after each increment.
 ## Stage progress
 | Stage | State |
 |---|---|
-| 1 Foundation | Done: project, build, encrypted DB, navigation (5 tabs since 1.1.0: Today, Portfolio, Market, Ideas, Ask), dark/AMOLED theme, settings |
+| 1 Foundation | Done: project, build, encrypted DB, navigation (5 tabs since 1.1.0: Today, Portfolio, Market, Ideas, Ask; sidebar on tablets since 1.7.0), Dark/Light/AMOLED themes in the HAL Equity Desk look (1.7.0, bundled DM Sans, Plus Jakarta Sans, IBM Plex Mono), settings |
 | 2 Analysis | UI done (chart 1D–1Y candle/line + overlays, assessment, technicals, F&O + chain, fundamentals, news) reading stored data; fed by Upstox since 0.4.0 |
 | 3 Portfolio | Done: transaction entry, CSV import (duplicate-safe), void with audit, historical P&L, positions, expiry settlement, hedge + payoff chart, hedge finder, stress table. Trade plans (immutable SL/T1/T2, linked entry/exit), compliance per plan, journal, performance report (overall/by setup/by strategy), rollover planner. Stage complete |
 | 4 Ask Vimana | Done: on-device engine answering from stored data via the shared engines (prices, technicals, assessment, F&O, fundamentals, news, portfolio, hedge, stress, recovery, plans); Standard and Deep Research modes; optional Gemini (key encrypted on device, model configurable, default gemini-3.8-flash) with per-question consent before any portfolio data is sent, Deep Research uses Google Search grounding with cited sources; falls back to the local answer if Gemini fails; history in the encrypted DB (or cleared when history is off) |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-18, 1.7.0 (HAL Equity Desk look, display only): `:core:test` 294 passed; `:app:testDebugUnitTest` 197 run, 0 failures (33 screenshot tests skipped); new DeskLookTest (card title beside a long caption, big figure on one line, segmented control) covers the two problems seen in the first 1.7.0 screenshots and passes; 33 screenshots rendered at 320, 393 and 840dp in Dark, Light and AMOLED and checked by eye; `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; release APK versionCode 54 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK, 10 bundled font files (775 KB) and the OFL texts present.
 - 2026-12-17, 1.6.3 (fixes from the full code review): `:core:test` 294 passed; `:app:testDebugUnitTest` 182 run, 0 failures (21 screenshot tests skipped); new regression tests for loss recovery fail on 1.6.2 code and pass now; `:app:lintRelease` 0 errors, 5 warnings (3 old, 2 newer library versions available); `detekt` passes, baseline 298 → 284; release APK versionCode 53 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-15, 1.6.2: `:core:test` 284 passed; `:app:testDebugUnitTest` 175 run, 1 failure (a test fixture whose stored expiry didn't match its key), fixed and re-run with the affected tests, 0 failures (21 screenshot tests skipped); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; new LabelRowsTest fails on the 1.6.1 layout and passes on 1.6.2; release APK versionCode 52 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-15, 1.6.1: `:core:test` 281 passed; `:app:testDebugUnitTest` 169 run, 0 failures (18 screenshot tests skipped); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes after three suppressions with reasons and one split function, with the affected tests re-run; release APK versionCode 51 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
@@ -49,6 +50,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
+- 1.7.0 on the phone: the desk look and bundled fonts on HyperOS (screenshots only so far, rendered by Robolectric at 320dp, 393dp and 840dp).
 - 1.6.3 on the phone: loss recovery card with trades before the start date, "(earlier day)" option marks, settlement charges, database recovery screen (can't be triggered on purpose without breaking the key).
 - 1.1.0 calm look, Today home and expandable position cards on the phone.
 - 1.2.0 Journal (P&L calendar, trade tags) and the v11→v12 upgrade on the phone (covered by an automated migration test).

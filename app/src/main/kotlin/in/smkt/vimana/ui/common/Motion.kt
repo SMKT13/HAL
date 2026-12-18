@@ -14,7 +14,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -56,8 +58,11 @@ fun RollingText(
     value: Long?, text: String, style: TextStyle, modifier: Modifier = Modifier,
     color: Color = Color.Unspecified, fontWeight: FontWeight? = null,
 ) {
+    // One line always: a wide figure (IBM Plex Mono on a 320dp phone) shrinks to fit instead of wrapping.
+    val fit = style.fontSize.takeIf { it.isSp && it.value > MIN_FIT_SP }
+        ?.let { TextAutoSize.StepBased(minFontSize = MIN_FIT_SP.sp, maxFontSize = it, stepSize = 1.sp) }
     if (reduceMotion()) {
-        Text(text, modifier, style = style, color = color, fontWeight = fontWeight)
+        Text(text, modifier, style = style, color = color, fontWeight = fontWeight, maxLines = 1, autoSize = fit)
         return
     }
     AnimatedContent(
@@ -66,8 +71,10 @@ fun RollingText(
         modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
         contentAlignment = Alignment.CenterStart, label = "rolling",
         transitionSpec = { roll() },
-    ) { s -> Text(s.text, style = style, color = color, fontWeight = fontWeight) }
+    ) { s -> Text(s.text, style = style, color = color, fontWeight = fontWeight, maxLines = 1, autoSize = fit) }
 }
+
+private const val MIN_FIT_SP = 16f
 
 private data class Rolling(val value: Long?, val text: String)
 
