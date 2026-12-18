@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.7.1 (versionCode 55) |
+| Version | 1.7.2 (versionCode 56) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-18, 1.7.2 (Portfolio in the desk layout, display only): `:core:test` 306 passed (new LegReturnsTest, 4); `:app:testDebugUnitTest` 204 run with screenshots on, 0 failures (3 new screenshot cases: legs ranked at 320dp, 30-day card at 320dp dark and 393dp light; the expanded-position case now scrolls to the Positions card); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; release APK versionCode 56 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-18, 1.7.1 (Market in the desk layout, display only): `:core:test` 302 passed (new PriceRangesTest, 8); `:app:testDebugUnitTest` 201 run with screenshots on, 0 failures (new FnoViewTest case for ±6 strikes, all strikes and all columns; 3 new screenshot cases at 320 and 393dp); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes after splitting four long functions; release APK versionCode 55 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-18, 1.7.0 (HAL Equity Desk look, display only): `:core:test` 294 passed; `:app:testDebugUnitTest` 197 run, 0 failures (33 screenshot tests skipped); new DeskLookTest (card title beside a long caption, big figure on one line, segmented control) covers the two problems seen in the first 1.7.0 screenshots and passes; 33 screenshots rendered at 320, 393 and 840dp in Dark, Light and AMOLED and checked by eye; `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; release APK versionCode 54 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK, 10 bundled font files (775 KB) and the OFL texts present.
 - 2026-12-17, 1.6.3 (fixes from the full code review): `:core:test` 294 passed; `:app:testDebugUnitTest` 182 run, 0 failures (21 screenshot tests skipped); new regression tests for loss recovery fail on 1.6.2 code and pass now; `:app:lintRelease` 0 errors, 5 warnings (3 old, 2 newer library versions available); `detekt` passes, baseline 298 → 284; release APK versionCode 53 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
@@ -51,6 +52,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
+- 1.7.2 on the phone: Portfolio tiles, legs ranking and the 30-day card with your real positions and recorded days (screenshots use sample data).
 - 1.7.1 on the phone: Market day and 52-week range bars with live Upstox data, option chain layout with a real chain (screenshots use sample data).
 - 1.7.0 on the phone: the desk look and bundled fonts on HyperOS (screenshots only so far, rendered by Robolectric at 320dp, 393dp and 840dp).
 - 1.6.3 on the phone: loss recovery card with trades before the start date, "(earlier day)" option marks, settlement charges, database recovery screen (can't be triggered on purpose without breaking the key).

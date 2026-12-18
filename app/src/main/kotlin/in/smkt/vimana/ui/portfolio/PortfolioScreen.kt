@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.ui.common.KpiTile
+import `in`.smkt.vimana.ui.common.KpiGrid
 import `in`.smkt.vimana.ui.common.RollingText
 import `in`.smkt.vimana.core.accounting.PositionValuation
 import androidx.compose.runtime.setValue
@@ -61,8 +63,6 @@ import `in`.smkt.vimana.ui.common.MISSING
 import `in`.smkt.vimana.ui.common.Pill
 import `in`.smkt.vimana.ui.common.PillTabs
 import `in`.smkt.vimana.ui.common.SectionCard
-import `in`.smkt.vimana.ui.common.StatGrid
-import `in`.smkt.vimana.ui.common.StatTile
 import `in`.smkt.vimana.ui.common.VimanaCard
 import `in`.smkt.vimana.ui.common.missing
 import `in`.smkt.vimana.ui.common.pnlColor
@@ -122,6 +122,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                     when (section) {
                         PortfolioSection.POSITIONS -> {
                             item { SummaryCard(p) }
+                            item { LegsCard(p) }
                             if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
                             item {
                                 PositionsCard(p, plans?.plans.orEmpty(), PositionActions(
@@ -257,21 +258,39 @@ private fun SummaryCard(p: PortfolioState) {
                         style = MaterialTheme.typography.labelLarge.merge(NumberStyle), color = pnlColor(t))
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            StatGrid(buildList {
-                add { m -> StatTile("Invested premium", rs(s.investedPremium), m) }
-                add { m -> StatTile("Lifetime realised", s.lifetimeRealised.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, m) }
-                add { m -> StatTile("Lifetime net", s.lifetimeNet?.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, m) }
-                p.hedge?.let { h ->
-                    add { m -> StatTile("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(it) } ?: "No exposure", m) }
-                    add { m -> StatTile("Max expiry loss", bound(h.maxExpiryLoss), m) }
-                }
-            })
+            SummaryTiles(p)
             if (s.unpricedInstruments.isNotEmpty()) Note("Lifetime net and hedge values need every price; they show — until prices arrive.")
             if (s.issues.isNotEmpty()) Note("Ledger warnings: " + s.issues.joinToString("; ") { "#${it.txnId}: ${it.message}" })
         }
     }
 }
+
+/** Desk KPI tiles under the open P&L: legs, delta, premium, realised and net, hedge and the worst expiry outcome. */
+@Composable
+private fun SummaryTiles(p: PortfolioState) {
+    val s = p.summary
+    val signedRs = { x: Paise -> IndianFormat.rupees(x, showPaise = false, signed = true) }
+    KpiGrid(buildList {
+        if (s.valuations.isNotEmpty()) {
+            add { m -> KpiTile("Open legs", "${s.valuations.size}", m, "${s.valuations.sumOf { kotlin.math.abs(it.position.netQty) }} gross qty") }
+            add { m ->
+                val notional = p.netDelta?.let { d ->
+                    p.underlyingPrice?.let { u -> "≈ ₹" + IndianFormat.compact((d * u.value / PAISE).toLong()) + " notional" }
+                }
+                KpiTile("Net delta", deltaText(p.netDelta)?.let { "$it units" }, m, notional)
+            }
+        }
+        add { m -> KpiTile("Invested premium", rs(s.investedPremium), m) }
+        add { m -> KpiTile("Lifetime realised", signedRs(s.lifetimeRealised), m, valueColor = pnlColor(s.lifetimeRealised)) }
+        add { m -> KpiTile("Lifetime net", s.lifetimeNet?.let(signedRs), m, valueColor = s.lifetimeNet?.let { pnlColor(it) }) }
+        p.hedge?.let { h ->
+            add { m -> KpiTile("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(it) } ?: "No exposure", m) }
+            add { m -> KpiTile("Max expiry loss", bound(h.maxExpiryLoss), m) }
+        }
+    })
+}
+
+private const val PAISE = 100.0
 
 @Composable
 private fun PositionsCard(p: PortfolioState, plans: List<PlanView>, actions: PositionActions) {

@@ -34,6 +34,15 @@ object MtmHistory {
     fun stats(rows: List<DailyMtm>): Triple<Paise, Paise?, Paise?> =
         Triple(Paise(rows.sumOf { it.dayPnl.value }), rows.maxByOrNull { it.dayPnl.value }?.dayPnl, rows.minByOrNull { it.dayPnl.value }?.dayPnl)
 
+    /** Running total of the days shown, oldest first: what the recorded days added up to by each day. */
+    fun running(rows: List<DailyMtm>): List<Paise> {
+        var sum = 0L
+        return rows.map { sum += it.dayPnl.value; Paise(sum) }
+    }
+
+    /** Days that ended up (green) and down (red); flat days count in neither. */
+    fun greenRedDays(rows: List<DailyMtm>): Pair<Int, Int> = rows.count { it.dayPnl.value > 0 } to rows.count { it.dayPnl.value < 0 }
+
     /**
      * The time to store with an option price from the chain. The chain gives no last-trade time, only today's
      * volume. With volume today the price is from today's trading, stamped [now]. Without it the price is an

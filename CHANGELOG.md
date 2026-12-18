@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.2 (2026-12-18): Portfolio in the desk layout
+- Summary card: open P&L on top, then desk-style tiles for open legs (with gross quantity), net delta (with the rough rupee value of that delta), invested premium, lifetime realised, lifetime net, hedge coverage and max expiry loss. A lone last tile spans the row.
+- New "How your legs are doing" card: the best leg if it is making money and the weakest if it is losing, each with lots, entry → last price, return and P&L, then every priced leg ranked by return with a bar either side of zero. Return = unrealised P&L before charges ÷ what the leg cost to open (premium, or futures value at entry). Legs without a price are counted and left out, never guessed.
+- 30-day mark-to-market card: a running-total line (green above zero, red below) from the daily snapshots already recorded, tap a day to see that day's P&L and the running total, and tiles for best day, worst day, total and green/red days. Days the app was not refreshed stay blank.
+- Stat tile labels take a second line on narrow phones instead of losing their last word, and notes under a figure are set in the text font when they are words.
+- New calculations `LegReturns` and `MtmHistory.running` / `greenRedDays` (core, with tests). Display only: no change to stored data or database version.
+
 ## 1.7.1 (2026-12-18): Market in the desk layout
 - Price card: big price and day change, then today's range and the 52-week range as bars with the price marked, and previous close, open, day high and day low. The day range uses today's 5-minute bars and the live price; the open is shown only when the 09:15 bar is stored; the 52-week range needs a full year of stored daily prices. Otherwise each shows "Unavailable" with the reason.
 - Chart card: segmented range picker, Line or Candles, Averages, the change over the chosen range, and the open, high, low and close of the bar you touch. The big price above no longer changes while you touch the chart.
