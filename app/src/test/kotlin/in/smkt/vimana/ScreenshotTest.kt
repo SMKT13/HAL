@@ -274,6 +274,48 @@ class ScreenshotTest {
     @Test fun marketFnoLight() = render(ThemeMode.LIGHT, "market-fno-light", "Market", scrollTo = "Show option chain (tap a strike to track)", tap = "Show option chain", thenScrollTo = "Shaded cells")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
     @Test fun marketPivotsNarrowDark() = render(ThemeMode.DARK, "market-pivots-320-dark", "Market", scrollTo = "Assessment")
+    /** 1.7.4: peers and financials as desk tables at the narrowest width. */
+    @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
+    @Test fun marketTablesNarrowDark() = render(ThemeMode.DARK, "market-tables-320-dark", "Market", extra = { c -> seedPeers(c); seedFinancials(); openCards() },
+        thenScrollTo = "Defence peers")
+
+    /** Opens the folded Market cards the way a tap would, through the same saved setting. */
+    private fun openCards() {
+        val prefs = ApplicationProvider.getApplicationContext<Application>().getSharedPreferences("vimana_ui", android.content.Context.MODE_PRIVATE)
+        prefs.edit().apply { listOf("Defence peers", "Financials").forEach { putBoolean("market.open.$it", true) } }.commit()
+    }
+
+    /** 1.7.4: an open future with a plan (stop, T1, T2), its card opened to show the level bar. */
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun positionLevelsNarrowDark() = render(ThemeMode.DARK, "position-levels-320-dark", "Portfolio", extra = ::seedPlan,
+        scrollTo = "Tap a position for its stop, target and actions.", tap = "HAL FUT")
+
+    private suspend fun seedPlan(c: AppContainer) {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val today = LocalDate.now(zone)
+        val fut = `in`.smkt.vimana.core.market.Instrument("HAL", `in`.smkt.vimana.core.market.InstrumentType.FUTURE, today.plusDays(20), lotSize = 150)
+        val plan = `in`.smkt.vimana.core.strategy.TradePlan(0, `in`.smkt.vimana.core.strategy.StrategyVersion.ORIGINAL_V1, "Sample breakout",
+            `in`.smkt.vimana.core.strategy.Direction.LONG, `in`.smkt.vimana.core.money.Paise.of("4810"), `in`.smkt.vimana.core.money.Paise.of("4745"),
+            `in`.smkt.vimana.core.money.Paise.of("4890"), `in`.smkt.vimana.core.money.Paise.of("4975"), java.time.Instant.now())
+        c.plans.create(plan, fut, today.minusDays(1), 150, `in`.smkt.vimana.core.money.Paise.ZERO, "sample")
+    }
+
+    /** Sample quarterly and annual results (clearly sample values) for the financials table. */
+    private suspend fun seedFinancials() {
+        val now = System.currentTimeMillis()
+        val q = listOf("2025-12" to 7_699.0, "2026-03" to 13_700.0, "2026-06" to 4_819.0, "2026-09" to 6_629.0)
+        val rows = q.flatMap { (p, rev) ->
+            listOf(
+                `in`.smkt.vimana.data.db.FundamentalEntity("Revenue (₹ cr, quarterly)", p, rev, "", "Sample", now),
+                `in`.smkt.vimana.data.db.FundamentalEntity("Operating profit (₹ cr, quarterly)", p, rev * 0.27, "", "Sample", now),
+                `in`.smkt.vimana.data.db.FundamentalEntity("Net profit (₹ cr, quarterly)", p, rev * 0.2, "", "Sample", now),
+            )
+        } + listOf("2025-03" to 125.0, "2026-03" to 129.4).map { (p, eps) ->
+            `in`.smkt.vimana.data.db.FundamentalEntity("EPS basic (₹, annual)", p, eps, "", "Sample", now)
+        }
+        db.derivatives().upsertFundamentals(rows)
+    }
+
     /** 1.7.3: Today with a loss cap, a target month and a losing trade this month, so every row of the recovery card shows. */
     @Config(qualifiers = "w320dp-h1600dp-xxhdpi")
     @Test fun todayDeskNarrowDark() = render(ThemeMode.DARK, "today-desk-320-dark", extra = ::seedPace)

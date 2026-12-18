@@ -67,7 +67,7 @@ internal fun PositionExpanded(
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val stop = plan?.plan?.stopLoss
         val target = plan?.plan?.target1
-        if (stop != null && target != null) StopTargetBar(stop, target, mark, plan.plan.direction)
+        if (stop != null && target != null) LevelBar(Levels(stop, plan.plan.entry, target, plan.plan.target2), mark, plan.plan.direction)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val days = pos.instrument.expiry?.let { ChronoUnit.DAYS.between(today, it).coerceAtLeast(0) }
             Fact("Delta", deltaText(delta) ?: MISSING, Modifier.weight(1f))
@@ -113,36 +113,60 @@ private fun Fact(label: String, value: String, modifier: Modifier, warn: Boolean
     }
 }
 
-/** Where the mark sits between the plan's stop and first target. Red end = stop side, green end = target side. */
+/** A plan's levels in price order of the trade: stop, entry, first target and, if set, second target. */
+internal class Levels(val stop: Paise, val entry: Paise, val target1: Paise, val target2: Paise?)
+
+/**
+ * Desk level bar: stop on the left, the last target on the right, red from stop to entry and green from entry to the targets,
+ * a tick at entry and Target 1, and a dot where the price is now. A short is drawn the same way round (stop on the left).
+ */
 @Composable
-private fun StopTargetBar(stop: Paise, target: Paise, mark: Paise?, direction: Direction) {
+private fun LevelBar(lv: Levels, mark: Paise?, direction: Direction) {
     val colors = LocalVimanaColors.current
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val dot = MaterialTheme.colorScheme.onSurface
-    val lo = minOf(stop.value, target.value).toDouble()
-    val hi = maxOf(stop.value, target.value).toDouble()
-    val frac = mark?.let { ((it.value - lo) / (hi - lo).coerceAtLeast(1.0)).coerceIn(0.0, 1.0) }
-    // For a short the stop is the high end, so the bar is drawn the other way round: stop always on the left.
-    val shown = frac?.let { if (direction == Direction.LONG) it else 1 - it }
-    val desc = "Stop ${IndianFormat.price(stop)}, target ${IndianFormat.price(target)}" +
-        (mark?.let { ", price ${IndianFormat.price(it)}" } ?: ", no price")
-    Column(Modifier.semantics { contentDescription = desc }) {
-        Row {
-            Text("SL ${IndianFormat.price(stop)}", style = MaterialTheme.typography.labelSmall.merge(NumberStyle),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Text("TGT ${IndianFormat.price(target)}", style = MaterialTheme.typography.labelSmall.merge(NumberStyle),
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+    val far = lv.target2 ?: lv.target1
+    val lo = minOf(lv.stop.value, far.value).toDouble()
+    val hi = maxOf(lv.stop.value, far.value).toDouble()
+    // 0 at the stop, 1 at the last target, whichever way the trade faces.
+    fun at(p: Paise): Float {
+        val f = ((p.value - lo) / (hi - lo).coerceAtLeast(1.0)).coerceIn(0.0, 1.0).toFloat()
+        return if (direction == Direction.LONG) f else 1 - f
+    }
+    val desc = "Stop ${IndianFormat.price(lv.stop)}, entry ${IndianFormat.price(lv.entry)}, target 1 ${IndianFormat.price(lv.target1)}" +
+        (lv.target2?.let { ", target 2 ${IndianFormat.price(it)}" } ?: "") + (mark?.let { ", price ${IndianFormat.price(it)}" } ?: ", no price")
+    Column(Modifier.semantics { contentDescription = desc }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Canvas(Modifier.fillMaxWidth().height(16.dp)) {
             val h = 4.dp.toPx()
             val y = size.height / 2 - h / 2
             val r = CornerRadius(h / 2)
+            val entryX = size.width * at(lv.entry)
             drawRoundRect(track, Offset(0f, y), Size(size.width, h), r)
-            drawRoundRect(colors.loss.copy(alpha = 0.6f), Offset(0f, y), Size(size.width * EDGE, h), r)
-            drawRoundRect(colors.gain.copy(alpha = 0.6f), Offset(size.width * (1 - EDGE), y), Size(size.width * EDGE, h), r)
-            shown?.let { drawCircle(dot, 6.dp.toPx(), Offset((size.width * it).toFloat(), size.height / 2)) }
+            drawRoundRect(colors.loss.copy(alpha = BAR_ALPHA), Offset(0f, y), Size(entryX, h), r)
+            drawRoundRect(colors.gain.copy(alpha = BAR_ALPHA), Offset(entryX, y), Size(size.width - entryX, h), r)
+            listOf(lv.entry, lv.target1).forEach { p ->
+                val x = size.width * at(p)
+                drawLine(dot.copy(alpha = TICK_ALPHA), Offset(x, y - 3.dp.toPx()), Offset(x, y + h + 3.dp.toPx()), 1.dp.toPx())
+            }
+            mark?.let { drawCircle(dot, 6.dp.toPx(), Offset(size.width * at(it), size.height / 2)) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            LevelLabel("SL", lv.stop, colors.loss)
+            LevelLabel("T1", lv.target1, if (lv.target2 == null) colors.gain else MaterialTheme.colorScheme.onSurfaceVariant)
+            lv.target2?.let { LevelLabel("T2", it, colors.gain) }
         }
     }
+}
+
+@Composable
+private fun LevelLabel(tag: String, p: Paise, color: androidx.compose.ui.graphics.Color) {
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            append("$tag ")
+            pushStyle(NumberStyle.toSpanStyle()); append(IndianFormat.price(p)); pop()
+        },
+        style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1,
+    )
 }
 
 /** Header-row toggle semantics, so TalkBack says whether the card is open. */
@@ -150,7 +174,8 @@ internal fun Modifier.expandToggle(open: Boolean, onToggle: () -> Unit): Modifie
     clickable(onClickLabel = if (open) "Collapse" else "Expand", onClick = onToggle)
         .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
 
-private const val EDGE = 0.2f
+private const val BAR_ALPHA = 0.6f
+private const val TICK_ALPHA = 0.5f
 private val MIN_TAP = 44.dp
 private val TIGHT = PaddingValues(horizontal = 8.dp)
 

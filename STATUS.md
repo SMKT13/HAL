@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.7.3 (versionCode 57) |
+| Version | 1.7.4 (versionCode 58) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-18, 1.7.4 (rest of the desk plan, display only): `:core:test` 306 passed; `:app:testDebugUnitTest` 209 run with screenshots on, 1 failure (PeersFinancialsScreenTest: the margin figure now also appears in the new financials table, so the old check matched two nodes); fixed by checking the labelled row itself and the selected table row, then re-ran that test class and the market tables screenshot, 0 failures (2 new screenshot cases: peers and financials tables at 320dp, a position level bar at 320dp); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes after moving the financials table into its own file; release APK versionCode 58 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-18, 1.7.3 (Today and Ideas in the desk layout, display only): `:core:test` 306 passed; `:app:testDebugUnitTest` 207 run with screenshots on, 0 failures, and again after a final wording fix (3 new screenshot cases: Today with a cap, target and today's idea at 320dp dark and 393dp light, an Ideas idea card and tracker at 320dp; ScreensTest scrolls to the Loss recovery button, DashboardScreenTest taps the Win rate row rather than its new tile); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; release APK versionCode 57 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-18, 1.7.2 (Portfolio in the desk layout, display only): `:core:test` 306 passed (new LegReturnsTest, 4); `:app:testDebugUnitTest` 204 run with screenshots on, 0 failures (3 new screenshot cases: legs ranked at 320dp, 30-day card at 320dp dark and 393dp light; the expanded-position case now scrolls to the Positions card); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; release APK versionCode 56 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-18, 1.7.1 (Market in the desk layout, display only): `:core:test` 302 passed (new PriceRangesTest, 8); `:app:testDebugUnitTest` 201 run with screenshots on, 0 failures (new FnoViewTest case for ±6 strikes, all strikes and all columns; 3 new screenshot cases at 320 and 393dp); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes after splitting four long functions; release APK versionCode 55 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
@@ -53,6 +54,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
+- 1.7.4 on the phone: peers and financials tables with real Upstox data, the level bar on a real plan, the tablet sidebar (no tablet tested; screenshots use sample data).
 - 1.7.3 on the phone: Today tiles and recovery bars with your real loss, cap and target; the briefing windows card at each time of day (screenshots use sample data and one clock time).
 - 1.7.2 on the phone: Portfolio tiles, legs ranking and the 30-day card with your real positions and recorded days (screenshots use sample data).
 - 1.7.1 on the phone: Market day and 52-week range bars with live Upstox data, option chain layout with a real chain (screenshots use sample data).

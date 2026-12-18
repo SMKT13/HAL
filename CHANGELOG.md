@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.4 (2026-12-18): the rest of the desk plan
+- Market, Defence peers: a desk table with a small upper-case header, a line under every row, figures in mono and the HAL row tinted.
+- Market, Financials: quarterly or yearly as a segmented control, then a table with the metrics as rows and the latest four periods as columns (three on narrow phones). Tap a row to chart that metric; the chosen row is tinted. Values with no permitted source stay "Unavailable".
+- Portfolio, an expanded position: the stop and targets bar is now the desk's level bar, red from stop to entry, green from entry to the last target, a tick at entry and at T1, a dot at the last price, and SL, T1 and T2 under it.
+- Tablets: the sidebar shows HAL's price and day change under the app name and NIFTY 50 at the bottom.
+- Ideas tracker: the type and period filters are segmented controls; the mode filter keeps its scrolling chips because its six choices do not fit across a phone.
+- Display only: no change to any calculation, stored data or database version.
+
 ## 1.7.3 (2026-12-18): Today and Ideas in the desk layout
 - Today opens with two tiles, HAL and NIFTY 50, each with its price and today's change (tap for Market).
 - The recovery card shows what is still to recover in large figures, your starting loss and what has come back, a "Recovered" bar that fills in, what would be left if you closed everything now, your target month, the amount needed per month, and this month's loss against your cap as a bar (when a cap is set).

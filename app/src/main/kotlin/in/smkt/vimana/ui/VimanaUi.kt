@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
@@ -198,7 +201,11 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         },
     ) { padding ->
         Row(Modifier.padding(padding)) {
-        if (onTab && wide) TabRail(isSelected, goTo)
+        if (onTab && wide) {
+            val spot by notificationsVm.spot.collectAsStateWithLifecycle()
+            val nifty by notificationsVm.nifty.collectAsStateWithLifecycle()
+            TabRail(isSelected, goTo, spot, nifty)
+        }
         val still = reduceMotion()
         NavHost(
             nav, startDestination = Tab.PLAN.route, modifier = Modifier.weight(1f),
@@ -231,7 +238,7 @@ private val TICKER_TABS = setOf<Tab?>(Tab.PORTFOLIO, Tab.SIGNALS, Tab.ASK)
 
 /** The desk's sidebar on tablets and wide foldables: brand at the top, then one row per tab. */
 @Composable
-private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
+private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit, spot: QuoteEntity? = null, nifty: QuoteEntity? = null) {
     val v = LocalVimanaColors.current
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxHeight().testTag("tab_rail")) {
@@ -241,7 +248,10 @@ private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
         ) {
             Text("Vimana", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
             Text("HAL analysis", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 12.dp, bottom = 12.dp))
+                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
+            // As on the desk: the HAL price under the name, NIFTY 50 at the foot.
+            SidebarQuote("NSE · HAL", spot, rupees = true)
+            Spacer(Modifier.height(8.dp))
             Tab.entries.forEach { tab ->
                 val on = isSelected(tab)
                 val shape = MaterialTheme.shapes.small
@@ -261,8 +271,31 @@ private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit) {
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }
+            Spacer(Modifier.weight(1f))
+            SidebarQuote("NIFTY 50", nifty, rupees = false)
         }
         VerticalDivider(color = v.cardBorder)
+    }
+}
+
+/** One price block in the sidebar: label, price in mono, today's change in colour; "No price yet" before a refresh. */
+@Composable
+private fun SidebarQuote(label: String, q: QuoteEntity?, rupees: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, LocalVimanaColors.current.cardBorder, MaterialTheme.shapes.medium)
+            .padding(horizontal = 12.dp, vertical = 10.dp).semantics(mergeDescendants = true) {},
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+        if (q == null) {
+            Text("No price yet", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+            return@Column
+        }
+        Text((if (rupees) "₹" else "") + IndianFormat.price(Paise(q.lastPaise)), style = MaterialTheme.typography.titleMedium.merge(NumberStyle))
+        q.previousClosePaise?.takeIf { it != 0L }?.let { prev ->
+            val pct = (q.lastPaise - prev) * 100.0 / prev
+            Text(IndianFormat.percent(pct), style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = signColor(pct))
+        }
     }
 }
 
