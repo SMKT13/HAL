@@ -13,6 +13,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,8 +40,12 @@ import java.time.format.DateTimeFormatter
  * and Update now.
  */
 @Composable
-internal fun IdeasHeader(calendar: CalendarView?, scored: Int, busy: Boolean, msg: String?, onUpdate: () -> Unit, now: ZonedDateTime = ZonedDateTime.now(IST)) {
+internal fun IdeasHeader(
+    calendar: CalendarView?, scored: Int, busy: Boolean, msg: String?, onUpdate: () -> Unit,
+    clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) },
+) {
     val colors = LocalVimanaColors.current
+    val now = tickingTime(clock)
     VimanaCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -76,7 +83,8 @@ internal fun IdeasHeader(calendar: CalendarView?, scored: Int, busy: Boolean, ms
  * for and whether it is now, done, next or later today; then the on-demand live check when the market is open.
  */
 @Composable
-internal fun WindowsCard(ui: BriefingUi, now: ZonedDateTime = ZonedDateTime.now(IST)) {
+internal fun WindowsCard(ui: BriefingUi, clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) }) {
+    val now = tickingTime(clock)
     val v = ui.calendar ?: return
     val colors = LocalVimanaColors.current
     SectionCard("Best time for each briefing") {
@@ -94,6 +102,21 @@ internal fun WindowsCard(ui: BriefingUi, now: ZonedDateTime = ZonedDateTime.now(
         }
         if (v.status == DayStatus.OPEN) LiveButton(ui, v.window?.isLive == true)
     }
+}
+
+/**
+ * The current time, read again every [TICK_MS]. The market calendar only changes at window edges, so without this the header
+ * clock (and "Done" against the time) stayed at the minute the screen was first drawn (review 2026-12-18).
+ */
+@Composable
+internal fun tickingTime(clock: () -> ZonedDateTime): ZonedDateTime {
+    val t by produceState(clock(), clock) {
+        while (true) {
+            delay(TICK_MS)
+            value = clock()
+        }
+    }
+    return t
 }
 
 /** Where a window stands on a trading day: now, already over, the next one, or later. */
@@ -181,5 +204,6 @@ private val STAMP = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'")
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 private val NEXT = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")
 private const val TAG_ALPHA = 0.12f
+private const val TICK_MS = 30_000L
 private const val TINT_ALPHA = 0.08f
 private const val BORDER_ALPHA = 0.45f

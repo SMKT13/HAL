@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.core.money.Paise
+import kotlin.math.roundToLong
+import kotlin.math.abs
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Row
@@ -122,3 +125,14 @@ internal fun StressCard(p: PortfolioState) {
         r.assumptions.forEach { Note("• $it") }
     }
 }
+
+/**
+ * The rupee value of a net delta at the underlying price, e.g. "≈ −₹4.5 L notional": the sign goes before ₹, as in every
+ * other amount (it used to read "≈ ₹−4.5 L").
+ */
+internal fun notionalText(delta: Double, underlying: Paise): String {
+    val rupees = (delta * underlying.value / PAISE_PER_RUPEE).roundToLong()
+    return "≈ " + (if (rupees < 0) IndianFormat.MINUS else "") + "₹" + IndianFormat.compact(abs(rupees)) + " notional"
+}
+
+private const val PAISE_PER_RUPEE = 100.0

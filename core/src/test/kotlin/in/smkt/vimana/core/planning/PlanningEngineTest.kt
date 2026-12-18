@@ -158,6 +158,8 @@ class PlanningEngineTest {
         assertTrue(r.zones[1].current)
         val none = PlanningEngine.build(input())
         assertTrue(none.zones.isEmpty()); assertTrue(none.zonesUnavailable!!.contains("No HAL price"))
+        // The tab has been called Market since 1.1.0 (review 2026-12-18).
+        assertTrue(none.zonesUnavailable!!.endsWith("Refresh on the Market tab."))
     }
 
     @Test fun zonesWithMissingLevelsNeverShowPlaceholders() {

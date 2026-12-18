@@ -38,6 +38,11 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         private val LIVE_FROM: LocalTime = LocalTime.of(9, 0)
         private val LIVE_TO: LocalTime = LocalTime.of(15, 45)
 
+        /** What Settings tells the owner, built from the windows above so the text can't drift from the schedule. */
+        val scheduleText: String
+            get() = "Refreshes about every 15 minutes from $WORK_FROM to $WORK_TO IST on NSE trading days, and streams live prices " +
+                "from $LIVE_FROM to $LIVE_TO while the app is open."
+
         /**
          * Background refresh window: 08:15 (so the pre-market idea can be issued) to 16:30 (end of the
          * post-market briefing), on NSE trading days only. Until the holiday list is loaded

@@ -105,7 +105,8 @@ class AiBriefingParserTest {
         assertEquals(Paise.of("4500"), put.instrument.strike)
         assertEquals(Direction.LONG, put.side)
         assertEquals(Direction.SHORT, put.levelSide)
-        assertIs<AiSend.Refused>(AiTracker.option(shortPlan, b.kind, fut, emptyList(), at, RuleVersion.V3_1, ""))
+        val noChain = assertIs<AiSend.Refused>(AiTracker.option(shortPlan, b.kind, fut, emptyList(), at, RuleVersion.V3_1, ""))
+        assertTrue(noChain.reason.endsWith("Refresh on the Market tab first."), noChain.reason) // not the old "Analysis" name
         assertFalse(put.reason.isBlank())
     }
 

@@ -35,4 +35,11 @@ class RefreshWindowTest {
         assertFalse(RefreshWorker.isMarketWindow(at("2026-12-25", "11:00"), holidays))
         assertFalse(RefreshWorker.isMarketWindow(at("2026-12-26", "11:00"), null))
     }
+
+    @Test fun settingsTextStatesTheRealSchedule() {
+        // Review 2026-12-18: Settings said "weekdays, 9:00 to 15:45" while the worker ran 08:15 to 16:30 on trading days.
+        val t = RefreshWorker.scheduleText
+        assertTrue(t, "08:15 to 16:30 IST on NSE trading days" in t)
+        assertTrue(t, "09:00 to 15:45" in t)
+    }
 }

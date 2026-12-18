@@ -46,7 +46,7 @@ internal fun RolloverDialog(p: Position, expiries: List<LocalDate>, onDismiss: (
                 Text("Closes all ${kotlin.math.abs(p.netQty)} qty at your exit price and opens the same quantity " +
                     "(${if (p.isLong) "long" else "short"}) in the new expiry. Both trades are saved together and audited.",
                     style = MaterialTheme.typography.bodySmall)
-                if (later.isEmpty()) Text("No later expiry is quoted yet. Refresh on Analysis first.", color = MaterialTheme.colorScheme.error)
+                if (later.isEmpty()) Text("No later expiry is quoted yet. Refresh on the Market tab first.", color = MaterialTheme.colorScheme.error)
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     later.forEach { e -> FilterChip(next == e.toString(), { next = e.toString() }, label = { Text(e.toString()) }) }
                 }

@@ -274,9 +274,7 @@ private fun SummaryTiles(p: PortfolioState) {
         if (s.valuations.isNotEmpty()) {
             add { m -> KpiTile("Open legs", "${s.valuations.size}", m, "${s.valuations.sumOf { kotlin.math.abs(it.position.netQty) }} gross qty") }
             add { m ->
-                val notional = p.netDelta?.let { d ->
-                    p.underlyingPrice?.let { u -> "≈ ₹" + IndianFormat.compact((d * u.value / PAISE).toLong()) + " notional" }
-                }
+                val notional = p.netDelta?.let { d -> p.underlyingPrice?.let { u -> notionalText(d, u) } }
                 KpiTile("Net delta", deltaText(p.netDelta)?.let { "$it units" }, m, notional)
             }
         }
@@ -290,7 +288,6 @@ private fun SummaryTiles(p: PortfolioState) {
     })
 }
 
-private const val PAISE = 100.0
 
 @Composable
 private fun PositionsCard(p: PortfolioState, plans: List<PlanView>, actions: PositionActions) {

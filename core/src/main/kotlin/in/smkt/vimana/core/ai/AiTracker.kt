@@ -37,7 +37,7 @@ object AiTracker {
     ): AiSend {
         val mid = (plan.entryLow.value + plan.entryHigh.value) / 2
         val strike = strikes.minByOrNull { abs(it.value - mid) }
-            ?: return AiSend.Refused("No option chain is stored for ${contract.label}. Refresh on the Analysis tab first.")
+            ?: return AiSend.Refused("No option chain is stored for ${contract.label}. Refresh on the Market tab first.")
         val type = if (plan.side == Direction.LONG) InstrumentType.CALL else InstrumentType.PUT
         val opt = Instrument(contract.underlying, type, contract.expiry, strike, contract.lotSize)
         return AiSend.Ready(signal(plan, kind, opt, Direction.LONG, contract, issuedAt, rules, reason))

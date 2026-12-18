@@ -9,9 +9,9 @@ Package `in.smkt.vimana` · minimum Android 7.0 (API 24) · signed release APKs.
 
 | Tab | Contents |
 |---|---|
-| **Today** (home) | Loss left to recover with its ring and pace for an optional target month, optional monthly loss cap (off by default), what needs attention now from your positions, plans and rules, and today's idea from Ideas. Analysis only: nothing is traded |
-| **Portfolio** | Summary and filter chips, expandable position cards (stop and target bar, add, close, edit, remove), transaction entry, CSV import (duplicate-safe), FIFO or weighted-average accounting, hedge and stress, rollover, trade plans with compliance, Payoff screen with what-if sliders, and Journal (P&L calendar, mistake tags, trade history, ledger) |
-| **Market** | HAL spot, near futures, Nifty 50 and India VIX with live prices while open, price chart 1D to 5Y, daily assessment, technicals, F&O and option chains, fundamentals, defence peers, financials, shareholding and news, in cards that fold |
+| **Today** (home) | HAL and NIFTY 50 tiles, the loss still to recover with a recovered bar, what would be left if you closed everything now, the pace for an optional target month, an optional monthly loss cap (off by default) as a bar, what needs attention now from your positions, plans and rules (each with a short tag), and today's idea from Ideas. Set or update your lifetime loss here. Analysis only: nothing is traded |
+| **Portfolio** | Positions, Risk, Plans and Journal sections. Summary tiles, how each leg is doing ranked by return, a 30-day mark-to-market line, expandable position cards (stop and target level bar, add, close, edit, remove), transaction entry, CSV import (duplicate-safe), FIFO or weighted-average accounting, hedge and stress, rollover, trade plans with compliance, Payoff screen with what-if sliders, and Journal (P&L calendar, mistake tags, trade history, ledger) |
+| **Market** | HAL spot with day and 52-week range bars, near futures, Nifty 50 and India VIX with live prices while open, price chart 1D to 5Y, daily assessment with floor pivots, technicals, F&O summary and the option chain (calls, strike, puts), fundamentals, defence peers and financials as tables, shareholding and news, in cards that fold |
 | **Ideas** | Paper signals (pre-market, live and post-market), AI briefings, your scorecard, dashboard and backtest lab. Paper only |
 | **Ask** | Questions answered from data stored in the app, with suggested questions and follow-ups; Standard and Deep Research modes; optional Gemini |
 
@@ -37,7 +37,7 @@ Look (since 1.7.0): the HAL Equity Desk style, in Dark (default), Light or AMOLE
 
 Every value shows its source and time. Missing data is shown as **Unavailable**, never estimated, and data older than 20 minutes is marked **stale**.
 
-Live prices stream only while the app is on screen, weekdays 09:00–15:45 IST. In the background the app refreshes every 15 minutes from 08:15 to 16:30 IST on NSE trading days (so the pre-market idea and the post-market briefing have data).
+Live prices stream only while the app is on screen, 09:00–15:45 IST on NSE trading days. In the background the app refreshes every 15 minutes from 08:15 to 16:30 IST on NSE trading days (so the pre-market idea and the post-market briefing have data).
 
 ## CSV import format
 
@@ -56,7 +56,7 @@ Required columns: `date`, `type`, `side`, `quantity`, `price`; column order does
 - Transactions are never edited or deleted silently: a wrong entry is *voided* with a reason and kept in the audit log.
 - **Edit** a trade (tap a position, or Edit in Trade history): the original is voided with your reason and the corrected trade takes its place, keeping its position among that day's trades. Expiry settlements can't be edited; void and settle again.
 - **Remove position** voids only the trades of the current open position (since the contract was last flat). Earlier completed positions on the same contract, and their realised P&L, are never touched. If the open position already includes a partial close, those trades are listed and you must confirm them.
-- **Lifetime loss** (Portfolio > Loss recovery): enter your net loss so far that is *not* already recorded here as trades. Editing keeps the original date unless you change it; the app warns if realised entries dated earlier might be counted twice.
+- **Lifetime loss** (Today > Loss recovery): enter your net loss so far that is *not* already recorded here as trades. Editing keeps the original date unless you change it; the app warns if realised entries dated earlier might be counted twice.
 - Changing between FIFO and weighted average recalculates reports; stored transactions are unchanged.
 - Trades are never classified as intraday automatically.
 
