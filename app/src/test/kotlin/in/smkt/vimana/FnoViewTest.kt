@@ -1,5 +1,12 @@
 package `in`.smkt.vimana
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -73,7 +80,8 @@ class FnoViewTest {
     @Test fun tappingAStrikePrefillsAPutLeg() {
         val chain = listOf(row(near, 4400, 1, 1), row(near, 4500, 1, 2), row(near, 4600, 1, 3)).toChain()!!
         var got: Prefill? = null
-        rule.setContent { MaterialTheme { androidx.compose.foundation.layout.Column { ChainTable(chain) { got = it } } } }
+        // In the app the chain sits in the scrolling Market list; the test gives it the same scrolling parent.
+        rule.setContent { MaterialTheme { Scrolling { ChainTable(chain) { got = it } } } }
         rule.onNodeWithText("Show option chain", substring = true).performClick()
         rule.onNodeWithContentDescription("Strike 4,500.00, at the money", substring = true).performScrollTo().performClick()
         rule.onNodeWithText("Put (PE)").performClick()
@@ -84,6 +92,27 @@ class FnoViewTest {
         assertEquals("150", p.draft.quantity)
         assertEquals(2_000L, p.ltp!!.value)
     }
+
+    @Test fun chainShowsStrikesNearTheMoneyUntilAllAreAsked() {
+        // 20 strikes from 4,000 to 4,950; the underlying is 4,500, so ATM is 4,500.
+        val chain = (0 until 20).map { row(near, 4_000L + it * 50, 1, 100L + it) }.toChain()!!
+        rule.setContent { MaterialTheme { Scrolling { ChainTable(chain) { } } } }
+        rule.onNodeWithText("Show option chain", substring = true).performClick()
+        val strikes = { rule.onAllNodesWithContentDescription("Strike ", substring = true).fetchSemanticsNodes().size }
+        assertEquals(13, strikes()) // 6 either side of the money
+        rule.onNodeWithContentDescription("Strike 4,500.00, at the money").assertExists()
+        rule.onNodeWithContentDescription("Strike 4,000.00").assertDoesNotExist()
+        rule.onNodeWithText("All 20 strikes").performClick()
+        assertEquals(20, strikes())
+        // The wide view keeps every column (change in OI and IV too) for the same strikes.
+        rule.onNodeWithText("All columns").performClick()
+        rule.onAllNodesWithText("Chg").assertCountEquals(2)
+        assertEquals(20, strikes())
+    }
+
+    @Composable
+    private fun Scrolling(content: @Composable () -> Unit) =
+        androidx.compose.foundation.layout.Column(Modifier.verticalScroll(rememberScrollState())) { content() }
 
     @Test fun chartRangesIncludeFiveDaySixMonthFiveYear() {
         assertEquals(listOf("1D", "5D", "1M", "3M", "6M", "1Y", "5Y"), ChartRange.entries.map { it.label })

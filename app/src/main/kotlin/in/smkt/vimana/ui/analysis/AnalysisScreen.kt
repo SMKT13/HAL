@@ -48,7 +48,8 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val sections = rememberMarketSections()
     androidx.compose.runtime.CompositionLocalProvider(`in`.smkt.vimana.ui.common.LocalSectionCollapse provides sections) {
         LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Hero(a, style, live, connected, marketStatus, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }, myPnl = myPnl) }
+            item { PriceHero(a, live, connected, marketStatus, myPnl = myPnl) }
+            item { ChartCard(a, style, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
             item { OverviewCard(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
             item { AssessmentCard(a) }
             if (a.derivatives != null) item { DerivativesCard(a, { vm.expiry.value = it }) { prefill = it } }

@@ -5,6 +5,10 @@ import `in`.smkt.vimana.core.analysis.ChartRange
 import `in`.smkt.vimana.core.analysis.DailyAssessment
 import `in`.smkt.vimana.core.analysis.DerivativesSummary
 import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
+import `in`.smkt.vimana.core.analysis.PriceRanges
+import `in`.smkt.vimana.core.analysis.SessionRanges
+import `in`.smkt.vimana.core.signals.Levels
+import java.time.Instant
 import `in`.smkt.vimana.core.market.OptionChain
 import `in`.smkt.vimana.data.db.AnnouncementEntity
 import `in`.smkt.vimana.data.db.CandleEntity
@@ -39,6 +43,11 @@ data class AnalysisState(
     /** Expiries with a stored chain, nearest first; [chain] is for [expiry]. */
     val expiries: List<LocalDate> = emptyList(),
     val expiry: LocalDate? = null,
+    /** Today's open, day range and 52-week range of HAL spot (Market hero). */
+    val ranges: SessionRanges? = null,
+    /** Floor pivots of HAL spot from [pivotSession] (the last completed session). */
+    val pivots: Levels? = null,
+    val pivotSession: LocalDate? = null,
 )
 
 /** Single source for analysis data, shared by the Analysis screen and Ask Vimana. */
@@ -58,8 +67,13 @@ fun analysisStateFlow(
         }
     }
 
-    val dailyFlow = db.market().observeCandles(MarketKeys.SPOT, "1d").map { rows ->
-        TechnicalSnapshot.of(rows.map { it.toCore() })
+    // Daily bars feed the technicals and the 52-week range; today's 5-minute bars give the day range and open.
+    val dailyFlow = combine(
+        db.market().observeCandles(MarketKeys.SPOT, "1d"),
+        db.market().observeCandles(MarketKeys.SPOT, "5m"),
+    ) { rows, intraday ->
+        val core = rows.map { it.toCore() }
+        Triple(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() })
     }
 
     val chainFlow = combine(selectedExpiry, db.derivatives().observeChainExpiries("HAL", today)) { sel, all ->
@@ -74,7 +88,9 @@ fun analysisStateFlow(
 
     val infoFlow = combine(db.derivatives().observeFundamentals(), db.announcements().observeTop(3)) { f, n -> f to n }
 
-    return combine(chartFlow, dailyFlow, marketFlow, infoFlow, range) { chart, snap, market, info, r ->
+    return combine(chartFlow, dailyFlow, marketFlow, infoFlow, range) { chart, dailyData, market, info, r ->
+            val (snap, daily, intraday) = dailyData
+            val prev = PriceRanges.previousSession(daily, LocalDate.now(IST), IST)
             val quotes = market.first.associateBy { it.instrumentKey }
             val (expiries, expiry, rows) = market.second
             val chain = rows.toChain()
@@ -96,7 +112,15 @@ fun analysisStateFlow(
                     quotes = quotes, range = r, chart = chart.first, chartSource = chart.second,
                     snapshot = snap, assessment = snap?.let { DailyAssessment.of(it, deriv) },
                     derivatives = deriv, chain = chain, fundamentals = info.first, news = info.second, expiries = expiries, expiry = expiry,
+                    ranges = PriceRanges.of(
+                        intraday, daily, spot?.let { it.lastPaise / PAISE_PER_RUPEE }, spot?.let { Instant.ofEpochMilli(it.asOfMillis) },
+                        LocalDate.now(IST), IST,
+                    ),
+                    pivots = prev?.let(Levels::from),
+                    pivotSession = prev?.time?.atZone(IST)?.toLocalDate(),
                 )
             )
         }.flowOn(Dispatchers.Default)
 }
+
+private const val PAISE_PER_RUPEE = 100.0

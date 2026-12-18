@@ -1,5 +1,15 @@
 package `in`.smkt.vimana.ui.analysis
 
+import `in`.smkt.vimana.core.analysis.DerivativesSummary
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
+import `in`.smkt.vimana.core.signals.Levels
+import `in`.smkt.vimana.ui.theme.NumberStyle
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
@@ -106,6 +116,7 @@ internal fun AssessmentCard(a: AnalysisState) {
         if (t == null) { Note("No daily price history stored yet."); return@SectionCard }
         if (x != null) Verdict(x) else Note("A daily verdict needs at least 30 sessions of price history.")
         KeyTechnicals(t)
+        PivotStrip(a.pivots, a.pivotSession)
         if (more) MoreIndicators(t)
         if (why && x != null) Reasons(x)
         Row {
@@ -170,13 +181,10 @@ internal fun DerivativesCard(a: AnalysisState, onExpiry: (LocalDate) -> Unit = {
     SectionCard("Futures & options", trailing = d?.let { "Expiry ${it.expiry} · ${stamp(it.stamp.source, it.stamp.asOf.toEpochMilli())}" }) {
         if (d == null) return@SectionCard
         ExpiryChips(a.expiries, a.expiry, onExpiry)
-        ValueRow("Futures basis", d.basis?.let { "${IndianFormat.price(it)} (${IndianFormat.percent(d.basisPct ?: 0.0)})" })
-        ValueRow("Put-call ratio (OI)", d.pcrOi?.let { "%.2f".format(it) })
-        ValueRow("Put-call ratio (volume)", d.pcrVolume?.let { "%.2f".format(it) })
-        ValueRow("ATM implied volatility", d.atmIv?.let { "%.1f%%".format(it * 100) })
+        FnoTiles(a, d)
+        HorizontalDivider(color = LocalVimanaColors.current.cardBorder)
         ValueRow("Highest put OI (support)", d.putOiSupport?.let { IndianFormat.price(it) })
         ValueRow("Highest call OI (resistance)", d.callOiResistance?.let { IndianFormat.price(it) })
-        ValueRow("Max pain", d.maxPain?.let { IndianFormat.price(it) })
         val callChg = d.totalCallOiChange; val putChg = d.totalPutOiChange
         ValueRow("OI change calls / puts", if (callChg != null && putChg != null)
             "${IndianFormat.compact(callChg)} / ${IndianFormat.compact(putChg)}" else null)
@@ -184,6 +192,21 @@ internal fun DerivativesCard(a: AnalysisState, onExpiry: (LocalDate) -> Unit = {
         FuturesCards(a.quotes, a.chain?.lotSize, onTrack)
         a.chain?.let { ChainTable(it, onTrack) }
     }
+}
+
+/** Desk summary tiles for the expiry shown: its future and basis, put-call ratios, max pain, ATM volatility. */
+@Composable
+private fun FnoTiles(a: AnalysisState, d: DerivativesSummary) {
+    val fut = a.quotes["${MarketKeys.UNDERLYING}:FUTURE:${d.expiry}"]
+    val atm = a.chain?.let { c -> c.rows.minByOrNull { kotlin.math.abs(it.strike.value - c.underlyingPrice.value) }?.strike }
+    StatGrid(listOf(
+        { m -> StatTile("Future", fut?.let { IndianFormat.price(Paise(it.lastPaise)) }, m,
+            d.basis?.let { "Basis ${IndianFormat.rupees(it, signed = true)} (${IndianFormat.percent(d.basisPct ?: 0.0)})" },
+            signColor(d.basis?.value?.toDouble())) },
+        { m -> StatTile("PCR (OI)", d.pcrOi?.let { "%.2f".format(it) }, m, d.pcrVolume?.let { "Volume %.2f".format(it) }) },
+        { m -> StatTile("Max pain", d.maxPain?.let { IndianFormat.price(it) }, m) },
+        { m -> StatTile("ATM IV", d.atmIv?.let { "%.1f%%".format(it * 100) }, m, atm?.let { "Strike ${IndianFormat.price(it)}" }) },
+    ))
 }
 
 @Composable
@@ -222,3 +245,39 @@ private fun Bullets(title: String, items: List<String>) {
     Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     items.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
 }
+
+/**
+ * Floor pivots of HAL spot from the last completed session, as five tiles from S2 to R2 (supports in green, resistances
+ * in red). Pivot = (high + low + close) / 3; R1 = 2 × pivot − low; S1 = 2 × pivot − high; R2/S2 = pivot ± (high − low).
+ */
+@Composable
+internal fun PivotStrip(levels: Levels?, session: LocalDate?) {
+    if (levels == null || session == null) return
+    val v = LocalVimanaColors.current
+    Text("Floor pivots · from the ${session.format(PIVOT_DAY)} session", style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf(
+            Triple("S2", levels.s2, v.gain), Triple("S1", levels.s1, v.gain), Triple("Pivot", levels.pivot, MaterialTheme.colorScheme.onSurface),
+            Triple("R1", levels.r1, v.loss), Triple("R2", levels.r2, v.loss),
+        ).forEach { (name, price, color) ->
+            val shown = "%,.0f".format(price)
+            Column(
+                Modifier.weight(1f)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = PIVOT_TILE_ALPHA))
+                    .border(1.dp, v.cardBorder, MaterialTheme.shapes.small)
+                    .padding(vertical = 8.dp, horizontal = 2.dp)
+                    .clearAndSetSemantics { contentDescription = "$name ${f2(price)}" },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(shown, style = MaterialTheme.typography.labelLarge.merge(NumberStyle), color = color, maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 14.sp))
+            }
+        }
+    }
+}
+
+private val PIVOT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+private const val PIVOT_TILE_ALPHA = 0.5f

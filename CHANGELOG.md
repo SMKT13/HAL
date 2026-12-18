@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.1 (2026-12-18): Market in the desk layout
+- Price card: big price and day change, then today's range and the 52-week range as bars with the price marked, and previous close, open, day high and day low. The day range uses today's 5-minute bars and the live price; the open is shown only when the 09:15 bar is stored; the 52-week range needs a full year of stored daily prices. Otherwise each shows "Unavailable" with the reason.
+- Chart card: segmented range picker, Line or Candles, Averages, the change over the chosen range, and the open, high, low and close of the bar you touch. The big price above no longer changes while you touch the chart.
+- Futures & options: tiles for the chosen expiry's future and basis, put-call ratio (OI and volume), max pain and ATM IV with the ATM strike. Expiries are a segmented picker.
+- Option chain in the desk layout: calls on the left, strike in the middle, puts on the right, open-interest bars, in-the-money cells shaded, the ATM row marked. Shows the 6 strikes either side of the money or all strikes, with OI and price only or every column (change in OI and IV too). Tapping a strike still offers to track a CE or PE leg.
+- Assessment: floor pivots (S2, S1, pivot, R1, R2) of HAL spot from the last completed session, with the date.
+- Values that are words (for example "long build-up") are no longer set in the monospaced number font; figures still are. Stat tiles shrink a long figure to fit instead of cutting it.
+- New calculation `PriceRanges` (core, with tests). Display only: no change to stored data or database version.
+
 ## 1.7.0 (2026-12-18): HAL Equity Desk look
 - New look taken from the HAL Equity Desk web app: slate colours, flat cards with a thin border and 12dp corners, emerald for gains, red for losses, sky blue for indicators and links, amber for warnings.
 - Three bundled fonts (no download at run time): DM Sans for text, Plus Jakarta Sans for headings and IBM Plex Mono for every figure, so prices and P&L line up. Licences (SIL Open Font License 1.1) are in the app at assets/licenses/fonts-OFL.txt.

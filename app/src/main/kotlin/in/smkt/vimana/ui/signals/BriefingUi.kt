@@ -23,6 +23,7 @@ import `in`.smkt.vimana.core.signals.BriefingInputs
 import `in`.smkt.vimana.core.signals.InputItem
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.ui.common.LabelValue
+import `in`.smkt.vimana.ui.common.isFigure
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import `in`.smkt.vimana.ui.common.SectionCard
 import java.time.Duration
@@ -78,7 +79,7 @@ private fun InputRow(item: InputItem, marketOpen: Boolean, now: Instant) {
             label = { Text(item.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) },
             value = {
                 // Pure figures in IBM Plex Mono like the rest of the app; words and position lists stay in DM Sans.
-                val figures = item.value?.none { it.isLetter() } == true
+                val figures = item.value?.let(::isFigure) == true
                 Text(item.value?.let(::keepItemsTogether) ?: "Unavailable",
                     style = if (figures) MaterialTheme.typography.bodyMedium.merge(NumberStyle) else MaterialTheme.typography.bodyMedium,
                     color = if (item.value == null || stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
