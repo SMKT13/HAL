@@ -1,7 +1,11 @@
 package `in`.smkt.vimana.ui.analysis
 
+import androidx.compose.material3.HorizontalDivider
+import `in`.smkt.vimana.ui.common.PillTabs
+import `in`.smkt.vimana.ui.theme.NumberStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +59,7 @@ import `in`.smkt.vimana.ui.common.ErrorText
 import java.time.LocalDate
 
 private val STAMP = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
-private val MONTH = DateTimeFormatter.ofPattern("MMM yy")
+internal val MONTH = DateTimeFormatter.ofPattern("MMM yy")
 private const val UNAVAILABLE = "Unavailable"
 
 /** Defence peers. Tap a column heading to sort; tap again to reverse. HAL is highlighted. */
@@ -71,7 +75,8 @@ internal fun PeersCard(view: PeersView) {
                     val on = s == by
                     val arrow = if (!on) "" else if (desc) " ↓" else " ↑"
                     Text(
-                        s.label + arrow, style = MaterialTheme.typography.labelMedium, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        s.label.uppercase() + arrow, style = MaterialTheme.typography.labelSmall, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = if (s == PeerSort.SYMBOL) TextAlign.Start else TextAlign.End,
                         modifier = Modifier.width(width(s).dp)
                             .semantics { stateDescription = if (on) (if (desc) "Sorted descending" else "Sorted ascending") else "Not sorted" }
@@ -82,7 +87,12 @@ internal fun PeersCard(view: PeersView) {
                     )
                 }
             }
-            rows.forEach { PeerLine(it) }
+            val rule = LocalVimanaColors.current.cardBorder
+            val tableWidth = PeerSort.entries.sumOf { width(it) }.dp
+            rows.forEach {
+                HorizontalDivider(Modifier.width(tableWidth), color = rule)
+                PeerLine(it)
+            }
         }
         Text(
             "Price and 1D from Upstox quotes. 1Y % = (price − close a year ago) ÷ close a year ago, from Upstox daily candles. " +
@@ -94,12 +104,13 @@ internal fun PeersCard(view: PeersView) {
 
 @Composable
 private fun PeerLine(r: PeerRow) {
-    val bg = if (r.isHal) MaterialTheme.colorScheme.primaryContainer.copy(alpha = HIGHLIGHT) else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+    // HAL's row is tinted in the desk's sky blue.
+    val bg = if (r.isHal) LocalVimanaColors.current.info.copy(alpha = HIGHLIGHT) else MaterialTheme.colorScheme.surface.copy(alpha = 0f)
     val cells = cells(r)
     Row(Modifier.background(bg).padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
         PeerSort.entries.zip(cells).forEach { (s, v) ->
             Text(
-                v ?: UNAVAILABLE, style = MaterialTheme.typography.bodySmall,
+                v ?: UNAVAILABLE, style = MaterialTheme.typography.bodySmall.let { st -> if (v != null && s != PeerSort.SYMBOL) st.merge(NumberStyle) else st },
                 fontWeight = if (r.isHal && s == PeerSort.SYMBOL) FontWeight.Bold else FontWeight.Normal,
                 color = cellColor(r, s, v == null),
                 textAlign = if (s == PeerSort.SYMBOL) TextAlign.Start else TextAlign.End, maxLines = 1,
@@ -139,12 +150,8 @@ internal fun FinancialsCard(fundamentals: List<FundamentalEntity>) {
     var period by rememberSaveable { mutableStateOf(FinPeriod.QUARTERLY) }
     var metric by rememberSaveable { mutableStateOf(FinMetric.REVENUE) }
     SectionCard("Financials", trailing = "Upstox, consolidated") {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FinPeriod.entries.forEach { p -> FilterChip(period == p, { period = p }, label = { Text(p.label) }) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FinMetric.entries.forEach { m -> FilterChip(metric == m, { metric = m }, label = { Text(m.label) }) }
-        }
+        PillTabs(FinPeriod.entries, period, { it.label }, { period = it })
+        FinTable(rows, period, metric) { metric = it }
         val bars = Financials.series(rows, metric, period).takeLast(MAX_BARS)
         if (bars.isEmpty()) {
             val epsQuarterly = metric == FinMetric.EPS && period == FinPeriod.QUARTERLY
@@ -160,6 +167,10 @@ internal fun FinancialsCard(fundamentals: List<FundamentalEntity>) {
     }
 }
 
+/**
+ * Desk table of every metric for the latest [FIN_COLUMNS] periods, newest on the right. Tap a row to chart that metric.
+ * A value Upstox did not give shows a dash; EPS is annual only.
+ */
 private fun note(m: FinMetric) = when (m) {
     FinMetric.MARGIN -> "Operating margin = operating profit ÷ revenue × 100, worked out by the app for each period."
     FinMetric.OPERATING -> "Operating profit as Upstox reports it. Upstox gives no separate EBITDA figure, so EBITDA is Unavailable."
@@ -221,7 +232,7 @@ internal fun ShareholdingCard(fundamentals: List<FundamentalEntity>) {
 private const val SYMBOL_WIDTH = 96
 private const val CELL_WIDTH = 72
 private const val WIDE = 96
-private const val HIGHLIGHT = 0.6f
+internal const val HIGHLIGHT = 0.12f
 private const val MAX_BARS = 8
 private const val CHART_HEIGHT = 140
 private const val GAP = 0.15f

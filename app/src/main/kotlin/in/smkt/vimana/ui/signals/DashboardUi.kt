@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.signals
 
+import `in`.smkt.vimana.ui.common.PillTabs
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
@@ -68,8 +69,9 @@ internal fun DashboardCard(ledger: List<ScoredSignal>, ui: DashboardUi, events: 
             FilterChip(f.source == null, { ui.onFilter(f.copy(source = null)) }, label = { Text("All modes") })
             SignalSource.entries.forEach { m -> FilterChip(f.source == m, { ui.onFilter(f.copy(source = m)) }, label = { Text(m.label) }) }
         }
-        Chips { KindFilter.entries.forEach { k -> FilterChip(f.kind == k, { ui.onFilter(f.copy(kind = k)) }, label = { Text(k.label) }) } }
-        Chips { Period.entries.forEach { p -> FilterChip(f.period == p, { ui.onFilter(f.copy(period = p)) }, label = { Text(p.label) }) } }
+        // Desk segmented controls for the short choices; the longer mode list above stays a scrolling row of chips.
+        PillTabs(KindFilter.entries, f.kind, { it.label }, { ui.onFilter(f.copy(kind = it)) })
+        PillTabs(Period.entries, f.period, { it.label }, { ui.onFilter(f.copy(period = it)) })
         val versions = Dashboard.rules(ledger)
         if (versions.size > 1) {
             Chips {

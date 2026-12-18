@@ -17,4 +17,9 @@ class NotificationsViewModel(private val c: AppContainer) : ViewModel() {
     val spot = c.database.market().observeQuotes()
         .map { q -> q.firstOrNull { it.instrumentKey == MarketKeys.SPOT } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** NIFTY 50 for the foot of the tablet sidebar. Read only. */
+    val nifty = c.database.market().observeQuotes()
+        .map { q -> q.firstOrNull { it.instrumentKey == MarketKeys.NIFTY_50 } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

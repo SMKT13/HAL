@@ -81,6 +81,10 @@ class PeersFinancialsScreenTest {
         rule.setContent { MaterialTheme { Column { FinancialsCard(f); ShareholdingCard(f) } } }
         rule.onNodeWithText("Revenue, Sep 26").assertExistsAndText("₹5,000 cr")
         rule.onNodeWithText("Operating margin").performClick()
+        // The tapped table row is marked selected and shows the latest period's figure in the table's own format.
+        rule.onNode(
+            androidx.compose.ui.test.hasText("Operating margin") and androidx.compose.ui.test.isSelected() and androidx.compose.ui.test.hasText("25.0%"),
+        ).assertExists()
         rule.onNodeWithText("Operating margin, Sep 26").assertExistsAndText("25.0%")
         rule.onNodeWithText("EPS (basic)").performClick()
         rule.onNodeWithText("EPS is reported annually only. Choose Annual.").assertExists()
@@ -88,8 +92,9 @@ class PeersFinancialsScreenTest {
         rule.onNodeWithText("Order book").assertExists()
     }
 
+    /** The labelled row itself must carry [value]; the same figure can also sit in the financials table. */
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertExistsAndText(value: String) {
         assertExists()
-        rule.onNodeWithText(value).assertExists()
+        assert(androidx.compose.ui.test.hasText(value))
     }
 }
