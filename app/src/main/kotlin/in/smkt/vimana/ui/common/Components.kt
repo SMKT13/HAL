@@ -238,7 +238,9 @@ fun Pill(text: String, color: Color, background: Color, modifier: Modifier = Mod
     // Desk tag chip: tinted fill, a border in the same hue and small corners.
     val shape = MaterialTheme.shapes.extraSmall
     Text(
-        text, style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = color, fontWeight = FontWeight.SemiBold,
+        // Figures ("+2.4%") in mono like every number; words ("No stop", "Market open") in the text font.
+        text, style = MaterialTheme.typography.labelMedium.let { if (isFigure(text)) it.merge(NumberStyle) else it }, color = color,
+        fontWeight = FontWeight.SemiBold,
         modifier = modifier
             .background(background, shape)
             .border(1.dp, color.copy(alpha = TAG_BORDER_ALPHA), shape)
@@ -348,7 +350,9 @@ fun <T> PillTabs(items: List<T>, selected: T, label: (T) -> String, onSelect: (T
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (on) scheme.onSurface else scheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    // A one-word label ("Post-market") shrinks to fit rather than break inside the word; others may take two lines.
+                    maxLines = if (' ' in label(item)) 2 else 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelMedium.fontSize),
                 )
             }
         }

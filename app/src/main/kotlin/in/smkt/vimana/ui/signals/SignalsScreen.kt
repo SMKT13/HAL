@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.ui.signals
 
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
+import `in`.smkt.vimana.ui.common.StatTile
+import `in`.smkt.vimana.ui.common.StatGrid
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.layout.Arrangement
@@ -112,21 +115,8 @@ internal fun SignalsContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Text(
-                "Experimental, rule ${RuleVersion.V3_1.id}. Suggestions only: you place any order yourself. 1 lot of the nearest monthly " +
-                    "future (longs only) and a bought at-the-money monthly CE or PE. Exit at the stop or Target 2; " +
-                    "once Target 1 is passed it becomes the stop. Results lock when a trade ends.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onUpdate, enabled = !busy) { Text(if (busy) "Updating…" else "Update now") }
-                msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f)) }
-            }
-        }
-        item { CalendarCard(briefing) }
+        item { IdeasHeader(briefing.calendar, Scorecard.of(s.ledger).trades, busy, msg, onUpdate) }
+        item { WindowsCard(briefing) }
         s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
         item { BriefingCard(s.briefing, s.contract?.label, s.issueStatus) }
         item { InputsCard(s.inputs, briefing.calendar?.status == DayStatus.OPEN) }
@@ -201,14 +191,19 @@ internal fun SignalCard(
         } else {
             ValueRow("Contract", "${s.instrument.label} · ${s.side.name.lowercase().replaceFirstChar { it.uppercase() }} · lot ${s.instrument.lotSize}")
         }
-        ValueRow("Entry zone", "${IndianFormat.price(s.entryLow)} – ${IndianFormat.price(s.entryHigh)}")
-        ValueRow("Stop-loss", IndianFormat.price(s.stop))
         val long = s.levelSide == Direction.LONG
         val edge = if (long) s.entryHigh.value else s.entryLow.value
         val risk = kotlin.math.abs(edge - s.stop.value)
-        ValueRow("Target 1", "${IndianFormat.price(s.target1)} · ${rr(kotlin.math.abs(s.target1.value - edge), risk)}")
-        ValueRow("Target 2", "${IndianFormat.price(s.target2)} · ${rr(kotlin.math.abs(s.target2.value - edge), risk)}")
-        if (!s.isOption) ValueRow("Risk per lot", IndianFormat.rupees(riskPerLot, showPaise = false))
+        val colors = LocalVimanaColors.current
+        // Desk layout: the entry zone on its own row (two prices don't fit half a narrow phone), then stop, risk and the targets
+        // as a grid, stop in red and targets in green with their reward : risk.
+        ValueRow("Entry zone", "${IndianFormat.price(s.entryLow)} – ${IndianFormat.price(s.entryHigh)}")
+        StatGrid(listOfNotNull(
+            { m: Modifier -> StatTile("Stop-loss", IndianFormat.price(s.stop), m, valueColor = colors.loss) },
+            if (s.isOption) null else { m: Modifier -> StatTile("Risk per lot", IndianFormat.rupees(riskPerLot, showPaise = false), m) },
+            { m: Modifier -> TargetTile("Target 1", s.target1, edge, risk, m) },
+            { m: Modifier -> TargetTile("Target 2", s.target2, edge, risk, m) },
+        ))
         ValueRow("Entry valid", s.validity.label)
         when (val o = x.outcome) {
             is Outcome.Live -> {
@@ -233,6 +228,11 @@ internal fun SignalCard(
         }
     }
 }
+
+/** A target in green with its reward : risk from the entry edge under it. */
+@Composable
+private fun TargetTile(label: String, target: Paise, edge: Long, risk: Long, modifier: Modifier) =
+    StatTile(label, IndianFormat.price(target), modifier, sub = rr(kotlin.math.abs(target.value - edge), risk), valueColor = LocalVimanaColors.current.gain)
 
 internal fun status(o: Outcome) = TrackerState.of(o).label
 

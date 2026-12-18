@@ -30,6 +30,11 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
         .map { q -> q.firstOrNull { it.instrumentKey == MarketKeys.SPOT } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Latest stored NIFTY 50 quote, the benchmark tile on Today. Read only. */
+    val benchmark: StateFlow<QuoteEntity?> = c.database.market().observeQuotes()
+        .map { q -> q.firstOrNull { it.instrumentKey == MarketKeys.NIFTY_50 } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Today's paper idea as the Ideas tab last stored it. Read only: opening Today runs no signal check. */
     val idea: StateFlow<TodayIdea?> = c.signals.state
         .map { TodayIdea.from(it, LocalDate.now(IST)) }

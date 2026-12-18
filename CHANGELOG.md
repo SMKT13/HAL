@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.3 (2026-12-18): Today and Ideas in the desk layout
+- Today opens with two tiles, HAL and NIFTY 50, each with its price and today's change (tap for Market).
+- The recovery card shows what is still to recover in large figures, your starting loss and what has come back, a "Recovered" bar that fills in, what would be left if you closed everything now, your target month, the amount needed per month, and this month's loss against your cap as a bar (when a cap is set).
+- Needs your attention: each item has a short tag on the right (No stop, Near stop, Near target, Expiry, Near cap, No price and so on), with a line between items.
+- Today's idea shows a Paper only tag, Buy or Sell, the contract, entry, stop (red) and both targets (green), and "Open in Ideas".
+- Ideas opens with a header: the time, the market state, the paper-only rule with how many ideas are scored so far, and Update now.
+- New "Best time for each briefing" card: pre-market, live morning, live afternoon and post-market windows with their hours and what each is for, marked Prime now, Done, Next or Later on a trading day; a banner for the current window, a caution time or a holiday; "Find a live idea" when the market is open.
+- Idea cards: the entry zone on its own row, then stop-loss, risk per lot and both targets with their reward : risk as a grid.
+- Tracker dashboard: tiles for net after charges, win rate, entries triggered and scored out of 60 above the formula rows. The comparison table is now "Pre vs live vs post" with short column names, figures in mono and a line under every row.
+- Tags (Long, Market open, No stop) use the text font; figures in tags stay in mono. One-word segment labels shrink to fit instead of breaking inside the word ("Post-market").
+- Display only: no change to any calculation, stored data or database version.
+
 ## 1.7.2 (2026-12-18): Portfolio in the desk layout
 - Summary card: open P&L on top, then desk-style tiles for open legs (with gross quantity), net delta (with the rough rupee value of that delta), invested premium, lifetime realised, lifetime net, hedge coverage and max expiry loss. A lone last tile spans the row.
 - New "How your legs are doing" card: the best leg if it is making money and the weakest if it is losing, each with lots, entry → last price, return and P&L, then every priced leg ranked by return with a bar either side of zero. Return = unrealised P&L before charges ÷ what the leg cost to open (premium, or futures value at entry). Legs without a price are counted and left out, never guessed.
