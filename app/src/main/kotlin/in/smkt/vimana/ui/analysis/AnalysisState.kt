@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.istDates
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -50,15 +51,22 @@ data class AnalysisState(
     val pivotSession: LocalDate? = null,
 )
 
-/** Single source for analysis data, shared by the Analysis screen and Ask Vimana. */
+/**
+ * Single source for analysis data, shared by the Market screen and Ask Vimana. Rebuilt for each IST date in [dates], so a
+ * screen left open overnight drops an expiry that has passed and measures the day and 52-week ranges from the new day.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun analysisStateFlow(
     db: VimanaDatabase,
     range: Flow<ChartRange>,
     /** The expiry picked on screen; null (or one no longer stored) means the nearest. */
     selectedExpiry: Flow<LocalDate?> = kotlinx.coroutines.flow.flowOf(null),
-): Flow<AnalysisState> {
-    val today = LocalDate.now(IST).toEpochDay()
+    dates: Flow<LocalDate> = istDates(),
+): Flow<AnalysisState> = dates.flatMapLatest { day -> analysisFor(db, range, selectedExpiry, day) }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExpiry: Flow<LocalDate?>, day: LocalDate): Flow<AnalysisState> {
+    val today = day.toEpochDay()
 
     val chartFlow = range.flatMapLatest { r ->
         db.market().observeCandles(MarketKeys.SPOT, r.interval).map { rows ->
@@ -90,14 +98,14 @@ fun analysisStateFlow(
 
     return combine(chartFlow, dailyFlow, marketFlow, infoFlow, range) { chart, dailyData, market, info, r ->
             val (snap, daily, intraday) = dailyData
-            val prev = PriceRanges.previousSession(daily, LocalDate.now(IST), IST)
+            val prev = PriceRanges.previousSession(daily, day, IST)
             val quotes = market.first.associateBy { it.instrumentKey }
             val (expiries, expiry, rows) = market.second
             val chain = rows.toChain()
             val spot = quotes[MarketKeys.SPOT]
             // Basis and futures OI refer to the future of the expiry shown.
             val fut = expiry?.let { quotes["${MarketKeys.UNDERLYING}:FUTURE:$it"] }
-                ?: MarketKeys.nearestFuture(quotes.values, LocalDate.now(IST)) { it.instrumentKey }
+                ?: MarketKeys.nearestFuture(quotes.values, day) { it.instrumentKey }
             val deriv = chain?.let {
                 DerivativesSummary.of(
                     it,
@@ -114,7 +122,7 @@ fun analysisStateFlow(
                     derivatives = deriv, chain = chain, fundamentals = info.first, news = info.second, expiries = expiries, expiry = expiry,
                     ranges = PriceRanges.of(
                         intraday, daily, spot?.let { it.lastPaise / PAISE_PER_RUPEE }, spot?.let { Instant.ofEpochMilli(it.asOfMillis) },
-                        LocalDate.now(IST), IST,
+                        day, IST,
                     ),
                     pivots = prev?.let(Levels::from),
                     pivotSession = prev?.time?.atZone(IST)?.toLocalDate(),

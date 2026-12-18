@@ -10,7 +10,9 @@ import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.db.CandleEntity
 import `in`.smkt.vimana.data.db.toCore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import java.time.LocalDate
 
 /** The peers table and when its newest value was stored. */
@@ -18,11 +20,15 @@ data class PeersView(val rows: List<PeerRow>, val asOfMillis: Long?)
 
 /** Builds the peers table from stored Upstox data only: quotes, daily candles and key ratios. */
 object PeersData {
-    /** Everything comes from Room flows, so the table updates when any stored value changes. */
-    fun flow(db: VimanaDatabase, today: LocalDate = LocalDate.now(IST)): Flow<PeersView> {
+    /**
+     * Everything comes from Room flows, so the table updates when any stored value changes. Rebuilt for each IST date in
+     * [dates], so the 1Y change keeps measuring from a year before today when the screen stays open for days.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun flow(db: VimanaDatabase, dates: Flow<LocalDate> = istDates()): Flow<PeersView> = dates.flatMapLatest { today ->
         val keys = Peers.SYMBOLS.map(::keyOf)
         val since = today.minusDays(DAILY_DAYS).atStartOfDay(IST).toInstant().toEpochMilli()
-        return combine(db.market().observeQuotes(), db.peerRatios().observeAll(), db.derivatives().observeFundamentals(),
+        combine(db.market().observeQuotes(), db.peerRatios().observeAll(), db.derivatives().observeFundamentals(),
             db.market().observeDaily(keys, since)) { q, r, f, d -> build(q, r, f, d.groupBy { it.instrumentKey }, today) }
     }
 

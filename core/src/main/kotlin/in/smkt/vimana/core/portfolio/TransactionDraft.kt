@@ -8,6 +8,7 @@ import `in`.smkt.vimana.core.money.Paise
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
 
 /**
  * Raw user input for one transaction (from the entry form or a CSV row). [validate] is the single
@@ -73,7 +74,12 @@ data class TransactionDraft(
     }
 
     companion object {
-        private val formats = listOf(DateTimeFormatter.ISO_LOCAL_DATE, DateTimeFormatter.ofPattern("dd-MM-yyyy"), DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        // Strict, like ISO: a day that doesn't exist (31-04-2026) is refused, never moved to the month's last day.
+        private val formats = listOf(
+            DateTimeFormatter.ISO_LOCAL_DATE,
+            DateTimeFormatter.ofPattern("dd-MM-uuuu").withResolverStyle(ResolverStyle.STRICT),
+            DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT),
+        )
 
         fun parseDate(s: String): LocalDate? {
             val t = s.trim()

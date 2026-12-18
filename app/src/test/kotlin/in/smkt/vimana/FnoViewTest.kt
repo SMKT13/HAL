@@ -28,6 +28,7 @@ import `in`.smkt.vimana.data.db.toChain
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,6 +76,35 @@ class FnoViewTest {
         assertEquals(6_000L, second.derivatives!!.basis!!.value)
         pick.value = today.plusDays(400) // no longer stored: falls back to nearest
         assertEquals(near, analysisStateFlow(db, flowOf(ChartRange.M3), pick).first().expiry)
+    }
+
+    @Test fun anExpiryThatHasPassedDropsOffAtMidnightWithoutReopening() = runTest {
+        // Review 2026-12-18: the date was read once when the screen opened, so after an expiry day the Market tab (and Ask)
+        // kept showing the expired chain until the app was restarted. One collector, the date moves on, the chain follows.
+        db.derivatives().upsertChain(listOf(row(near, 4500, 1, 100), row(next, 4500, 1, 222)))
+        val dates = MutableStateFlow(near) // expiry day itself: still listed
+        val flow = analysisStateFlow(db, flowOf(ChartRange.M3), dates = dates)
+        val after = flow
+            .onEach { if (it.expiries == listOf(near, next)) dates.value = near.plusDays(1) }
+            .first { it.expiries != listOf(near, next) }
+        assertEquals(listOf(next), after.expiries)
+        assertEquals(next, after.expiry)
+        assertEquals(222L, after.chain!!.rows.single().callOi)
+    }
+
+    @Test fun peersYearChangeKeepsMeasuringFromAYearBeforeToday() = runTest {
+        // Same review finding for the peers table: its 1Y change kept the base close of the day the screen opened.
+        val t0 = LocalDate.of(2026, 12, 13)
+        fun bar(d: LocalDate, close: Double) = `in`.smkt.vimana.data.db.CandleEntity(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d",
+            d.atStartOfDay(IST).toInstant().toEpochMilli(), close, close, close, close, 1, null, "test", 0)
+        db.market().upsertCandles(listOf(bar(t0.minusDays(366), 4400.0), bar(t0.plusDays(30).minusDays(366), 5000.0)))
+        db.market().upsertQuotes(listOf(QuoteEntity(`in`.smkt.vimana.core.market.MarketKeys.SPOT, 550_000, 500_000, null, null, null, "test", 1)))
+        val dates = MutableStateFlow(t0)
+        val hal = { v: `in`.smkt.vimana.data.PeersView -> v.rows.single { it.isHal }.yearPct }
+        val later = `in`.smkt.vimana.data.PeersData.flow(db, dates)
+            .onEach { if (hal(it) == 25.0) dates.value = t0.plusDays(30) }
+            .first { hal(it) != 25.0 }
+        assertEquals(10.0, hal(later)!!, 1e-9) // 5,500 against the 5,000 close a year before the new day
     }
 
     @Test fun tappingAStrikePrefillsAPutLeg() {

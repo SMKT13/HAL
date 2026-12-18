@@ -110,7 +110,7 @@ object PlanningEngine {
             actions = actions(input, guard).sortedBy { it.severity.ordinal },
             zones = PriceZones.zones(input.spot, input.technicals, input.storedHigh),
             zonesUnavailable = when {
-                input.spot == null -> "No HAL price stored yet. Refresh on the Analysis tab."
+                input.spot == null -> "No HAL price stored yet. Refresh on the Market tab."
                 input.technicals == null -> "Not enough daily history to find support and resistance."
                 input.technicals.supports.none { it.price < input.spot.price.rupees } &&
                     input.technicals.resistances.none { it.price > input.spot.price.rupees } && (input.storedHigh ?: 0.0) <= input.spot.price.rupees ->

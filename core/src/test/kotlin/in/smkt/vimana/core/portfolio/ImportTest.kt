@@ -29,6 +29,19 @@ class ImportTest {
         assertEquals(5, e.size)
     }
 
+    @Test fun impossibleDatesAreRefusedNotMoved() {
+        // Review 2026-12-18: "31-04-2026" was read as 30 April, so a typo saved a trade on a different day.
+        listOf("31-04-2026", "31/04/2026", "29-02-2027", "30/02/2028", "2026-04-31").forEach { d ->
+            assertNull(TransactionDraft.parseDate(d), d)
+        }
+        assertEquals(LocalDate.of(2026, 4, 30), TransactionDraft.parseDate("30-04-2026"))
+        assertEquals(LocalDate.of(2028, 2, 29), TransactionDraft.parseDate("29/02/2028"))
+        assertEquals(LocalDate.of(2026, 12, 1), TransactionDraft.parseDate("01-12-2026"))
+        val e = (TransactionDraft("31-04-2026", "FUT", expiry = "2026-12-29", side = "BUY", quantity = "150", price = "100", lotSize = "150")
+            .validate() as TransactionDraft.Result.Invalid).errors
+        assertTrue(e.any { it.startsWith("Date must be") })
+    }
+
     @Test fun rejectsPartialLots() {
         val r = TransactionDraft("2026-12-01", "FUT", expiry = "2026-12-29", side = "BUY", quantity = "200", price = "100", lotSize = "150").validate()
         assertTrue((r as TransactionDraft.Result.Invalid).errors.single().contains("lots"))

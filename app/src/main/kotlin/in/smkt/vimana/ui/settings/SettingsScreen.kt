@@ -12,6 +12,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import `in`.smkt.vimana.data.upstox.RefreshWorker
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -151,7 +152,7 @@ private fun UpstoxSection(vm: SettingsViewModel, s: AppSettings) {
             s.lastRefreshError?.let {
                 Text("Issues: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            Text("Refreshes automatically every 15 minutes on weekdays, 9:00 to 15:45 IST. If Upstox fails, delayed prices and daily history come from NSE's official data service and are labelled \"NSE (delayed)\".",
+            Text(RefreshWorker.scheduleText + " If Upstox fails, delayed prices and daily history come from NSE's official data service and are labelled \"NSE (delayed)\".",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = vm::refresh, enabled = !busy) { Text("Refresh now") }

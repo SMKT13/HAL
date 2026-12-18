@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.7.4 (versionCode 58) |
+| Version | 1.7.5 (versionCode 59) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-18, 1.7.5 (review fixes): `:core:test` 307 passed (new ImportTest case; PlanningEngineTest and AiBriefingParserTest check the Market wording); `:app:testDebugUnitTest` 214 run, 0 failures (44 screenshot tests skipped; new FnoViewTest midnight cases, IdeasClockTest, NotionalTextTest, RefreshWindowTest schedule text). The new tests for findings 1 to 3 fail on 1.7.4 code. `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes after moving the notional helper out of PortfolioScreen.kt (re-ran detekt, lint and that test); release APK versionCode 59 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-18, 1.7.4 (rest of the desk plan, display only): `:core:test` 306 passed; `:app:testDebugUnitTest` 209 run with screenshots on, 1 failure (PeersFinancialsScreenTest: the margin figure now also appears in the new financials table, so the old check matched two nodes); fixed by checking the labelled row itself and the selected table row, then re-ran that test class and the market tables screenshot, 0 failures (2 new screenshot cases: peers and financials tables at 320dp, a position level bar at 320dp); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes after moving the financials table into its own file; release APK versionCode 58 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-18, 1.7.3 (Today and Ideas in the desk layout, display only): `:core:test` 306 passed; `:app:testDebugUnitTest` 207 run with screenshots on, 0 failures, and again after a final wording fix (3 new screenshot cases: Today with a cap, target and today's idea at 320dp dark and 393dp light, an Ideas idea card and tracker at 320dp; ScreensTest scrolls to the Loss recovery button, DashboardScreenTest taps the Win rate row rather than its new tile); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; release APK versionCode 57 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-18, 1.7.2 (Portfolio in the desk layout, display only): `:core:test` 306 passed (new LegReturnsTest, 4); `:app:testDebugUnitTest` 204 run with screenshots on, 0 failures (3 new screenshot cases: legs ranked at 320dp, 30-day card at 320dp dark and 393dp light; the expanded-position case now scrolls to the Positions card); `:app:lintRelease` 0 errors, 3 old warnings; `detekt` passes; release APK versionCode 56 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
@@ -54,6 +55,7 @@ Single authoritative status. Updated after each increment.
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
+- 1.7.5 on the phone: Market and Ask after the app stays open past midnight (tested with a controlled date in unit tests only).
 - 1.7.4 on the phone: peers and financials tables with real Upstox data, the level bar on a real plan, the tablet sidebar (no tablet tested; screenshots use sample data).
 - 1.7.3 on the phone: Today tiles and recovery bars with your real loss, cap and target; the briefing windows card at each time of day (screenshots use sample data and one clock time).
 - 1.7.2 on the phone: Portfolio tiles, legs ranking and the 30-day card with your real positions and recorded days (screenshots use sample data).
@@ -76,6 +78,15 @@ Single authoritative status. Updated after each increment.
 - Backup and restore on the phone (file picker on HyperOS).
 
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
+
+## Code review (2026-12-18, 1.7.4), fixed in 1.7.5
+The owner asked for a full review of the code and repo and for every bug found to be fixed. No high-severity findings; no accounting or stored-data defects. Each fix has a regression test; the tests for 1, 2 and 3 were also run against the 1.7.4 code and failed there, as expected:
+1. Medium: Market and Ask read today's date once, when the screen was created. Left open overnight, an expired option expiry stayed listed (and was picked by default), and the day range, pivots and peers' 1Y change kept the old day. Both flows now follow `istDates()` (FnoViewTest).
+2. Medium: DD-MM-YYYY and DD/MM/YYYY dates used Java's lenient resolver, so 31-04-2026 was saved as 30-04-2026. Now strict (ImportTest).
+3. Low: the Ideas header clock froze at the first minute drawn (IdeasClockTest).
+4. Low: Settings described the refresh as weekdays 9:00 to 15:45; the worker runs 08:15 to 16:30 on NSE trading days (RefreshWindowTest).
+5. Low: the net delta notional put the minus sign after ₹ (NotionalTextTest).
+6. Low: three messages named the old Analysis tab; README described the Today ring and a Portfolio path that no longer exist (PlanningEngineTest, AiBriefingParserTest).
 
 ## Code review (2026-12-15, 1.6.0), fixed in 1.6.1
 Review: https://claude.ai/artifact/QTXz6DSUP1oVf3hGWsPRnJ. No high-severity findings. The owner asked for all of them to be fixed:

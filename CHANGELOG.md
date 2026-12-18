@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.7.5 (2026-12-18): fixes from the full code review
+- Market and Ask no longer keep yesterday's date when the app stays open overnight: an expiry that has passed drops off the option chain at midnight, and the day range, pivots and the peers' 1Y change move to the new day. Before, this needed the app to be closed and reopened.
+- Dates typed as DD-MM-YYYY or DD/MM/YYYY (trade entry, CSV import, plans) are checked strictly: a day that doesn't exist, such as 31-04-2026, is refused. Before, it was quietly saved as 30 April.
+- The Ideas header clock moves on while the screen is open; it used to stay at the minute the screen was first drawn.
+- Settings now states the real refresh schedule (08:15 to 16:30 IST on NSE trading days, live prices 09:00 to 15:45 while open), taken from the schedule itself.
+- Net delta's rupee value puts the sign before ₹ ("≈ −₹14.57 L"), like every other amount.
+- Messages that still said "Analysis tab" now say Market tab. README describes the current Today, Portfolio and Market screens.
+- No change to any stored data, calculation of P&L, or database version.
+
 ## 1.7.4 (2026-12-18): the rest of the desk plan
 - Market, Defence peers: a desk table with a small upper-case header, a line under every row, figures in mono and the HAL row tinted.
 - Market, Financials: quarterly or yearly as a segmented control, then a table with the metrics as rows and the latest four periods as columns (three on narrow phones). Tap a row to chart that metric; the chosen row is tinted. Values with no permitted source stay "Unavailable".
