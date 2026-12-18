@@ -63,6 +63,7 @@ internal fun RecoveryCard(
             add { m -> StatTile("Peak lifetime drawdown", rs(r.peakDrawdown), m) }
             add { m -> StatTile("Net lifetime P&L (incl. open)", r.lifetimeNet?.let { IndianFormat.rupees(it, showPaise = false, signed = true) }, m) }
         })
+        StartBreakdownNote(r)
         Note("Peak drawdown: largest fall of cumulative realised P&L from its high point (starting at ₹0), in date order.")
         PaceNotes(r)
         if (r.monthly.isNotEmpty()) MonthlyBars(r.monthly)
@@ -122,4 +123,13 @@ private fun MonthlyBars(months: List<Pair<YearMonth, Paise>>) {
             }
         }
     }
+}
+
+/** How the starting loss is made up when trades were recorded before the carried-forward date (review finding 1). */
+@Composable
+private fun StartBreakdownNote(r: LossRecovery) {
+    val start = r.startDate ?: return
+    if (r.beforeStart.value == 0L) return
+    Note("Starting loss = carried-forward ${rs(r.carriedForward)} plus ${IndianFormat.rupees(-r.beforeStart, showPaise = false, signed = true)} " +
+        "from trades recorded before $start.")
 }

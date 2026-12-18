@@ -44,6 +44,7 @@ class WidgetTest {
         }
     }
     @After fun tearDown() {
+        runBlocking { VimanaWidget.awaitIdle() }
         VimanaWidget.containerOf = { (it.applicationContext as VimanaApp).container }
         db.close()
     }
@@ -73,7 +74,9 @@ class WidgetTest {
     @Test fun updateAllDrawsEveryPlacedWidget() {
         val manager = AppWidgetManager.getInstance(app)
         val id = shadowOf(manager).createWidget(VimanaWidget::class.java, R.layout.widget_vimana)
-        runBlocking { VimanaWidget.updateAll(app, c) }
+        // Placing the widget starts the launcher's own redraw in the background; the 1.6.1 CI failure was the two
+        // redraws touching the widget manager at once (review finding 4). Let it finish first.
+        runBlocking { VimanaWidget.awaitIdle(); VimanaWidget.updateAll(app, c) }
         val ids = manager.getAppWidgetIds(ComponentName(app, VimanaWidget::class.java))
         assertTrue(id in ids)
         val view = shadowOf(manager).getViewFor(id)
@@ -85,7 +88,7 @@ class WidgetTest {
         VimanaWidget.containerOf = { broken }
         val manager = AppWidgetManager.getInstance(app)
         val id = shadowOf(manager).createWidget(VimanaWidget::class.java, R.layout.widget_vimana)
-        runBlocking { VimanaWidget.updateAll(app, broken) } // must not throw
+        runBlocking { VimanaWidget.awaitIdle(); VimanaWidget.updateAll(app, broken) } // must not throw
         val view = shadowOf(manager).getViewFor(id)
         assertEquals("—", view.findViewById<TextView>(R.id.widget_price).text.toString())
         assertEquals("Open Vimana to update", view.findViewById<TextView>(R.id.widget_change).text.toString())

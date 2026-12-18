@@ -127,9 +127,11 @@ fun VoidDialog(t: TransactionEntity, onDismiss: () -> Unit, onConfirm: (String) 
 }
 
 @Composable
-fun SettleDialog(p: Position, onDismiss: () -> Unit, onConfirm: (Paise) -> Unit) {
+fun SettleDialog(p: Position, onDismiss: () -> Unit, onConfirm: (Paise, Paise) -> Unit) {
     var price by rememberSaveable { mutableStateOf("") }
+    var charges by rememberSaveable { mutableStateOf("") }
     val parsed = runCatching { Paise.of(price) }.getOrNull()?.takeIf { it.value > 0 }
+    val parsedCharges = if (charges.isBlank()) Paise.ZERO else runCatching { Paise.of(charges) }.getOrNull()?.takeIf { it.value >= 0 }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Settle at expiry") },
@@ -138,9 +140,16 @@ fun SettleDialog(p: Position, onDismiss: () -> Unit, onConfirm: (Paise) -> Unit)
                 Text("${p.netQty} × ${p.instrument.label}. Enter HAL's final settlement price for ${p.instrument.expiry}.")
                 Field("Final settlement price", price, { price = it }, number = true)
                 parsed?.let { Text("Settles at ${IndianFormat.price(p.instrument.intrinsicAt(it))} per unit.", style = MaterialTheme.typography.bodySmall) }
+                Field("Settlement charges (optional)", charges, { charges = it }, number = true)
+                Text("From your contract note: STT on exercised options or delivery, and other settlement charges. They count in realised P&L.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (parsedCharges == null) Text("Charges must be 0 or more, with at most 2 decimals.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton = { TextButton(enabled = parsed != null, onClick = { onConfirm(parsed!!) }) { Text("Record") } },
+        confirmButton = {
+            TextButton(enabled = parsed != null && parsedCharges != null, onClick = { onConfirm(parsed!!, parsedCharges!!) }) { Text("Record") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

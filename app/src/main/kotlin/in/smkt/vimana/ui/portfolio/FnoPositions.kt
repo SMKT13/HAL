@@ -73,7 +73,8 @@ internal fun ExposureCard(p: PortfolioState) {
 internal fun LegDetails(v: LegView) {
     ValueRow("Source", sourceLabel(v.sources))
     ValueRow("Entry (average)", v.entry?.let(IndianFormat::price))
-    ValueRow("Mark", v.mark?.let(IndianFormat::price) ?: "No price")
+    ValueRow("Mark", v.mark?.let { IndianFormat.price(it) + if (v.markFromEarlierDay) " (earlier day)" else "" } ?: "No price")
+    if (v.markFromEarlierDay) Note("No trade today: the mark is the last traded price from an earlier day.")
     val pct = v.mtmPct?.let { " (" + IndianFormat.percent(it) + ")" } ?: ""
     ValueRow("MTM", v.mtm?.let { IndianFormat.rupees(it, showPaise = false, signed = true) + pct },
         v.mtm?.let { pnlColor(it) })

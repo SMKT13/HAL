@@ -59,9 +59,23 @@ class DatabaseKeyManager(private val context: Context) {
         return c.doFinal(blob, 1 + ivLen, blob.size - 1 - ivLen)
     }
 
-    private companion object {
-        const val KEYSTORE = "AndroidKeyStore"
-        const val ALIAS = "vimana_db_wrap_v1"
-        const val TRANSFORM = "AES/GCM/NoPadding"
+    companion object {
+        /**
+         * Renames the database files and the wrapped key to "<name>.unreadable-<time>" in place. Nothing is deleted,
+         * so the old files can still be recovered by hand if the key ever comes back.
+         */
+        fun setAside(context: Context, dbName: String, nowMillis: Long): String {
+            val suffix = ".unreadable-$nowMillis"
+            val db = context.getDatabasePath(dbName)
+            listOf(db, File(db.path + "-wal"), File(db.path + "-shm"), File(db.path + "-journal"),
+                File(context.noBackupFilesDir, "db.key"))
+                .filter { it.exists() }
+                .forEach { f -> check(f.renameTo(File(f.path + suffix))) { "Could not move ${f.name} aside" } }
+            return suffix
+        }
+
+        private const val KEYSTORE = "AndroidKeyStore"
+        private const val ALIAS = "vimana_db_wrap_v1"
+        private const val TRANSFORM = "AES/GCM/NoPadding"
     }
 }

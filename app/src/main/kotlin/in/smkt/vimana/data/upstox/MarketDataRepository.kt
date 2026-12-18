@@ -8,6 +8,8 @@ import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.upstox.UpstoxException
 import `in`.smkt.vimana.core.upstox.UpstoxParser
 import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.core.portfolio.MtmHistory
+import kotlinx.coroutines.flow.first
 import `in`.smkt.vimana.data.db.AnnouncementEntity
 import `in`.smkt.vimana.data.db.CandleEntity
 import `in`.smkt.vimana.data.db.FundamentalEntity
@@ -121,12 +123,14 @@ class MarketDataRepository(
             // Near, next and far monthly expiries (the futures' expiries), plus any expiry an option position is held in.
             val expiries = (r.futures.take(MAX_EXPIRIES).mapNotNull { it.expiry } + held).filter { !it.isBefore(LocalDate.now(IST)) }.toSortedSet()
             for (exp in expiries) {
+                // Each expiry's own lot size (from its future), so a revised lot size applies to the right contracts.
+                val expLot = r.futures.firstOrNull { it.expiry == exp }?.lotSize ?: lotSize
                 val chain = UpstoxParser.optionChain(
                     client.get("/v2/option/chain", mapOf("instrument_key" to r.equityKey, "expiry_date" to exp.toString())),
-                    MarketKeys.UNDERLYING, lotSize, now,
+                    MarketKeys.UNDERLYING, expLot, now,
                 ) ?: continue
                 db.derivatives().upsertChain(chain.rows.map { row ->
-                    OptionChainRowEntity(MarketKeys.UNDERLYING, chain.expiry.toEpochDay(), now.toEpochMilli(), row.strike.value, chain.underlyingPrice.value, lotSize,
+                    OptionChainRowEntity(MarketKeys.UNDERLYING, chain.expiry.toEpochDay(), now.toEpochMilli(), row.strike.value, chain.underlyingPrice.value, expLot,
                         row.callLtp?.value, row.callOi, row.callOiChange, row.callVolume, row.callIv,
                         row.putLtp?.value, row.putOi, row.putOiChange, row.putVolume, row.putIv, UpstoxParser.SOURCE)
                 })
@@ -134,11 +138,22 @@ class MarketDataRepository(
                     row.callKey?.let { optionKeys[Instrument(MarketKeys.UNDERLYING, InstrumentType.CALL, chain.expiry, row.strike).key] = it }
                     row.putKey?.let { optionKeys[Instrument(MarketKeys.UNDERLYING, InstrumentType.PUT, chain.expiry, row.strike).key] = it }
                 }
-                // Option positions are valued from the chain; strikes with no trade stay unpriced.
+                // Option positions are valued from the chain; strikes with no trade stay unpriced. A strike with no
+                // volume today keeps an older time, so its price is never shown or used as today's (review finding 3).
+                val stored = db.market().observeQuotes().first().associate { it.instrumentKey to (it.lastPaise to Instant.ofEpochMilli(it.asOfMillis)) }
+                fun at(key: String, ltp: Long, vol: Long?) = MtmHistory.optionPriceTime(vol, ltp, stored[key], now, IST).toEpochMilli()
                 db.market().upsertQuotes(chain.rows.flatMap { row ->
+                    val ck = Instrument(MarketKeys.UNDERLYING, InstrumentType.CALL, chain.expiry, row.strike).key
+                    val pk = Instrument(MarketKeys.UNDERLYING, InstrumentType.PUT, chain.expiry, row.strike).key
                     listOfNotNull(
-                        row.callLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.CALL, chain.expiry, row.strike).key, it.value, row.callPrevClose?.value, row.callVolume, row.callOi, row.callOi?.let { oi -> row.callOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) },
-                        row.putLtp?.let { QuoteEntity(Instrument(MarketKeys.UNDERLYING, InstrumentType.PUT, chain.expiry, row.strike).key, it.value, row.putPrevClose?.value, row.putVolume, row.putOi, row.putOi?.let { oi -> row.putOiChange?.let { oi - it } }, UpstoxParser.SOURCE, now.toEpochMilli()) },
+                        row.callLtp?.let {
+                            QuoteEntity(ck, it.value, row.callPrevClose?.value, row.callVolume, row.callOi,
+                                row.callOi?.let { oi -> row.callOiChange?.let { oi - it } }, UpstoxParser.SOURCE, at(ck, it.value, row.callVolume))
+                        },
+                        row.putLtp?.let {
+                            QuoteEntity(pk, it.value, row.putPrevClose?.value, row.putVolume, row.putOi,
+                                row.putOi?.let { oi -> row.putOiChange?.let { oi - it } }, UpstoxParser.SOURCE, at(pk, it.value, row.putVolume))
+                        },
                     )
                 })
             }

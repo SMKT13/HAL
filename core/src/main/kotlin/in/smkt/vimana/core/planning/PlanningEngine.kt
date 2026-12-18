@@ -1,6 +1,7 @@
 package `in`.smkt.vimana.core.planning
 
 import `in`.smkt.vimana.core.accounting.LossRecovery
+import `in`.smkt.vimana.core.accounting.RecoveryPlanner
 import `in`.smkt.vimana.core.accounting.PortfolioSummary
 import `in`.smkt.vimana.core.accounting.PositionValuation
 import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
@@ -62,11 +63,13 @@ data class RecoveryGap(
     val goalReached: Boolean,
     /** Whole months from this month to the target month, inclusive of this month; null without a target. */
     val monthsToTarget: Int?,
-    /** Realised profit needed per month to reach zero by the target (realised basis); null without a target. */
+    /** Realised profit needed per month to reach zero by the target (realised basis, rounded up to the rupee); null without a target. */
     val neededPerMonth: Paise?,
     val averageMonthly: Paise?,
     /** True when the recent average meets the needed pace; null if either is unknown. */
     val onPace: Boolean?,
+    /** [neededPerMonth] per trading day (about 21 a month), rounded up to the rupee; null without a target. */
+    val neededPerSession: Paise? = null,
 )
 
 enum class GuardStatus { OFF, OK, NEAR, HIT }
@@ -124,9 +127,11 @@ object PlanningEngine {
             val n = ChronoUnit.MONTHS.between(YearMonth.from(input.today), YearMonth.from(it)) + 1
             n.toInt().coerceAtLeast(1)
         }
-        val needed = months?.let { Paise((remaining.value + it - 1) / it) }
+        // One formula for the pace everywhere: RecoveryPlanner (review finding 9).
+        val needed = months?.let { RecoveryPlanner.perMonth(remaining, it) ?: Paise.ZERO }
+        val perSession = months?.let { RecoveryPlanner.perSession(remaining, it) ?: Paise.ZERO }
         val onPace = if (needed != null && r.averageMonthly != null) r.averageMonthly.value >= needed.value else null
-        return RecoveryGap(remaining, input.summary.openPnl, r.remainingIncludingOpen, r.goalReached, months, needed, r.averageMonthly, onPace)
+        return RecoveryGap(remaining, input.summary.openPnl, r.remainingIncludingOpen, r.goalReached, months, needed, r.averageMonthly, onPace, perSession)
     }
 
     fun guard(input: PlanningInput): MonthGuard {

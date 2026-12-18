@@ -79,4 +79,15 @@ class GreeksRolloverTest {
         val (sum, best, worst) = MtmHistory.stats(last)
         assertEquals(Paise.of("500"), sum); assertEquals(Paise.of("800"), best); assertEquals(Paise.of("-500"), worst)
     }
+
+    /** Review 2026-12-17, finding 7: the new contract uses its own lot size when NSE has revised it. */
+    @Test fun rolloverUsesTheLaterExpirysLotSize() {
+        val long = AccountingEngine().process(listOf(t(1, fut, Side.BUY, 300, "4800"))).openPositions.single()
+        val ok = assertIs<Rollover.Result.Ok>(Rollover.plan(long, "2026-12-26", jan, "4850", "4880", nextLotSize = 100))
+        assertEquals(150, ok.close.instrument.lotSize)
+        assertEquals(100, ok.open.instrument.lotSize)
+        assertEquals(300, ok.open.quantity)
+        // 300 is not a whole number of lots of 400: the roll is refused rather than saved with a wrong lot size.
+        assertIs<Rollover.Result.Invalid>(Rollover.plan(long, "2026-12-26", jan, "4850", "4880", nextLotSize = 400))
+    }
 }

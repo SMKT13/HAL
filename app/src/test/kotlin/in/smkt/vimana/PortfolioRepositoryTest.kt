@@ -156,6 +156,33 @@ class PortfolioRepositoryTest {
         assertTrue(!db.transactions().byId(settlement.id)!!.voided)
     }
 
+    /** Review 2026-12-17, finding 11: settlement charges (e.g. STT on exercise) are recorded and count in realised P&L. */
+    /** Review 2026-12-17, finding 12: re-importing a row whose trade was removed says so instead of "already imported". */
+    @Test fun reimportOfARemovedTradeIsReportedApart() = runTest {
+        val csv = "date,type,expiry,side,quantity,price,lot_size\n${LocalDate.now().minusDays(2)},FUT,${LocalDate.now().plusDays(20)},BUY,150,100,150\n" +
+            "${LocalDate.now().minusDays(1)},FUT,${LocalDate.now().plusDays(20)},BUY,150,101,150\n"
+        assertEquals(2, repo.import(csv).added)
+        val first = db.transactions().observeActive().first().first()
+        repo.void(first.id, "wrong row")
+        val again = repo.import(csv)
+        assertEquals(0, again.added)
+        assertEquals(1, again.duplicates)
+        assertEquals(1, again.matchedRemoved)
+    }
+
+    @Test fun settlementChargesCountInRealisedPnl() = runTest {
+        val past = LocalDate.now().minusDays(3)
+        repo.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size
+            ${past.minusDays(5)},PE,$past,4400,BUY,150,20,150
+        """.trimIndent())
+        val pos = repo.state.first().expiredOpen.single()
+        repo.settleExpiry(pos, Paise.of("4300"), Paise.of("22.50")) // intrinsic 100 per unit
+        val s = repo.state.first()
+        assertEquals(Paise.of("12000") - Paise.of("22.50"), s.summary.lifetimeRealised) // (100 - 20) x 150 - charges
+        assertEquals(Paise.of("22.50").value, db.transactions().observeActive().first().single { it.kind != "TRADE" }.chargesPaise)
+    }
+
     @Test fun carriedLossReplacementKeepsGivenDateAndIsAtomic() = runTest {
         val start = LocalDate.now().minusMonths(2)
         repo.setCarriedForwardLoss(start, Paise.of("100000"), "")

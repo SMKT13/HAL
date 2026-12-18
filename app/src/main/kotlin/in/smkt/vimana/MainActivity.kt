@@ -15,12 +15,25 @@ import `in`.smkt.vimana.data.settings.ThemeMode
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
 import androidx.compose.runtime.LaunchedEffect
+import `in`.smkt.vimana.ui.common.DatabaseProblemScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val factory = vimanaViewModelFactory((application as VimanaApp).container)
+        val container = (application as VimanaApp).container
+        container.databaseProblem()?.let { problem ->
+            setContent {
+                VimanaTheme(ThemeMode.DARK) {
+                    DatabaseProblemScreen(problem.javaClass.simpleName + (problem.message?.let { ": ${it.take(REASON_CHARS)}" } ?: "")) {
+                        container.setAsideUnreadableDatabase()
+                        recreate()
+                    }
+                }
+            }
+            return
+        }
+        val factory = vimanaViewModelFactory(container)
         setContent {
             val settingsVm: SettingsViewModel = viewModel(factory = factory)
             val settings by settingsVm.settings.collectAsStateWithLifecycle()
@@ -44,3 +57,5 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 }
+
+private const val REASON_CHARS = 160

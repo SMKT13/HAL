@@ -69,4 +69,17 @@ class ImportTest {
         assertEquals(1, r.rows.size)
         assertTrue(r.errors.isEmpty())
     }
+
+    /** Review 2026-12-17, finding 12: a quoted note with a line break, and a leading byte-order mark. */
+    @Test fun quotedLineBreaksAndByteOrderMarkAreRead() {
+        val csv = "\uFEFFdate,type,expiry,side,quantity,price,notes\r\n" +
+            "2026-12-01,FUT,2026-12-29,BUY,150,100,\"two\r\nlines, with comma\"\r\n" +
+            "2026-12-02,FUT,2026-12-29,SELL,150,110,plain\r\n" +
+            "2026-12-03,FUT,2026-12-29,SELL,abc,110,bad\r\n"
+        val r = CsvImport.parse(csv)
+        assertEquals(2, r.rows.size)
+        assertEquals("two\nlines, with comma", r.rows[0].transaction.notes)
+        assertEquals(listOf(2, 4), r.rows.map { it.line })
+        assertEquals(listOf(5), r.errors.map { it.line })
+    }
 }

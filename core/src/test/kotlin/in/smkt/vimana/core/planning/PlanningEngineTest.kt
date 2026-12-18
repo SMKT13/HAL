@@ -14,6 +14,7 @@ import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.strategy.Direction
 import java.time.LocalDate
+import `in`.smkt.vimana.core.accounting.RecoveryPlanner
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,7 +51,8 @@ class PlanningEngineTest {
         val g = PlanningEngine.gap(input(target = LocalDate.of(2027, 5, 31)))
         assertEquals(p("545632"), g.remainingRealised)
         assertEquals(6, g.monthsToTarget) // Dec..May
-        assertEquals(Paise((54563200L + 5) / 6), g.neededPerMonth)
+        assertEquals(RecoveryPlanner.perMonth(Paise(54563200L), 6), g.neededPerMonth) // rounded up to the rupee
+        assertEquals(RecoveryPlanner.perSession(Paise(54563200L), 6), g.neededPerSession)
     }
 
     @Test fun gapWithoutTargetHasNoPace() {

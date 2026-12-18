@@ -119,7 +119,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
     if (settingLoss) {
         val lr = st?.lossRecovery
         CarriedLossDialog(
-            current = lr?.startingLoss?.takeIf { it.value > 0 },
+            current = lr?.carriedForward?.takeIf { it.value > 0 },
             currentDate = lr?.startDate,
             realisedBefore = { date ->
                 st?.summary?.realisedEvents.orEmpty().filter { e -> e.date.isBefore(date) && !LossRecovery.isCarriedForward(e.note) }
@@ -180,9 +180,7 @@ private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit) {
     val g = r.gap
     g.neededPerMonth?.let {
         ValueRow("Needed per month to target", rs(it))
-        val perSession = Paise((it.value + RecoveryPlanner.SESSIONS_PER_MONTH - 1) /
-            RecoveryPlanner.SESSIONS_PER_MONTH)
-        ValueRow("Per trading day (≈21 a month)", rs(perSession))
+        ValueRow("Per trading day (≈${RecoveryPlanner.SESSIONS_PER_MONTH} a month)", g.neededPerSession?.let(::rs))
     }
     g.monthsToTarget?.let { ValueRow("Months to target", "$it") }
     Text("Pace is simple division of what is left; it is not a forecast.",

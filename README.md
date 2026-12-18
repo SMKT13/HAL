@@ -35,7 +35,7 @@ Header: Notifications and Settings. A home screen widget shows the HAL price and
 
 Every value shows its source and time. Missing data is shown as **Unavailable**, never estimated, and data older than 20 minutes is marked **stale**.
 
-Live prices stream only while the app is on screen, weekdays 09:00–15:45 IST. In the background the app refreshes every 15 minutes in those hours.
+Live prices stream only while the app is on screen, weekdays 09:00–15:45 IST. In the background the app refreshes every 15 minutes from 08:15 to 16:30 IST on NSE trading days (so the pre-market idea and the post-market briefing have data).
 
 ## CSV import format
 
