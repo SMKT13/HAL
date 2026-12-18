@@ -50,7 +50,7 @@ class ScreenshotTest {
 
     private fun render(
         theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null, tap: String? = null,
-        extra: suspend (AppContainer) -> Unit = {},
+        extra: suspend (AppContainer) -> Unit = {}, thenScrollTo: String? = null,
     ) {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -67,6 +67,11 @@ class ScreenshotTest {
             rule.waitForIdle()
         }
         if (tap != null) { rule.onAllNodesWithText(tap, substring = true)[0].performClick(); rule.waitForIdle() }
+        if (thenScrollTo != null) {
+            rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasScrollToIndexAction())
+                .performScrollToNode(androidx.compose.ui.test.hasText(thenScrollTo, substring = true))
+            rule.waitForIdle()
+        }
         rule.mainClock.advanceTimeBy(1000)
         val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         val out = File("build/screenshots").apply { mkdirs() }
@@ -76,8 +81,9 @@ class ScreenshotTest {
     private suspend fun seed(c: AppContainer) {
         val now = System.currentTimeMillis()
         val zone = ZoneId.of("Asia/Kolkata")
-        var d = LocalDate.now(zone).minusDays(140)
-        var price = 4420.0
+        // Over a year of daily bars, so the Market hero can show a 52-week range.
+        var d = LocalDate.now(zone).minusDays(400)
+        var price = 3620.0
         val candles = mutableListOf<CandleEntity>()
         var i = 0
         while (d <= LocalDate.now(zone)) {
@@ -94,6 +100,15 @@ class ScreenshotTest {
         db.market().upsertCandles(candles)
         val last = (candles.last().close * 100).toLong()
         val prev = (candles[candles.size - 2].close * 100).toLong()
+        // Today's 5-minute bars (sample) from 09:15 up to now, ending at the quoted price: day range and open.
+        val open915 = LocalDate.now(zone).atTime(9, 15).atZone(zone)
+        val bars = (java.time.Duration.between(open915, java.time.ZonedDateTime.now(zone)).toMinutes() / 5 + 1).coerceIn(0, 75).toInt()
+        var o = prev / 100.0
+        db.market().upsertCandles((0 until bars).map { k ->
+            val c = prev / 100.0 + (last - prev) / 100.0 * (k + 1) / bars + if (k < bars - 1) 9 * sin(k / 3.0) else 0.0
+            CandleEntity(MarketKeys.SPOT, "5m", open915.plusMinutes(5L * k).toInstant().toEpochMilli(),
+                o, maxOf(o, c) + 4, minOf(o, c) - 4, c, 40_000L + k * 900L, null, "Sample", now).also { o = c }
+        })
         val expiry = LocalDate.now(zone).plusDays(20)
         db.market().upsertQuotes(listOf(
             QuoteEntity(MarketKeys.SPOT, last, prev, 3_412_000, null, null, "Sample", now),
@@ -127,9 +142,14 @@ class ScreenshotTest {
         val y = prior.last()
         db.market().upsertCandles(listOf(y.copy(instrumentKey = futKey, open = y.open + 18, high = y.high + 18, low = y.low + 18, close = y.high + 10)))
         val atm = ((y.close / 100).toLong() * 100)
+        // Sample chain values (clearly not market data) so the chain shows prices, OI bars and in-the-money shading.
         db.derivatives().upsertChain((-3..3).map { k ->
+            val strike = (atm + k * 50).toDouble()
+            val call = maxOf(0.0, y.close - strike) + 42 - kotlin.math.abs(k) * 6
+            val put = maxOf(0.0, strike - y.close) + 42 - kotlin.math.abs(k) * 6
             `in`.smkt.vimana.data.db.OptionChainRowEntity("HAL", expiry.toEpochDay(), now, (atm + k * 50) * 100, (y.close * 100).toLong(), 150,
-                null, null, null, null, null, null, null, null, null, null, "Sample")
+                (call * 100).toLong(), 60_000L + (k + 3) * 28_500L, (k * 4_350L), 9_000L, 0.24 + kotlin.math.abs(k) * 0.004,
+                (put * 100).toLong(), 60_000L + (3 - k) * 24_000L, (-k * 3_150L), 8_000L, 0.25 + kotlin.math.abs(k) * 0.004, "Sample")
         })
         val fut = `in`.smkt.vimana.core.market.Instrument("HAL", `in`.smkt.vimana.core.market.InstrumentType.FUTURE, expiry, lotSize = 150)
         val core = { k: String -> (prior + listOf(y.copy(instrumentKey = futKey, close = y.high + 10))).filter { it.instrumentKey == k }.map {
@@ -241,6 +261,13 @@ class ScreenshotTest {
     @Test fun marketNarrowDark() = render(ThemeMode.DARK, "market-320-dark", "Market")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
     @Test fun marketNarrowLight() = render(ThemeMode.LIGHT, "market-320-light", "Market")
+    // 1.7.1 Market: futures and options summary and the option chain in the desk layout.
+    @Config(qualifiers = "w320dp-h2000dp-xxhdpi")
+    @Test fun marketFnoNarrowDark() = render(ThemeMode.DARK, "market-fno-320-dark", "Market", scrollTo = "Show option chain (tap a strike to track)", tap = "Show option chain", thenScrollTo = "Shaded cells")
+    @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
+    @Test fun marketFnoLight() = render(ThemeMode.LIGHT, "market-fno-light", "Market", scrollTo = "Show option chain (tap a strike to track)", tap = "Show option chain", thenScrollTo = "Shaded cells")
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun marketPivotsNarrowDark() = render(ThemeMode.DARK, "market-pivots-320-dark", "Market", scrollTo = "Assessment")
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
     @Test fun ideasNarrowDark() = render(ThemeMode.DARK, "ideas-320-dark", "Ideas")
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")

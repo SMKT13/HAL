@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.common
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.heightIn
 
 import androidx.compose.foundation.selection.selectableGroup
@@ -133,6 +135,14 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
     }
 }
 
+/**
+ * True for a figure ("₹4,250", "+0.42%", "34.12 L", "5,088.48 / 5,119.81"), false for words ("Sideways", "long build-up").
+ * Figures are set in IBM Plex Mono; words stay in DM Sans so they read as text.
+ */
+fun isFigure(text: String): Boolean = !WORD.containsMatchIn(text)
+
+private val WORD = Regex("[A-Za-z]{3,}")
+
 /** Shown for a value the app does not have: a quiet dash, read by TalkBack as "Unavailable". Never zero. */
 const val MISSING = "—"
 
@@ -148,7 +158,7 @@ fun ValueRow(label: String, value: String?, valueColor: Color? = null) {
         value = {
             Text(
                 value ?: MISSING,
-                style = MaterialTheme.typography.bodyMedium.merge(NumberStyle),
+                style = if (value != null && isFigure(value)) MaterialTheme.typography.bodyMedium.merge(NumberStyle) else MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = when {
                     value == null -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -167,10 +177,15 @@ fun ValueRow(label: String, value: String?, valueColor: Color? = null) {
 fun StatTile(label: String, value: String?, modifier: Modifier = Modifier, sub: String? = null, subColor: Color? = null) {
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        // The figure shrinks rather than being cut off in a narrow tile; the note under it may take two lines.
         Text(value ?: MISSING, style = MaterialTheme.typography.titleMedium.merge(NumberStyle),
             color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp),
             modifier = Modifier.missing(value == null))
-        sub?.let { Text(it, style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = subColor ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+        sub?.let {
+            Text(it, style = MaterialTheme.typography.labelMedium.merge(NumberStyle),
+                color = subColor ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
     }
 }
 
