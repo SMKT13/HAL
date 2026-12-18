@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.ui.theme.NumberStyle
+import `in`.smkt.vimana.ui.common.KpiTile
+import `in`.smkt.vimana.ui.common.KpiGrid
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +27,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
@@ -39,49 +44,88 @@ import `in`.smkt.vimana.core.portfolio.MtmHistory
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 
-/** Daily P&L for the last 30 days: a bar per day with a snapshot, green above ₹0, red below. Tap a bar for its value. */
+/**
+ * 30-day mark-to-market (desk layout): the running total of the recorded days as a line, green above ₹0 and red below,
+ * with best and worst day, total and green/red days. Days without a snapshot are left out, never filled in.
+ * Tap the chart to read a day.
+ */
 @Composable
 internal fun MtmSparklineCard(rows: List<DailyMtm>) {
-    SectionCard("Daily P&L, last 30 days") {
+    val total = Paise(rows.sumOf { it.dayPnl.value })
+    val trailing = rows.takeIf { it.isNotEmpty() }?.let { "30D " + IndianFormat.rupees(total, showPaise = false, signed = true) }
+    SectionCard("30-day mark-to-market", trailing = trailing) {
         if (rows.isEmpty()) {
             Note("No daily snapshots yet. One is saved at each refresh on a trading day; days the app was not refreshed stay blank.")
             return@SectionCard
         }
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+        Text("Your recorded days, ${rows.first().day.format(fmt)} to ${rows.last().day.format(fmt)} (${rows.size} ${if (rows.size == 1) "day" else "days"})",
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val running = MtmHistory.running(rows)
         var pick by androidx.compose.runtime.remember(rows) { androidx.compose.runtime.mutableIntStateOf(rows.lastIndex) }
-        val sel = rows[pick.coerceIn(rows.indices)]
-        Text("${sel.day.format(java.time.format.DateTimeFormatter.ofPattern("d MMM"))}: " +
-            IndianFormat.rupees(sel.dayPnl, showPaise = false, signed = true), color = pnlColor(sel.dayPnl), style = MaterialTheme.typography.bodyMedium)
-        val gain = LocalVimanaColors.current.gain
-        val loss = LocalVimanaColors.current.loss
-        val axis = MaterialTheme.colorScheme.outline
+        val i = pick.coerceIn(rows.indices)
+        val signed = { x: Paise -> IndianFormat.rupees(x, showPaise = false, signed = true) }
+        // Words in the body font, only the amounts in mono; each amount stays on one line.
+        val dayStyle = NumberStyle.toSpanStyle().copy(color = pnlColor(rows[i].dayPnl))
+        val runStyle = NumberStyle.toSpanStyle().copy(color = pnlColor(running[i]))
+        Text(buildAnnotatedString {
+            append(rows[i].day.format(fmt) + " · day ")
+            withStyle(dayStyle) { append(unbroken(signed(rows[i].dayPnl))) }
+            append(" · running ")
+            withStyle(runStyle) { append(unbroken(signed(running[i]))) }
+        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        RunningLine(running, i) { pick = it }
         val (sum, best, worst) = MtmHistory.stats(rows)
-        Canvas(
-            Modifier.fillMaxWidth().height(SPARK_HEIGHT.dp)
-                .pointerInput(rows) { detectTapGestures { o -> pick = (o.x / size.width * rows.size).toInt().coerceIn(rows.indices) } }
-                .semantics { contentDescription = "Daily P&L for ${rows.size} days, total ${IndianFormat.rupees(sum, showPaise = false, signed = true)}" },
-        ) {
-            val hi = maxOf(rows.maxOf { it.dayPnl.value }, 0L).toFloat()
-            val lo = minOf(rows.minOf { it.dayPnl.value }, 0L).toFloat()
-            val span = (hi - lo).takeIf { it > 0f } ?: 1f
-            fun y(v: Float) = size.height - (v - lo) / span * size.height
-            val w = size.width / rows.size
-            drawLine(axis, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1f)
-            rows.forEachIndexed { i, r ->
-                val v = r.dayPnl.value.toFloat()
-                val top = minOf(y(v), y(0f)); val bottom = maxOf(y(v), y(0f))
-                drawRect(if (v >= 0) gain else loss, Offset(i * w + w * BAR_GAP, top),
-                    Size(w * (1 - 2 * BAR_GAP), maxOf(bottom - top, 1f)), alpha = if (i == pick) 1f else DIM)
-            }
-        }
-        ValueRow("Total of these days", IndianFormat.rupees(sum, showPaise = false, signed = true), pnlColor(sum))
-        ValueRow("Best / worst day", "${best?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "—"} / " +
-            (worst?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "—"))
-        Note("Each bar is that day's P&L (realised today + change in open positions) at the last refresh of the day.")
+        val (green, red) = MtmHistory.greenRedDays(rows)
+        KpiGrid(listOf(
+            { m -> KpiTile("Best day", best?.let(signed), m, valueColor = best?.let { pnlColor(it) }) },
+            { m -> KpiTile("Worst day", worst?.let(signed), m, valueColor = worst?.let { pnlColor(it) }) },
+            { m -> KpiTile("Total", signed(sum), m, valueColor = pnlColor(sum)) },
+            { m -> KpiTile("Green / red days", "$green / $red", m) },
+        ))
+        Note("Each day is that day's P&L (realised today + change in open positions) at the last refresh of the day. The line adds them up.")
     }
 }
 
-private const val SPARK_HEIGHT = 96
-private const val BAR_GAP = 0.15f
-private const val DIM = 0.6f
+@Composable
+private fun RunningLine(running: List<Paise>, pick: Int, onPick: (Int) -> Unit) {
+    val gain = LocalVimanaColors.current.gain
+    val loss = LocalVimanaColors.current.loss
+    val axis = MaterialTheme.colorScheme.outline
+    val marker = MaterialTheme.colorScheme.onSurface
+    val last = running.last()
+    Canvas(
+        Modifier.fillMaxWidth().height(SPARK_HEIGHT.dp)
+            .pointerInput(running) {
+                detectTapGestures { o -> onPick(((o.x / size.width) * (running.size - 1) + HALF).toInt().coerceIn(running.indices)) }
+            }
+            .semantics {
+                val end = IndianFormat.rupees(last, showPaise = false, signed = true)
+                contentDescription = "Running total over ${running.size} recorded days, ending at $end"
+            },
+    ) {
+        val hi = maxOf(running.maxOf { it.value }, 0L).toFloat()
+        val lo = minOf(running.minOf { it.value }, 0L).toFloat()
+        val span = (hi - lo).takeIf { it > 0f } ?: 1f
+        val pad = 4.dp.toPx()
+        fun y(v: Float) = pad + (size.height - 2 * pad) * (1 - (v - lo) / span)
+        fun x(k: Int) = if (running.size == 1) size.width / 2 else size.width * k / (running.size - 1)
+        drawLine(axis, Offset(0f, y(0f)), Offset(size.width, y(0f)), 1.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+        for (k in 1 until running.size) {
+            val a = running[k - 1].value.toFloat(); val b = running[k].value.toFloat()
+            drawLine(if ((a + b) / 2 >= 0) gain else loss, Offset(x(k - 1), y(a)), Offset(x(k), y(b)), 2.dp.toPx())
+        }
+        drawCircle(marker, radius = 3.5.dp.toPx(), center = Offset(x(pick), y(running[pick].value.toFloat())))
+    }
+}
+
+/** Joins a leading sign to the rupee symbol so a line never breaks between "+" and "₹". */
+private fun unbroken(amount: String) = amount.replaceFirst(SIGN, "$1\u2060")
+
+private val SIGN = Regex("^([+\u2212-])")
+
+private const val HALF = 0.5f
+
+private const val SPARK_HEIGHT = 110

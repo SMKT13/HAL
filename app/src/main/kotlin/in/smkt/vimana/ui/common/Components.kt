@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.common
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.heightIn
@@ -174,16 +176,17 @@ fun ValueRow(label: String, value: String?, valueColor: Color? = null) {
 
 /** Small stat block: caption over a value, optional coloured sub-line. Used in 2-column grids. */
 @Composable
-fun StatTile(label: String, value: String?, modifier: Modifier = Modifier, sub: String? = null, subColor: Color? = null) {
+fun StatTile(label: String, value: String?, modifier: Modifier = Modifier, sub: String? = null, subColor: Color? = null, valueColor: Color? = null) {
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        // A long label takes a second line in a narrow tile rather than losing its last word.
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         // The figure shrinks rather than being cut off in a narrow tile; the note under it may take two lines.
         Text(value ?: MISSING, style = MaterialTheme.typography.titleMedium.merge(NumberStyle),
-            color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1,
+            color = if (value == null) MaterialTheme.colorScheme.onSurfaceVariant else valueColor ?: MaterialTheme.colorScheme.onSurface, maxLines = 1,
             autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp),
             modifier = Modifier.missing(value == null))
         sub?.let {
-            Text(it, style = MaterialTheme.typography.labelMedium.merge(NumberStyle),
+            Text(it, style = MaterialTheme.typography.labelMedium.let { st -> if (isFigure(it)) st.merge(NumberStyle) else st },
                 color = subColor ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
         }
     }
@@ -197,6 +200,33 @@ fun StatGrid(tiles: List<@Composable (Modifier) -> Unit>) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { it(Modifier.weight(1f)) }
                 if (row.size == 1) Box(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** A desk KPI tile: a [StatTile] in its own bordered box. Use inside [KpiGrid] so tiles in a row share a height. */
+@Composable
+fun KpiTile(label: String, value: String?, modifier: Modifier = Modifier, sub: String? = null, subColor: Color? = null, valueColor: Color? = null) {
+    val v = LocalVimanaColors.current
+    val shape = MaterialTheme.shapes.medium
+    Box(
+        modifier.fillMaxHeight()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .border(1.dp, v.cardBorder, shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) { StatTile(label, value, Modifier.fillMaxWidth(), sub, subColor, valueColor) }
+}
+
+/** Two [KpiTile]s per row, each row as tall as its tallest tile. */
+@Composable
+fun KpiGrid(tiles: List<@Composable (Modifier) -> Unit>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // A lone last tile spans the row instead of leaving an empty half.
+                row.forEach { it(Modifier.weight(1f)) }
             }
         }
     }

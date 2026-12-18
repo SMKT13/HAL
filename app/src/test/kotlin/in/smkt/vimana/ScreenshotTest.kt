@@ -66,7 +66,12 @@ class ScreenshotTest {
             rule.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText(scrollTo))
             rule.waitForIdle()
         }
-        if (tap != null) { rule.onAllNodesWithText(tap, substring = true)[0].performClick(); rule.waitForIdle() }
+        if (tap != null) {
+            // Prefer a node that reacts to taps: the same words can also appear in a plain summary row above it.
+            val clickable = rule.onAllNodes(androidx.compose.ui.test.hasText(tap, substring = true) and androidx.compose.ui.test.hasClickAction())
+            val target = if (clickable.fetchSemanticsNodes().isNotEmpty()) clickable[0] else rule.onAllNodesWithText(tap, substring = true)[0]
+            target.performClick(); rule.waitForIdle()
+        }
         if (thenScrollTo != null) {
             rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasScrollToIndexAction())
                 .performScrollToNode(androidx.compose.ui.test.hasText(thenScrollTo, substring = true))
@@ -176,7 +181,8 @@ class ScreenshotTest {
     @Test fun analysisAmoled() = render(ThemeMode.AMOLED, "analysis-amoled", "Market")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
-    @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Portfolio", tap = "HAL FUT")
+    @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Portfolio",
+        scrollTo = "Tap a position for its stop, target and actions.", tap = "HAL FUT")
     @Test fun payoffDark() = render(ThemeMode.DARK, "payoff-dark", "Portfolio", scrollTo = "See payoff and what-if", tap = "See payoff and what-if")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Portfolio", tap = "Journal", extra = ::seedJournal)
@@ -273,6 +279,46 @@ class ScreenshotTest {
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
     @Test fun ideasNarrowLight() = render(ThemeMode.LIGHT, "ideas-320-light", "Ideas")
     @Test fun askLight() = render(ThemeMode.LIGHT, "ask-light", "Ask")
+    /** 1.7.2: legs ranked by return and the 30-day mark-to-market card, narrow and light. */
+    @Config(qualifiers = "w320dp-h2000dp-xxhdpi")
+    @Test fun portfolioLegsNarrowDark() = render(ThemeMode.DARK, "portfolio-legs-320-dark", "Portfolio", scrollTo = "How your legs are doing", extra = ::seedMoreLegs)
+
+    /** Two more sample option legs priced from the sample chain: a bought call now below cost and a sold put now above it. */
+    private suspend fun seedMoreLegs(c: AppContainer) {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val expiry = LocalDate.now(zone).plusDays(20)
+        val strikes = db.derivatives().latestStrikes("HAL", expiry.toEpochDay()).sorted()
+        val call = strikes[strikes.size / 2 + 1] / 100
+        val put = strikes[strikes.size / 2 - 1] / 100
+        c.portfolio.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size
+            ${LocalDate.now(zone).minusDays(3)},CE,$expiry,$call,BUY,150,96.40,150
+            ${LocalDate.now(zone).minusDays(2)},PE,$expiry,$put,SELL,150,58.10,150
+        """.trimIndent())
+        val now = System.currentTimeMillis()
+        db.market().upsertQuotes(listOf(
+            QuoteEntity("HAL:CALL:$expiry:${call * 100}", 61_25, 70_10, null, null, null, "Sample", now),
+            QuoteEntity("HAL:PUT:$expiry:${put * 100}", 34_80, 39_95, null, null, null, "Sample", now),
+        ))
+    }
+    @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
+    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Portfolio", scrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
+    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Portfolio", scrollTo = "30-day mark-to-market", extra = ::seedMtm)
+
+    /** Sample daily snapshots (clearly sample values) so the 30-day card has a line to draw. */
+    private suspend fun seedMtm(c: AppContainer) {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val today = LocalDate.now(zone)
+        var net = -1_520_000_00L
+        val rows = (29 downTo 0).map { today.minusDays(it.toLong()) }.filter { it.dayOfWeek.value <= 5 }.mapIndexed { k, d ->
+            val day = ((3_400 * sin(k / 2.3) + (if (k % 4 == 0) -2_100 else 900)) * 100).toLong()
+            net += day
+            `in`.smkt.vimana.data.db.DailyMtmEntity(d.toEpochDay(), day, net, d.atTime(15, 30).atZone(zone).toInstant().toEpochMilli())
+        }
+        rows.forEach { db.dailyMtm().upsert(it) }
+    }
+
     @Config(qualifiers = "w840dp-h1200dp-xxhdpi")
     @Test fun tabletDark() = render(ThemeMode.DARK, "tablet-dark", "Portfolio")
 
