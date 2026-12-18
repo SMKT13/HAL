@@ -145,6 +145,8 @@ class ScreensTest {
     @Test fun lossRecoveryLivesOnTodayTab() {
         waitForText("Still to recover")
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Loss recovery"))
+        // The card is taller than what is left of a small test screen under the desk header, so bring its button into view too.
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Set lifetime loss"))
         rule.onNodeWithText("Set lifetime loss").assertIsDisplayed()
     }
 

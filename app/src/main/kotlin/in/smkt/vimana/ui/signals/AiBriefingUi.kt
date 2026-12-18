@@ -71,7 +71,8 @@ internal fun AiBriefingCard(ui: AiBriefingUi) {
                 "(format, prices near the market, only your real positions); a reply that fails is discarded, never shown.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        PillTabs(BriefingKind.entries, kind, { it.label }, { kind = it })
+        // "Post-market wrap" broke mid-word in a third of a 320dp screen; the tab says "Post-market", the button the full name.
+        PillTabs(BriefingKind.entries, kind, { if (it == BriefingKind.POST_MARKET) "Post-market" else it.label }, { kind = it })
         OutlinedTextField(focus, { focus = it.take(FOCUS_MAX) }, Modifier.fillMaxWidth(), label = { Text("Focus question (optional)") }, singleLine = true)
         GradientButton(if (ui.busy) "Working…" else "Generate ${kind.label.lowercase()}", { if (!ui.busy) ui.onGenerate(kind, focus, ShareChoice.ASK) })
         ui.message?.let { ErrorText(it) }

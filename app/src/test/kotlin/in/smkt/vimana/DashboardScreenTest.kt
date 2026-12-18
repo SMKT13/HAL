@@ -1,5 +1,7 @@
 package `in`.smkt.vimana
 
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -35,7 +37,8 @@ class DashboardScreenTest {
         rule.setContent {
             MaterialTheme { DashboardCard(emptyList(), DashboardUi(DashboardFilter(), { picked = it }, LocalDate.of(2026, 12, 12)), emptyMap()) }
         }
-        rule.onNodeWithText("Win rate").performClick()
+        // "Win rate" is also a summary tile; the row that shows its formula is the one you can tap.
+        rule.onNode(hasText("Win rate") and hasClickAction()).performClick()
         rule.onNodeWithText("Wins ÷ closed = 0 ÷ 0", substring = true).assertIsDisplayed()
         rule.onNodeWithText("Live (paper)").performClick()
         assertEquals(`in`.smkt.vimana.core.signals.SignalSource.LIVE, picked?.source)
@@ -51,7 +54,7 @@ class DashboardScreenTest {
                 }
             }
         }
-        rule.onNodeWithText("Compare sources").assertIsDisplayed()
+        rule.onNodeWithText("Pre vs live vs post").assertIsDisplayed()
         rule.onNodeWithText("1Y").performScrollTo().performClick()
         rule.onNodeWithText("Spot proxy", substring = true).assertExists()
         rule.onNodeWithText("Run 1Y").performScrollTo().performClick()

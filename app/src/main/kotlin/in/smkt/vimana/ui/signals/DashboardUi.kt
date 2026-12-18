@@ -1,5 +1,12 @@
 package `in`.smkt.vimana.ui.signals
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.HorizontalDivider
+import `in`.smkt.vimana.ui.theme.NumberStyle
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
+import `in`.smkt.vimana.ui.common.KpiTile
+import `in`.smkt.vimana.ui.common.KpiGrid
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +77,8 @@ internal fun DashboardCard(ledger: List<ScoredSignal>, ui: DashboardUi, events: 
                 versions.forEach { v -> FilterChip(f.rules == v, { ui.onFilter(f.copy(rules = v)) }, label = { Text(v) }) }
             }
         }
-        Text("${items.size} ideas, ${sc.trades} closed. Too few to judge before 60 sessions.",
+        DashboardTiles(sc)
+        Text("${items.size} ${if (items.size == 1) "idea" else "ideas"}, ${sc.trades} closed. Too few to judge before $TO_JUDGE scored.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Dashboard.metrics(sc).forEach { MetricRow(it) }
         val onEvents = items.filter { it.outcome is Outcome.Closed && it.signal.issuedAt.atZone(IST).toLocalDate() in events }
@@ -80,6 +88,23 @@ internal fun DashboardCard(ledger: List<ScoredSignal>, ui: DashboardUi, events: 
         }
         RegimeRows(items)
     }
+}
+
+/** Desk tiles over the dashboard rows: net after charges, win rate, how often the entry triggered, and scored so far. */
+@Composable
+private fun DashboardTiles(sc: Scorecard) {
+    val rs = { p: `in`.smkt.vimana.core.money.Paise -> IndianFormat.rupees(p, showPaise = false) }
+    val offered = sc.triggered + sc.expiredUntriggered
+    KpiGrid(listOf(
+        { m ->
+            KpiTile("Net after charges", money(sc), m, valueColor = pnlColor(sc.net),
+                sub = if (sc.fees.value != 0L || sc.slippage.value != 0L) "Gross ${IndianFormat.rupees(sc.gross, showPaise = false, signed = true)} · " +
+                    "costs ${rs(sc.fees + sc.slippage)}" else null)
+        },
+        { m -> KpiTile("Win rate", sc.winRate?.let { pct(it) }, m, sub = "${sc.wins} won · ${sc.losses} lost") },
+        { m -> KpiTile("Entry triggered", sc.triggerRate?.let { pct(it) }, m, sub = if (offered > 0) "${sc.triggered} of $offered ideas" else null) },
+        { m -> KpiTile("Scored", "${sc.trades} / $TO_JUDGE", m, sub = "Paper until $TO_JUDGE") },
+    ))
 }
 
 @Composable
@@ -103,8 +128,9 @@ internal fun MetricRow(m: Metric) {
 internal fun CompareCard(ledger: List<ScoredSignal>, ui: DashboardUi) {
     val items = Dashboard.filter(ledger, ui.filter.copy(source = null), ui.today)
     val by = Dashboard.byMode(items)
-    SectionCard("Compare sources", trailing = "${ui.filter.kind.label} · ${ui.filter.period.label}") {
-        TableRow("", by.keys.map { if (it == SignalSource.LIVE) "Live" else it.label }, header = true)
+    SectionCard("Pre vs live vs post", trailing = "${ui.filter.kind.label} · ${ui.filter.period.label}") {
+        // Short column names: five columns share a narrow phone.
+        TableRow("", by.keys.map { shortName(it) }, header = true)
         TableRow("Closed", by.values.map { it.trades.toString() })
         TableRow("Win : loss", by.values.map { "${it.wins}:${it.losses}" })
         TableRow("Win rate", by.values.map { s -> s.winRate?.let { pct(it) } ?: "—" })
@@ -113,7 +139,7 @@ internal fun CompareCard(ledger: List<ScoredSignal>, ui: DashboardUi) {
         TableRow("Net", by.values.map { money(it) })
         TableRow("Trigger", by.values.map { s -> s.triggerRate?.let { pct(it) } ?: "—" })
         val liveScored = by.getValue(SignalSource.LIVE).trades
-        Text("Live stays paper until ${LiveRule.PAPER_UNTIL} are scored ($liveScored so far). " +
+        Text("PRE pre-market, POST post-market, OWN your own ideas. Live stays paper until ${LiveRule.PAPER_UNTIL} are scored ($liveScored so far). " +
             "Same formulas as the dashboard; tap a dashboard row to see them.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -121,11 +147,26 @@ internal fun CompareCard(ledger: List<ScoredSignal>, ui: DashboardUi) {
 
 @Composable
 private fun TableRow(label: String, cells: List<String>, header: Boolean = false) {
-    val style = if (header) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall
+    // Desk table: small caps header, figures in mono, a thin rule under every row.
+    val style = if (header) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall
+    val cellStyle = if (header) style else style.merge(NumberStyle)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(LABEL_WIDTH.dp))
-        cells.forEach { Text(it, style = style, textAlign = TextAlign.End, modifier = Modifier.weight(1f)) }
+        cells.forEach {
+            Text(it, style = cellStyle, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.weight(1f),
+                color = if (header) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = style.fontSize))
+        }
     }
+    HorizontalDivider(color = LocalVimanaColors.current.cardBorder)
+}
+
+private fun shortName(source: SignalSource) = when (source) {
+    SignalSource.PRE_MARKET -> "PRE"
+    SignalSource.LIVE -> "LIVE"
+    SignalSource.POST_MARKET_DRAFT -> "POST"
+    SignalSource.AI -> "AI"
+    SignalSource.MANUAL -> "OWN"
 }
 
 private fun money(s: Scorecard) = IndianFormat.rupees(s.net, showPaise = false, signed = true)

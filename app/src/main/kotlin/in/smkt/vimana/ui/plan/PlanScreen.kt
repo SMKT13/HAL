@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.plan
 
+import androidx.compose.material3.HorizontalDivider
+import `in`.smkt.vimana.core.planning.ActionKind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -88,6 +90,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
     val settings by vm.settings.collectAsStateWithLifecycle()
     val liveLot by vm.lotSize.collectAsStateWithLifecycle()
     val spot by vm.spot.collectAsStateWithLifecycle()
+    val benchmark by vm.benchmark.collectAsStateWithLifecycle()
     val idea by vm.idea.collectAsStateWithLifecycle()
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
@@ -111,7 +114,8 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
                 onExplain = { vm.prefillAsk(EXPLAIN_QUESTION); onExplain() },
                 liveLot = liveLot,
                 events = st?.summary?.realisedEvents.orEmpty(),
-                top = TodayTop(spot, idea, onOpen),
+                top = TodayTop(spot, idea, onOpen, benchmark),
+                target = settings.recoveryTargetEpochDay?.let(LocalDate::ofEpochDay),
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -146,14 +150,15 @@ fun PlanContent(
     events: List<RealisedEvent> = emptyList(),
     liveLot: Int? = null,
     top: TodayTop? = null,
+    target: LocalDate? = null,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { RecoveryHero(r, recovery) }
-        top?.let { t -> item { SpotRow(t.spot) { t.onOpen(Tab.ANALYSIS) } } }
+        top?.let { t -> item { TickerTiles(t.spot, t.benchmark) { t.onOpen(Tab.ANALYSIS) } } }
+        item { RecoveryHero(r, recovery, target) }
         item { ActionsCard(r.actions) }
         top?.let { t -> item { TodayIdeaCard(t.idea) { t.onOpen(Tab.SIGNALS) } } }
         item { TodayCard(r, onEditCap) }
@@ -214,22 +219,41 @@ private fun ActionsCard(items: List<ActionItem>) {
         if (items.isEmpty()) {
             Text("Nothing needs attention from your positions, plans and rules right now.", style = MaterialTheme.typography.bodyMedium)
         }
-        items.forEach { a ->
-            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val (label, fg, bg) = when (a.severity) {
-                    Severity.ALERT -> Triple("Alert", colors.loss, colors.lossSoft)
-                    Severity.WARN -> Triple("Check", colors.warning, colors.warning.copy(alpha = 0.14f))
-                    Severity.INFO -> Triple("Info", colors.neutral, colors.neutral.copy(alpha = 0.14f))
+        items.forEachIndexed { i, a ->
+            if (i > 0) HorizontalDivider(color = colors.cardBorder)
+            // Desk layout: the title with a short tag chip on the right, the detail under it.
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(a.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    val fg = when {
+                        a.kind == ActionKind.NEAR_TARGET -> colors.gain
+                        a.severity == Severity.ALERT -> colors.loss
+                        a.severity == Severity.WARN -> colors.warning
+                        else -> colors.info
+                    }
+                    Pill(tagOf(a.kind), fg, fg.copy(alpha = TAG_ALPHA))
                 }
-                Pill(label, fg, bg)
-                Column(Modifier.weight(1f)) {
-                    Text(a.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(a.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text(a.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
+
+/** Short chip text for each kind of attention item. */
+internal fun tagOf(kind: ActionKind) = when (kind) {
+    ActionKind.MONTHLY_CAP_HIT -> "Cap hit"
+    ActionKind.MONTHLY_CAP_NEAR -> "Near cap"
+    ActionKind.NO_STOP_PLAN -> "No stop"
+    ActionKind.NAKED_SHORT_OPTION -> "Uncovered"
+    ActionKind.ADDED_TO_LOSER -> "Averaged down"
+    ActionKind.NEAR_STOP -> "Near stop"
+    ActionKind.NEAR_TARGET -> "Near target"
+    ActionKind.EXPIRY_NEAR -> "Expiry"
+    ActionKind.UNPRICED -> "No price"
+    ActionKind.STALE_PRICE -> "Stale"
+}
+
+private const val TAG_ALPHA = 0.12f
 
 @Composable
 private fun ZonesCard(r: PlanningReport) {
@@ -334,4 +358,4 @@ internal fun Num(label: String, value: String, modifier: Modifier, decimal: Bool
 
 
 /** Today-only rows above the plan cards: HAL price and today's idea, each opening its tab. */
-class TodayTop(val spot: QuoteEntity?, val idea: TodayIdea?, val onOpen: (Tab) -> Unit)
+class TodayTop(val spot: QuoteEntity?, val idea: TodayIdea?, val onOpen: (Tab) -> Unit, val benchmark: QuoteEntity? = null)

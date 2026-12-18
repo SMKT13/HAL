@@ -274,6 +274,43 @@ class ScreenshotTest {
     @Test fun marketFnoLight() = render(ThemeMode.LIGHT, "market-fno-light", "Market", scrollTo = "Show option chain (tap a strike to track)", tap = "Show option chain", thenScrollTo = "Shaded cells")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
     @Test fun marketPivotsNarrowDark() = render(ThemeMode.DARK, "market-pivots-320-dark", "Market", scrollTo = "Assessment")
+    /** 1.7.3: Today with a loss cap, a target month and a losing trade this month, so every row of the recovery card shows. */
+    @Config(qualifiers = "w320dp-h1600dp-xxhdpi")
+    @Test fun todayDeskNarrowDark() = render(ThemeMode.DARK, "today-desk-320-dark", extra = ::seedPace)
+    @Config(qualifiers = "w393dp-h1600dp-xxhdpi")
+    @Test fun todayDeskLight() = render(ThemeMode.LIGHT, "today-desk-light", extra = ::seedPace)
+
+    /** One sample long future idea issued at 08:45 today, so Today and Ideas show an idea with its levels. */
+    private suspend fun seedIdea(c: AppContainer) {
+        val zone = ZoneId.of("Asia/Kolkata")
+        val today = LocalDate.now(zone)
+        db.signals().insert(`in`.smkt.vimana.data.db.SignalEntity(
+            ruleVersion = `in`.smkt.vimana.core.signals.RuleVersion.V3_1.id, source = "PRE_MARKET", validity = "INTRADAY", underlying = "HAL",
+            instrumentType = "FUTURE", expiryEpochDay = today.plusDays(20).toEpochDay(), strikePaise = null, lotSize = 150, side = "LONG",
+            entryLowPaise = 4_838_00, entryHighPaise = 4_852_00, stopPaise = 4_791_50, target1Paise = 4_912_00, target2Paise = 4_968_00,
+            issuedAtMillis = today.atTime(8, 45).atZone(zone).toInstant().toEpochMilli(), tradeEpochDay = today.toEpochDay(),
+            regime = "Trending", reason = "Sample idea for the screenshot: spot above its 20-day average and the future above its pivot.",
+            levelSide = null,
+        ))
+    }
+
+    private suspend fun seedPace(c: AppContainer) {
+        seedIdea(c)
+        val zone = ZoneId.of("Asia/Kolkata")
+        val today = LocalDate.now(zone)
+        c.settings.setMonthlyLossCap(20_000_00L)
+        c.settings.setRecoveryTarget(today.plusMonths(11).withDayOfMonth(1).toEpochDay())
+        val expiry = today.plusDays(20)
+        c.portfolio.import("""
+            date,type,expiry,strike,side,quantity,price,lot_size,charges
+            $today,FUT,$expiry,,BUY,150,4750,150,60
+            $today,FUT,$expiry,,SELL,150,4708.40,150,60
+        """.trimIndent())
+    }
+
+    @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
+    @Test fun ideasIdeaNarrowDark() = render(ThemeMode.DARK, "ideas-idea-320-dark", "Ideas", extra = ::seedIdea, thenScrollTo = "Pre vs live vs post")
+
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
     @Test fun ideasNarrowDark() = render(ThemeMode.DARK, "ideas-320-dark", "Ideas")
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
