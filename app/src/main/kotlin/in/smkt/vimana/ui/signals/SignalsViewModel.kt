@@ -12,6 +12,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOn
+import `in`.smkt.vimana.core.analysis.EventStudy
+import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.data.db.toCore
 import `in`.smkt.vimana.core.market.CalendarView
 import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.money.Paise
@@ -39,6 +44,11 @@ class SignalsViewModel(private val c: AppContainer) : ViewModel() {
         .map<SignalsState, Loadable<SignalsState>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    /** Heavy-volume and 52-week-high days in HAL's stored daily bars and what followed; null with under about a year of bars. */
+    val pastDays: StateFlow<EventStudy?> = c.database.market().observeCandles(MarketKeys.SPOT, "1d")
+        .map { rows -> PriceHistory.of(rows.map { it.toCore() }, IST)?.let(EventStudy::of) }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val busy = MutableStateFlow(false)
     val message = MutableStateFlow<String?>(null)
 

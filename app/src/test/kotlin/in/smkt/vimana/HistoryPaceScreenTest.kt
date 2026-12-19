@@ -8,6 +8,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import `in`.smkt.vimana.core.analysis.MoveRanges
 import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.analysis.EventStudy
+import `in`.smkt.vimana.ui.signals.PastDaysCard
 import `in`.smkt.vimana.core.analysis.VersusIndex
 import `in`.smkt.vimana.core.analysis.WindowMoves
 import `in`.smkt.vimana.core.market.Candle
@@ -50,6 +52,17 @@ class HistoryPaceScreenTest {
         rule.onNodeWithText("Beta").assertExists()
         rule.onAllNodesWithText("${vs.all.indexDownDays} days").onFirst().assertExists()
         rule.onNodeWithText("so a Nifty hedge covers market falls", substring = true).assertExists()
+    }
+
+    @Test fun pastDaysCardShowsHitRatesAndFlagsTheLastDay() {
+        // Day 280 has ten times the volume and the price is lower ten sessions later; the last day also spikes.
+        val bars = history.bars.mapIndexed { i, b -> if (i == 280 || i == history.bars.lastIndex) b.copy(volume = 10) else b }
+        val e = EventStudy.of(bars)
+        rule.setContent { MaterialTheme { Column { PastDaysCard(e) } } }
+        rule.onNodeWithText("Heavy volume").assertExists()
+        rule.onNodeWithText("1 day. 10 sessions later HAL was higher 0% of the time", substring = true).assertExists()
+        rule.onNodeWithText("Last day").assertExists()
+        rule.onNodeWithText("Ideas stay paper-only", substring = true).assertExists()
     }
 
     @Test fun historyCardWithoutEnoughDataSaysWhy() {

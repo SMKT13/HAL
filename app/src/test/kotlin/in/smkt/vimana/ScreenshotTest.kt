@@ -263,6 +263,9 @@ class ScreenshotTest {
     @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
     @Test fun marketHistoryLight() = render(ThemeMode.LIGHT, "market-history-light", "Market", scrollTo = "Price history",
         tap = "Price history", thenScrollTo = "Monthly returns")
+    @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
+    @Test fun ideasPastDaysNarrowDark() = render(ThemeMode.DARK, "ideas-past-days-320-dark", "Ideas", scrollTo = "What followed similar days",
+        thenScrollTo = "Ideas stay paper-only")
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
     @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", scrollTo = "Is this pace realistic?", thenScrollTo = "With 1 lot",
         extra = { it.settings.setRecoveryTarget(LocalDate.now().plusMonths(6).toEpochDay()) })
