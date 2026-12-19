@@ -75,10 +75,10 @@ class PriceHistoryTest {
             bar(LocalDate.of(2024, 2, 29), 99.0), bar(LocalDate.of(2024, 3, 5), 99.0),
         )
         val m = PriceHistory.fromBars(bars, false).months
-        assertEquals(listOf(YearMonth.of(2024, 1), YearMonth.of(2024, 2), YearMonth.of(2024, 3)), m.map { it.month })
-        assertEquals(10.0, m[0].returnPct, 1e-9)
-        assertEquals(-10.0, m[1].returnPct, 1e-9)
-        assertEquals(0.0, m[2].returnPct, 1e-9)
+        // January starts mid-month (10 Jan), so it has no month-end before it and is left out, not shown as +10%.
+        assertEquals(listOf(YearMonth.of(2024, 2), YearMonth.of(2024, 3)), m.map { it.month })
+        assertEquals(-10.0, m[0].returnPct, 1e-9)
+        assertEquals(0.0, m[1].returnPct, 1e-9)
     }
 
     @Test fun unadjustedSplitIsHalvedBeforeTheExDate() {

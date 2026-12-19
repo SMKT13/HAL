@@ -103,6 +103,7 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
 
     return combine(chartFlow, dailyFlow, marketFlow, infoFlow, range) { chart, dailyData, market, info, r ->
             val (snap, daily, intraday, history, versus) = dailyData
+            val studies = dailyData.studies
             val prev = PriceRanges.previousSession(daily, day, IST)
             val quotes = market.first.associateBy { it.instrumentKey }
             val (expiries, expiry, rows) = market.second
@@ -133,8 +134,8 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
                     pivotSession = prev?.time?.atZone(IST)?.toLocalDate(),
                     history = history,
                     versusNifty = versus,
-                    moves = history?.let(MoveRanges::of),
-                    pastDays = history?.let(EventStudy::of),
+                    moves = studies?.first,
+                    pastDays = studies?.second,
                 )
             )
         }.flowOn(Dispatchers.Default)
@@ -150,11 +151,13 @@ private fun dailyFlow(db: VimanaDatabase): Flow<DailyData> {
         val core = rows.map { it.toCore() }
         val history = PriceHistory.of(core, IST)
         val versus = history?.let { h -> VersusIndex.of(h.bars, PriceHistory.dayBars(nifty.map { it.toCore() }, IST)) }
-        DailyData(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() }, history, versus)
+        // Worked out here, once per change of stored bars, not in the screen's combine, which runs on every live quote.
+        val studies = history?.let { MoveRanges.of(it) to EventStudy.of(it) }
+        DailyData(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() }, history, versus, studies)
     }
 }
 
 private data class DailyData(val snapshot: TechnicalSnapshot?, val daily: List<Candle>, val intraday: List<Candle>,
-    val history: PriceHistory?, val versus: VersusIndex?)
+    val history: PriceHistory?, val versus: VersusIndex?, val studies: Pair<MoveRanges, EventStudy>?)
 
 private const val PAISE_PER_RUPEE = 100.0

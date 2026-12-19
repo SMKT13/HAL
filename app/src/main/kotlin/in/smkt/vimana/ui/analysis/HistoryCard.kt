@@ -45,14 +45,14 @@ internal const val HISTORY_TITLE = "Price history"
  * it took to recover, each year, and monthly returns. Display only; arithmetic on stored closes.
  */
 @Composable
-internal fun HistoryCard(h: PriceHistory?, versus: VersusIndex? = null) {
+internal fun HistoryCard(h: PriceHistory?, versus: VersusIndex? = null, ranges: MoveRanges? = null) {
     SectionCard(HISTORY_TITLE, trailing = h?.let { "since ${it.from.format(MON_YEAR)}" }) {
         if (h == null) {
             Note("Needs about a year of daily prices. They load with the next refresh on a trading day.")
             return@SectionCard
         }
         val v = LocalVimanaColors.current
-        val moves = remember(h) { MoveRanges.of(h) }
+        val moves = ranges ?: remember(h) { MoveRanges.of(h) }
         StatGrid(buildList {
             add { m -> StatTile("Below closing high", pct(h.fromHighPct), m, sub = "High ${rs(h.closingHigh)} on ${h.closingHighDate.format(D)}") }
             add { m -> StatTile("Deepest fall", pct(h.deepestFallPct), m, valueColor = v.loss) }
@@ -82,7 +82,7 @@ private fun FallsTable(h: PriceHistory) {
         rows = h.falls.reversed().map { f ->
             listOf(
                 Cell(f.peakDate.format(MON_YEAR)), Cell(f.troughDate.format(MON_YEAR)), Cell(pct(f.depthPct), v.loss),
-                Cell(f.sessionsToRecover?.let { "$it days" } ?: "Not yet"),
+                Cell(f.sessionsToRecover?.let { if (it == 1) "1 day" else "$it days" } ?: "Not yet"),
             )
         },
     )

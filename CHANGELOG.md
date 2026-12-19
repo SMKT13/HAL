@@ -8,6 +8,7 @@
 - Ask: a new "Price history" topic answers questions such as "What is HAL's deepest drawdown in its history?" or "What is HAL's beta and correlation to Nifty?" from the same figures (falls and recoveries, each year, best and worst month, typical moves, against Nifty, heavy-volume and 52-week-high days). It holds no portfolio data, so it never asks before sharing with Gemini.
 - If the stored daily prices before 28 Sep 2023 are not adjusted for the ₹10 → ₹5 face-value split (the close before is about twice the open after), the history halves them first. Data that is already adjusted is left alone.
 - Needs about a year of daily prices; with less, both say so instead of showing a figure. No change to stored data, P&L, or database version.
+- Review of the 1.8.0 code: Market no longer works out typical moves and the past-days study again on every live price (once a second with the live feed on); they are worked out once each time the daily prices change. The monthly grid leaves out the first stored month, which was a part month measured from whatever day the data starts. A fall that recovered in one session reads "1 day", not "1 days".
 
 ## 1.7.5 (2026-12-18): fixes from the full code review
 - Market and Ask no longer keep yesterday's date when the app stays open overnight: an expiry that has passed drops off the option chain at midnight, and the day range, pivots and the peers' 1Y change move to the new day. Before, this needed the app to be closed and reopened.

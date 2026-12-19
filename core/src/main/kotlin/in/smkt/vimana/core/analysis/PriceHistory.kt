@@ -210,10 +210,13 @@ data class PriceHistory(
             }
         }
 
+        /**
+         * Month-end close against the previous month-end close. The first stored month has no month-end before it, so it
+         * is left out rather than shown as a part month measured from whatever day the data starts.
+         */
         private fun months(bars: List<DayBar>): List<MonthReturn> {
-            val lastOfMonth = bars.groupBy { YearMonth.from(it.date) }.toSortedMap().mapValues { it.value.last().close }
-            var prev = bars.first().close
-            return lastOfMonth.map { (m, close) -> MonthReturn(m, pctChange(close, prev)).also { prev = close } }
+            val ends = bars.groupBy { YearMonth.from(it.date) }.toSortedMap().map { (m, list) -> m to list.last().close }
+            return ends.zipWithNext { (_, prev), (m, close) -> MonthReturn(m, pctChange(close, prev)) }
         }
     }
 }

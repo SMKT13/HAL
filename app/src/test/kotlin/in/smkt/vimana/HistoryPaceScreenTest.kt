@@ -65,6 +65,14 @@ class HistoryPaceScreenTest {
         rule.onNodeWithText("Ideas stay paper-only", substring = true).assertExists()
     }
 
+    @Test fun historyCardUsesTheMovesItIsGiven() {
+        // Review finding (1.8.0): the card worked out typical moves again on its own; Market now passes the shared ones.
+        val given = MoveRanges(150.0, 4.0, -3.0, WindowMoves(1, listOf(9.9)), WindowMoves(21, listOf(12.3)))
+        rule.setContent { MaterialTheme { Column { HistoryCard(history, null, given) } } }
+        rule.onNodeWithText("±9.9%").assertExists()
+        rule.onNodeWithText("±12.3%").assertExists()
+    }
+
     @Test fun historyCardWithoutEnoughDataSaysWhy() {
         rule.setContent { MaterialTheme { Column { HistoryCard(null) } } }
         rule.onNodeWithText("Needs about a year of daily prices", substring = true).assertExists()
