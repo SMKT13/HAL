@@ -251,6 +251,17 @@ class ScreenshotTest {
     @Test fun portfolioRiskNarrowDark() = render(ThemeMode.DARK, "portfolio-risk-320-dark", "Portfolio", tap = "Risk")
 
     // 1.7.0 desk look: every main screen at the narrowest supported phone width in all three themes, plus a tablet.
+    // 1.8.0: the price history card on Market and the recovery pace check on Today.
+    @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
+    @Test fun marketHistoryNarrowDark() = render(ThemeMode.DARK, "market-history-320-dark", "Market", scrollTo = "Price history",
+        tap = "Price history", thenScrollTo = "Price only, dividends")
+    @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
+    @Test fun marketHistoryLight() = render(ThemeMode.LIGHT, "market-history-light", "Market", scrollTo = "Price history",
+        tap = "Price history", thenScrollTo = "Price only, dividends")
+    @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
+    @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", scrollTo = "Is this pace realistic?", thenScrollTo = "With 1 lot",
+        extra = { it.settings.setRecoveryTarget(LocalDate.now().plusMonths(6).toEpochDay()) })
+
     @Config(qualifiers = "w320dp-h900dp-xxhdpi")
     @Test fun todayNarrowDark() = render(ThemeMode.DARK, "today-320-dark")
     @Config(qualifiers = "w320dp-h900dp-xxhdpi")

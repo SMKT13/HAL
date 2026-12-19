@@ -1,0 +1,60 @@
+package `in`.smkt.vimana
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import `in`.smkt.vimana.core.analysis.MoveRanges
+import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.analysis.WindowMoves
+import `in`.smkt.vimana.core.market.Candle
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.ui.analysis.HistoryCard
+import `in`.smkt.vimana.ui.plan.PaceRealityRows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(qualifiers = "w411dp-h2400dp")
+class HistoryPaceScreenTest {
+    @get:Rule val rule = createComposeRule()
+
+    /** 300 weekdays from 2 Jan 2024: up to 200, down 25% to 150, and not back yet. */
+    private val history: PriceHistory = run {
+        val days = generateSequence(LocalDate.of(2024, 1, 2)) { it.plusDays(1) }.filter { it.dayOfWeek.value <= 5 }.take(300).toList()
+        val closes = days.indices.map { i -> if (i < 150) 100.0 + i * 100.0 / 149 else 200.0 - (i - 149) * 50.0 / 150 }
+        PriceHistory.of(days.zip(closes) { d, c -> Candle(d.atStartOfDay(IST).toInstant(), c, c, c, c, 1) }, IST)!!
+    }
+
+    @Test fun historyCardShowsTheOpenFallAndYears() {
+        rule.setContent { MaterialTheme { Column { HistoryCard(history) } } }
+        rule.onNodeWithText("Deepest fall").assertExists()
+        rule.onNodeWithText("Not yet").assertExists()
+        rule.onNodeWithText("2025*").assertExists()
+        rule.onNodeWithText("Monthly returns").assertExists()
+    }
+
+    @Test fun historyCardWithoutEnoughDataSaysWhy() {
+        rule.setContent { MaterialTheme { Column { HistoryCard(null) } } }
+        rule.onNodeWithText("Needs about a year of daily prices", substring = true).assertExists()
+    }
+
+    private val moves = MoveRanges(5000.0, null, null, WindowMoves(1, listOf(0.5, 1.0, 1.5, 2.0, 3.0)), WindowMoves(21, listOf(5.0, 10.0, 20.0, 45.0)))
+
+    @Test fun paceIsShownAsTheMoveItNeedsWithOneLot() {
+        rule.setContent { MaterialTheme { Column { PaceRealityRows(Paise.ofRupees(15_000L), Paise.ofRupees(315_000L), 150, moves) } } }
+        rule.onNodeWithText("Is this pace realistic?").assertExists()
+        rule.onNodeWithText("100-point move (2.0%)", substring = true).assertExists()
+        rule.onNodeWithText("40% of days", substring = true).assertExists()
+        rule.onNodeWithText("With 1 lot (150 shares)", substring = true).assertExists()
+    }
+
+    @Test fun paceWithoutALotSizeSaysWhatIsMissing() {
+        rule.setContent { MaterialTheme { Column { PaceRealityRows(Paise.ofRupees(15_000L), Paise.ofRupees(315_000L), null, moves) } } }
+        rule.onNodeWithText("Needs the HAL lot size", substring = true).assertExists()
+    }
+}

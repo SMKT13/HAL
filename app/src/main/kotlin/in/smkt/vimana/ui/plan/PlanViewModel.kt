@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import `in`.smkt.vimana.core.analysis.MoveRanges
+import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.data.db.toCore
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.planning.PlanningReport
 import java.time.LocalDate
@@ -24,6 +29,12 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
         .map<PlanningReport, Loadable<PlanningReport>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    /** Typical HAL moves from the stored daily bars, for the recovery pace check; null with under about a year of them. */
+    val moves: StateFlow<MoveRanges?> = c.database.market().observeCandles(MarketKeys.SPOT, "1d")
+        .map { rows -> PriceHistory.of(rows.map { it.toCore() }, IST)?.let(MoveRanges::of) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Latest stored HAL spot quote, for the price row on Today. Read only; Today never refreshes on its own. */
     val spot: StateFlow<QuoteEntity?> = c.database.market().observeQuotes()

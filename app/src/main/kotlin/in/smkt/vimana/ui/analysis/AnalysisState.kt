@@ -6,6 +6,8 @@ import `in`.smkt.vimana.core.analysis.DailyAssessment
 import `in`.smkt.vimana.core.analysis.DerivativesSummary
 import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
 import `in`.smkt.vimana.core.analysis.PriceRanges
+import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.analysis.SessionRanges
 import `in`.smkt.vimana.core.signals.Levels
 import java.time.Instant
@@ -49,6 +51,8 @@ data class AnalysisState(
     /** Floor pivots of HAL spot from [pivotSession] (the last completed session). */
     val pivots: Levels? = null,
     val pivotSession: LocalDate? = null,
+    /** HAL's falls, years and months from the stored daily bars; null with under about a year of them. */
+    val history: PriceHistory? = null,
 )
 
 /**
@@ -81,7 +85,7 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
         db.market().observeCandles(MarketKeys.SPOT, "5m"),
     ) { rows, intraday ->
         val core = rows.map { it.toCore() }
-        Triple(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() })
+        DailyData(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() }, PriceHistory.of(core, IST))
     }
 
     val chainFlow = combine(selectedExpiry, db.derivatives().observeChainExpiries("HAL", today)) { sel, all ->
@@ -97,7 +101,7 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
     val infoFlow = combine(db.derivatives().observeFundamentals(), db.announcements().observeTop(3)) { f, n -> f to n }
 
     return combine(chartFlow, dailyFlow, marketFlow, infoFlow, range) { chart, dailyData, market, info, r ->
-            val (snap, daily, intraday) = dailyData
+            val (snap, daily, intraday, history) = dailyData
             val prev = PriceRanges.previousSession(daily, day, IST)
             val quotes = market.first.associateBy { it.instrumentKey }
             val (expiries, expiry, rows) = market.second
@@ -126,9 +130,12 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
                     ),
                     pivots = prev?.let(Levels::from),
                     pivotSession = prev?.time?.atZone(IST)?.toLocalDate(),
+                    history = history,
                 )
             )
         }.flowOn(Dispatchers.Default)
 }
+
+private data class DailyData(val snapshot: TechnicalSnapshot?, val daily: List<Candle>, val intraday: List<Candle>, val history: PriceHistory?)
 
 private const val PAISE_PER_RUPEE = 100.0

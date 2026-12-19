@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
 import `in`.smkt.vimana.core.accounting.LossRecovery
+import `in`.smkt.vimana.core.analysis.MoveRanges
 import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.portfolio.CarriedLossDialog
 import `in`.smkt.vimana.ui.portfolio.RecoveryCard
@@ -89,6 +90,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
     val state by vm.report.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val liveLot by vm.lotSize.collectAsStateWithLifecycle()
+    val moves by vm.moves.collectAsStateWithLifecycle()
     val spot by vm.spot.collectAsStateWithLifecycle()
     val benchmark by vm.benchmark.collectAsStateWithLifecycle()
     val idea by vm.idea.collectAsStateWithLifecycle()
@@ -113,6 +115,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
                 onEditTarget = { editTarget = true },
                 onExplain = { vm.prefillAsk(EXPLAIN_QUESTION); onExplain() },
                 liveLot = liveLot,
+                moves = moves,
                 events = st?.summary?.realisedEvents.orEmpty(),
                 top = TodayTop(spot, idea, onOpen, benchmark),
                 target = settings.recoveryTargetEpochDay?.let(LocalDate::ofEpochDay),
@@ -149,6 +152,7 @@ fun PlanContent(
     onExplain: () -> Unit,
     events: List<RealisedEvent> = emptyList(),
     liveLot: Int? = null,
+    moves: MoveRanges? = null,
     top: TodayTop? = null,
     target: LocalDate? = null,
 ) {
@@ -163,7 +167,7 @@ fun PlanContent(
         top?.let { t -> item { TodayIdeaCard(t.idea) { t.onOpen(Tab.SIGNALS) } } }
         item { TodayCard(r, onEditCap) }
         if (recovery != null) item {
-            RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false, events = events) { PaceRows(r, onEditTarget) }
+            RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false, events = events) { PaceRows(r, onEditTarget, liveLot, moves) }
         }
         item { ZonesCard(r) }
         item { SizeCheckCard(liveLot) }
@@ -181,7 +185,7 @@ fun PlanContent(
 
 /** Target pace, shown inside the Loss recovery card. */
 @Composable
-private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit) {
+private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit, lot: Int?, moves: MoveRanges?) {
     val g = r.gap
     g.neededPerMonth?.let {
         ValueRow("Needed per month to target", rs(it))
@@ -191,6 +195,7 @@ private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit) {
     Text("Pace is simple division of what is left; it is not a forecast.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TextButton(onClick = onEditTarget) { Text(if (g.monthsToTarget == null) "Set a target month" else "Change target month") }
+    if (g.neededPerMonth != null && !g.goalReached) PaceRealityRows(g.neededPerSession, g.neededPerMonth, lot, moves)
 }
 
 @Composable

@@ -54,6 +54,7 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
             item { AssessmentCard(a) }
             if (a.derivatives != null) item { DerivativesCard(a, { vm.expiry.value = it }) { prefill = it } }
             if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
+            item(key = "history") { HistoryCard(a.history) }
             item(key = "peers") { PeersCard(peers) }
             if (a.fundamentals.isNotEmpty()) item(key = "financials") { FinancialsCard(a.fundamentals) }
             item(key = "shareholding") { ShareholdingCard(a.fundamentals) }

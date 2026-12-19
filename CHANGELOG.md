@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 (2026-12-19): HAL price history and a reality check on the recovery pace
+- Market, new "Price history" card (folded at first, opens with a tap): how far HAL is below its closing high, the deepest fall, a typical day and month, every fall deeper than 15% from a closing high with how many sessions it took to get back, a year-by-year table (return, worst fall, volatility) and a monthly returns grid. Worked out from the daily prices already stored from Upstox (about five years), with the same definitions as the "HAL bhavcopy study 2021–2026", so the two can be compared.
+- Today, Loss recovery: under the target pace, "Is this pace realistic?" turns the rupees needed per day and per month into the HAL price move they need with one futures lot (lot size from Upstox), and shows how often HAL has moved that far in a day or in 21 sessions: Often, Sometimes, Rarely or Almost never. It is a best case (the whole move caught in your favour, before charges) and arithmetic on past prices, not a forecast.
+- If the stored daily prices before 28 Sep 2023 are not adjusted for the ₹10 → ₹5 face-value split (the close before is about twice the open after), the history halves them first. Data that is already adjusted is left alone.
+- Needs about a year of daily prices; with less, both say so instead of showing a figure. No change to stored data, P&L, or database version.
+
 ## 1.7.5 (2026-12-18): fixes from the full code review
 - Market and Ask no longer keep yesterday's date when the app stays open overnight: an expiry that has passed drops off the option chain at midnight, and the day range, pivots and the peers' 1Y change move to the new day. Before, this needed the app to be closed and reopened.
 - Dates typed as DD-MM-YYYY or DD/MM/YYYY (trade entry, CSV import, plans) are checked strictly: a day that doesn't exist, such as 31-04-2026, is refused. Before, it was quietly saved as 30 April.
