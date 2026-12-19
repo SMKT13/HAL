@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import `in`.smkt.vimana.core.analysis.MonthReturn
 import `in`.smkt.vimana.core.analysis.MoveRanges
 import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.analysis.VersusIndex
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.StatGrid
@@ -44,7 +45,7 @@ internal const val HISTORY_TITLE = "Price history"
  * it took to recover, each year, and monthly returns. Display only; arithmetic on stored closes.
  */
 @Composable
-internal fun HistoryCard(h: PriceHistory?) {
+internal fun HistoryCard(h: PriceHistory?, versus: VersusIndex? = null) {
     SectionCard(HISTORY_TITLE, trailing = h?.let { "since ${it.from.format(MON_YEAR)}" }) {
         if (h == null) {
             Note("Needs about a year of daily prices. They load with the next refresh on a trading day.")
@@ -61,6 +62,7 @@ internal fun HistoryCard(h: PriceHistory?) {
         })
         FallsTable(h)
         YearsTable(h)
+        versus?.let { NiftyTable(it) }
         MonthGrid(h.months)
         Note(
             "From ${h.bars.size} stored daily closes, ${h.from.format(D)} to ${h.to.format(D)}. Price only, dividends not included." +
@@ -104,6 +106,38 @@ private fun YearsTable(h: PriceHistory) {
         "* Part year. Max fall is the deepest drop from a closing high within the year. " +
             "Vol is volatility, the yearly spread of daily changes: higher means bigger swings.",
     )
+}
+
+/** HAL against Nifty 50, last year and the whole shared period, for judging how far a Nifty hedge covers HAL. */
+@Composable
+private fun NiftyTable(vs: VersusIndex) {
+    Text("Against Nifty 50", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val v = LocalVimanaColors.current
+    val cols = listOfNotNull(vs.lastYear, vs.all)
+    fun signed(x: Double) = Cell(pct(x), if (x >= 0) v.gain else v.loss)
+    fun num(x: Double?) = Cell(x?.let { "%.2f".format(Locale.ROOT, it).replace("-", IndianFormat.MINUS) } ?: "—")
+    Table(
+        header = listOf("") + cols.map { if (it === vs.lastYear) "Last year" else "Since ${it.from.format(MON_YEAR)}" },
+        rows = listOf(
+            listOf(Cell("HAL")) + cols.map { signed(it.stockPct) },
+            listOf(Cell("Nifty 50")) + cols.map { signed(it.indexPct) },
+            listOf(Cell("Beta")) + cols.map { num(it.beta) },
+            listOf(Cell("Correlation")) + cols.map { num(it.correlation) },
+            listOf(Cell("Nifty down >1%")) + cols.map { Cell("${it.indexDownDays} days") },
+            listOf(Cell("HAL those days")) + cols.map { c -> c.stockOnDownDaysPct?.let { signed(it) } ?: Cell("—") },
+            listOf(Cell("HAL also fell")) + cols.map { c -> Cell(c.stockFellOnDownDaysPct?.let { "%.0f%% of them".format(Locale.ROOT, it) } ?: "—") },
+        ),
+    )
+    val ref = vs.lastYear ?: vs.all
+    val b = ref.beta
+    val r = ref.correlation
+    if (b != null && r != null) {
+        Note(
+            "Beta ${"%.2f".format(Locale.ROOT, b)}: on a day Nifty moves 1%, HAL has moved about ${"%.1f".format(Locale.ROOT, b)}% on " +
+                "average. Correlation ${"%.2f".format(Locale.ROOT, r)} means Nifty explains about ${"%.0f".format(Locale.ROOT, r * r * PCT)}% " +
+                "of HAL's daily moves, so a Nifty hedge covers market falls but not HAL's own news.",
+        )
+    }
 }
 
 /** Months as a grid, newest year on top; green up, red down, stronger colour for bigger moves. */
@@ -154,7 +188,8 @@ private fun Table(header: List<String>, rows: List<List<Cell>>) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             header.forEachIndexed { i, t ->
                 Text(t.uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = if (i == 0) TextAlign.Start else TextAlign.End, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    textAlign = if (i == 0) TextAlign.Start else TextAlign.End, maxLines = 1,
+                    modifier = Modifier.weight(if (i == 0) FIRST_COL else 1f).padding(start = 4.dp),
                     autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize))
             }
         }
@@ -162,8 +197,10 @@ private fun Table(header: List<String>, rows: List<List<Cell>>) {
             HorizontalDivider(color = v.cardBorder)
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {}) {
                 r.forEachIndexed { i, c ->
-                    Text(c.text, style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = c.color ?: Color.Unspecified,
-                        textAlign = if (i == 0) TextAlign.Start else TextAlign.End, maxLines = 1, modifier = Modifier.weight(1f),
+                    val style = if (i == 0) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodySmall.merge(NumberStyle)
+                    Text(c.text, style = style, color = c.color ?: Color.Unspecified,
+                        textAlign = if (i == 0) TextAlign.Start else TextAlign.End, maxLines = 1,
+                        modifier = Modifier.weight(if (i == 0) FIRST_COL else 1f),
                         autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.bodySmall.fontSize))
                 }
             }
@@ -179,3 +216,5 @@ private val D: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Loc
 private val MON_YEAR: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 private val MONTH_LETTERS = listOf("J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D")
 private const val MIN_ALPHA = 0.15
+private const val PCT = 100.0
+private const val FIRST_COL = 1.3f

@@ -103,6 +103,11 @@ class ScreenshotTest {
             d = d.plusDays(1)
         }
         db.market().upsertCandles(candles)
+        // Nifty 50 on the same days, loosely following HAL, for the HAL against Nifty table.
+        db.market().upsertCandles(candles.zipWithNext { a, b ->
+            val n = 25_000.0 * (1 + (b.close / candles.first().close - 1) * 0.4 + 0.01 * kotlin.math.cos(b.timeMillis / 9e8))
+            CandleEntity(MarketKeys.NIFTY_50, "1d", b.timeMillis, n, n * 1.004, n * 0.996, n, 0L, null, "Sample", now)
+        })
         val last = (candles.last().close * 100).toLong()
         val prev = (candles[candles.size - 2].close * 100).toLong()
         // Today's 5-minute bars (sample) from 09:15 up to now, ending at the quoted price: day range and open.
@@ -254,10 +259,10 @@ class ScreenshotTest {
     // 1.8.0: the price history card on Market and the recovery pace check on Today.
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
     @Test fun marketHistoryNarrowDark() = render(ThemeMode.DARK, "market-history-320-dark", "Market", scrollTo = "Price history",
-        tap = "Price history", thenScrollTo = "Price only, dividends")
+        tap = "Price history", thenScrollTo = "Monthly returns")
     @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
     @Test fun marketHistoryLight() = render(ThemeMode.LIGHT, "market-history-light", "Market", scrollTo = "Price history",
-        tap = "Price history", thenScrollTo = "Price only, dividends")
+        tap = "Price history", thenScrollTo = "Monthly returns")
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
     @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", scrollTo = "Is this pace realistic?", thenScrollTo = "With 1 lot",
         extra = { it.settings.setRecoveryTarget(LocalDate.now().plusMonths(6).toEpochDay()) })

@@ -207,6 +207,8 @@ class MarketDataRepository(
             part("Daily prices") {
                 val today = LocalDate.now(IST)
                 store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SPOT_DAILY_DAYS), today), now)
+                // The same span of Nifty 50, for HAL against Nifty on Market (beta, correlation, Nifty's down days).
+                store(MarketKeys.NIFTY_50, "1d", candles(NIFTY, "days", 1, today.minusDays(SPOT_DAILY_DAYS), today), now)
                 store(MarketKeys.SPOT, "30m", candles(r.equityKey, "minutes", 30, today.minusDays(14), today), now)
                 for ((key, inst) in futInstruments) store(inst.key, "1d", candles(key, "days", 1, today.minusDays(90), today), now)
             }

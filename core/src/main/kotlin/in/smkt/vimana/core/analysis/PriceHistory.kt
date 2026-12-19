@@ -84,12 +84,16 @@ data class PriceHistory(
          * @return null with fewer than [MIN_SESSIONS] sessions.
          */
         fun of(daily: List<Candle>, zone: ZoneId, splits: List<Split> = HAL_SPLITS): PriceHistory? {
-            val raw = daily.map { DayBar(it.time.atZone(zone).toLocalDate(), it.open, it.high, it.low, it.close, it.volume) }
-                .associateBy { it.date }.values.sortedBy { it.date }
+            val raw = dayBars(daily, zone)
             if (raw.size < MIN_SESSIONS) return null
             val (bars, adjusted) = adjustForSplits(raw, splits)
             return fromBars(bars, adjusted)
         }
+
+        /** Candles as one bar per date in [zone], oldest first; a later duplicate of a date wins. */
+        fun dayBars(daily: List<Candle>, zone: ZoneId): List<DayBar> =
+            daily.map { DayBar(it.time.atZone(zone).toLocalDate(), it.open, it.high, it.low, it.close, it.volume) }
+                .associateBy { it.date }.values.sortedBy { it.date }
 
         /**
          * Adjusts for each split only when the data shows it unadjusted: the last close before the ex-date divided by the
@@ -190,13 +194,6 @@ data class PriceHistory(
         fun dailyChanges(bars: List<DayBar>): List<Pair<LocalDate, Double>> =
             bars.zipWithNext { a, b -> b.date to pctChange(b.close, a.close) }
 
-        /** Sample (n − 1) standard deviation; null with fewer than two values. */
-        fun sampleStdDev(xs: List<Double>): Double? {
-            if (xs.size < 2) return null
-            val mean = xs.average()
-            return sqrt(xs.sumOf { (it - mean) * (it - mean) } / (xs.size - 1))
-        }
-
         private fun years(bars: List<DayBar>): List<YearStats> {
             val changes = dailyChanges(bars)
             return bars.groupBy { it.date.year }.toSortedMap().map { (y, list) ->
@@ -219,4 +216,11 @@ data class PriceHistory(
             return lastOfMonth.map { (m, close) -> MonthReturn(m, pctChange(close, prev)).also { prev = close } }
         }
     }
+}
+
+/** Sample (n − 1) standard deviation; null with fewer than two values. */
+internal fun sampleStdDev(xs: List<Double>): Double? {
+    if (xs.size < 2) return null
+    val mean = xs.average()
+    return sqrt(xs.sumOf { (it - mean) * (it - mean) } / (xs.size - 1))
 }

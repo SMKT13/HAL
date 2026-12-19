@@ -3,9 +3,12 @@ package `in`.smkt.vimana
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import `in`.smkt.vimana.core.analysis.MoveRanges
 import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.analysis.VersusIndex
 import `in`.smkt.vimana.core.analysis.WindowMoves
 import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.money.Paise
@@ -36,6 +39,17 @@ class HistoryPaceScreenTest {
         rule.onNodeWithText("Not yet").assertExists()
         rule.onNodeWithText("2025*").assertExists()
         rule.onNodeWithText("Monthly returns").assertExists()
+    }
+
+    @Test fun niftyTableShowsBetaAndDownDays() {
+        val nifty = history.bars.mapIndexed { i, b -> b.copy(close = 20_000.0 + (i % 5) * 300.0) }
+        val vs = VersusIndex.of(history.bars, nifty)!!
+        rule.setContent { MaterialTheme { Column { HistoryCard(history, vs) } } }
+        rule.onNodeWithText("Against Nifty 50").assertExists()
+        rule.onNodeWithText("LAST YEAR").assertExists()
+        rule.onNodeWithText("Beta").assertExists()
+        rule.onAllNodesWithText("${vs.all.indexDownDays} days").onFirst().assertExists()
+        rule.onNodeWithText("so a Nifty hedge covers market falls", substring = true).assertExists()
     }
 
     @Test fun historyCardWithoutEnoughDataSaysWhy() {
