@@ -11,6 +11,13 @@ class AskEngineTest {
         assertEquals(Topic.entries.toSet(), AskEngine.topicsFor("x", AskMode.DEEP_RESEARCH))
     }
 
+    @Test fun historyQuestionsRouteToPriceHistoryAndStayPublic() {
+        assertTrue(Topic.HISTORY in AskEngine.topicsFor("What is HAL's deepest drawdown in its history?", AskMode.STANDARD))
+        assertTrue(Topic.HISTORY in AskEngine.topicsFor("What is HAL's beta and correlation to Nifty?", AskMode.STANDARD))
+        assertFalse(AskEngine.needsPrivateData(AskEngine.topicsFor(AskSuggestions.FALLS, AskMode.STANDARD)))
+        assertFalse(Topic.HISTORY in AskEngine.topicsFor("What is the RSI?", AskMode.STANDARD))
+    }
+
     @Test fun shortKeywordsMatchWholeWords() {
         assertFalse(Topic.DERIVATIVES in AskEngine.topicsFor("Tell me about the business", AskMode.STANDARD), "'oi' inside a word must not match")
         assertFalse(Topic.PLANS in AskEngine.topicsFor("Is it a slow day", AskMode.STANDARD))

@@ -8,6 +8,8 @@ import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
 import `in`.smkt.vimana.core.analysis.PriceRanges
 import `in`.smkt.vimana.core.analysis.PriceHistory
 import `in`.smkt.vimana.core.analysis.VersusIndex
+import `in`.smkt.vimana.core.analysis.MoveRanges
+import `in`.smkt.vimana.core.analysis.EventStudy
 import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.analysis.SessionRanges
 import `in`.smkt.vimana.core.signals.Levels
@@ -56,6 +58,9 @@ data class AnalysisState(
     val history: PriceHistory? = null,
     /** HAL against Nifty 50 from the stored daily bars of both; null with too few shared sessions. */
     val versusNifty: VersusIndex? = null,
+    /** Typical moves and the heavy-volume / 52-week-high studies from [history], for Ask. */
+    val moves: MoveRanges? = null,
+    val pastDays: EventStudy? = null,
 )
 
 /**
@@ -128,6 +133,8 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
                     pivotSession = prev?.time?.atZone(IST)?.toLocalDate(),
                     history = history,
                     versusNifty = versus,
+                    moves = history?.let(MoveRanges::of),
+                    pastDays = history?.let(EventStudy::of),
                 )
             )
         }.flowOn(Dispatchers.Default)

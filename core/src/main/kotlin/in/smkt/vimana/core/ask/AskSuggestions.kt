@@ -64,6 +64,8 @@ object AskSuggestions {
     const val OUTLOOK = "What is the outlook for HAL?"
     const val NEWS = "Any news on HAL?"
     const val VALUATION = "Is the valuation stretched (P/E)?"
+    const val FALLS = "What is HAL's deepest drawdown in its history?"
+    const val BETA = "What is HAL's beta and correlation to Nifty?"
 
     private val next: Map<Topic, List<String>> = mapOf(
         Topic.PRICE to listOf(TECHNICALS, OUTLOOK, OPEN_PNL),
@@ -72,6 +74,7 @@ object AskSuggestions {
         Topic.DERIVATIVES to listOf(OUTLOOK, BREAKEVEN, HEDGE),
         Topic.FUNDAMENTALS to listOf(NEWS, OUTLOOK),
         Topic.NEWS to listOf(OUTLOOK, VALUATION),
+        Topic.HISTORY to listOf(BETA, FALLS, OUTLOOK),
         Topic.PORTFOLIO to listOf(BREAKEVEN, FALL_5, HEDGE, RECOVERY),
         Topic.HEDGE to listOf(FALL_10, BREAKEVEN),
         Topic.STRESS to listOf(RISE_5, FALL_10, HEDGE),

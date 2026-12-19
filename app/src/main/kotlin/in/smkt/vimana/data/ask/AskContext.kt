@@ -97,6 +97,8 @@ object AskContext {
         if (a.news.isNotEmpty()) {
             out[Topic.NEWS] = Section(Topic.NEWS, a.news.map { "${at(it.publishedAtMillis)}: ${it.title} (${it.source})" })
         }
+        a.history?.let { h -> out[Topic.HISTORY] = Section(Topic.HISTORY, AskHistory.lines(h, a.moves, a.versusNifty, a.pastDays),
+            "from ${h.bars.size} stored daily closes, ${h.from} to ${h.to}; price only, split-adjusted") }
     }
 
     private fun portfolio(p: PortfolioState, out: MutableMap<Topic, Section>) {
