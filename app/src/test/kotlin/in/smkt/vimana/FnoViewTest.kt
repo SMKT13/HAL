@@ -107,6 +107,26 @@ class FnoViewTest {
         assertEquals(10.0, hal(later)!!, 1e-9) // 5,500 against the 5,000 close a year before the new day
     }
 
+    @Test fun historyStudiesAreNotWorkedOutAgainOnEveryLiveQuote() = runTest {
+        // Review finding (1.8.0): typical moves and the past-days study were rebuilt in the screen's combine, which the
+        // live feed fires every second. They now come from the daily bars, so a new quote keeps the same objects.
+        val days = generateSequence(LocalDate.of(2024, 1, 2)) { it.plusDays(1) }.filter { it.dayOfWeek.value <= 5 }.take(300).toList()
+        db.market().upsertCandles(days.mapIndexed { i, d ->
+            val c = 100.0 + (i % 7)
+            `in`.smkt.vimana.data.db.CandleEntity(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d",
+                d.atStartOfDay(IST).toInstant().toEpochMilli(), c, c + 1, c - 1, c, 1_000, null, "test", 0)
+        })
+        fun quote(ltp: Long) = QuoteEntity(`in`.smkt.vimana.core.market.MarketKeys.SPOT, ltp, 500_000, null, null, null, "test", ltp)
+        db.market().upsertQuotes(listOf(quote(510_000)))
+        val seen = mutableListOf<`in`.smkt.vimana.ui.analysis.AnalysisState>()
+        analysisStateFlow(db, flowOf(ChartRange.M3))
+            .onEach { if (it.moves != null) { seen += it; if (seen.size == 1) db.market().upsertQuotes(listOf(quote(520_000))) } }
+            .first { seen.size >= 2 }
+        org.junit.Assert.assertNotNull(seen[1].pastDays)
+        org.junit.Assert.assertSame(seen[0].moves, seen[1].moves)
+        org.junit.Assert.assertSame(seen[0].pastDays, seen[1].pastDays)
+    }
+
     @Test fun tappingAStrikePrefillsAPutLeg() {
         val chain = listOf(row(near, 4400, 1, 1), row(near, 4500, 1, 2), row(near, 4600, 1, 3)).toChain()!!
         var got: Prefill? = null

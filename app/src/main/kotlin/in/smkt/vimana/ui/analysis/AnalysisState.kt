@@ -6,6 +6,11 @@ import `in`.smkt.vimana.core.analysis.DailyAssessment
 import `in`.smkt.vimana.core.analysis.DerivativesSummary
 import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
 import `in`.smkt.vimana.core.analysis.PriceRanges
+import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.analysis.VersusIndex
+import `in`.smkt.vimana.core.analysis.MoveRanges
+import `in`.smkt.vimana.core.analysis.EventStudy
+import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.analysis.SessionRanges
 import `in`.smkt.vimana.core.signals.Levels
 import java.time.Instant
@@ -49,6 +54,13 @@ data class AnalysisState(
     /** Floor pivots of HAL spot from [pivotSession] (the last completed session). */
     val pivots: Levels? = null,
     val pivotSession: LocalDate? = null,
+    /** HAL's falls, years and months from the stored daily bars; null with under about a year of them. */
+    val history: PriceHistory? = null,
+    /** HAL against Nifty 50 from the stored daily bars of both; null with too few shared sessions. */
+    val versusNifty: VersusIndex? = null,
+    /** Typical moves and the heavy-volume / 52-week-high studies from [history], for Ask. */
+    val moves: MoveRanges? = null,
+    val pastDays: EventStudy? = null,
 )
 
 /**
@@ -75,14 +87,7 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
         }
     }
 
-    // Daily bars feed the technicals and the 52-week range; today's 5-minute bars give the day range and open.
-    val dailyFlow = combine(
-        db.market().observeCandles(MarketKeys.SPOT, "1d"),
-        db.market().observeCandles(MarketKeys.SPOT, "5m"),
-    ) { rows, intraday ->
-        val core = rows.map { it.toCore() }
-        Triple(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() })
-    }
+    val dailyFlow = dailyFlow(db)
 
     val chainFlow = combine(selectedExpiry, db.derivatives().observeChainExpiries("HAL", today)) { sel, all ->
         val days = all.map(LocalDate::ofEpochDay)
@@ -97,7 +102,8 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
     val infoFlow = combine(db.derivatives().observeFundamentals(), db.announcements().observeTop(3)) { f, n -> f to n }
 
     return combine(chartFlow, dailyFlow, marketFlow, infoFlow, range) { chart, dailyData, market, info, r ->
-            val (snap, daily, intraday) = dailyData
+            val (snap, daily, intraday, history, versus) = dailyData
+            val studies = dailyData.studies
             val prev = PriceRanges.previousSession(daily, day, IST)
             val quotes = market.first.associateBy { it.instrumentKey }
             val (expiries, expiry, rows) = market.second
@@ -126,9 +132,32 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
                     ),
                     pivots = prev?.let(Levels::from),
                     pivotSession = prev?.time?.atZone(IST)?.toLocalDate(),
+                    history = history,
+                    versusNifty = versus,
+                    moves = studies?.first,
+                    pastDays = studies?.second,
                 )
             )
         }.flowOn(Dispatchers.Default)
 }
+
+private fun dailyFlow(db: VimanaDatabase): Flow<DailyData> {
+    // Daily bars feed the technicals and the 52-week range; today's 5-minute bars give the day range and open.
+    return combine(
+        db.market().observeCandles(MarketKeys.SPOT, "1d"),
+        db.market().observeCandles(MarketKeys.SPOT, "5m"),
+        db.market().observeCandles(MarketKeys.NIFTY_50, "1d"),
+    ) { rows, intraday, nifty ->
+        val core = rows.map { it.toCore() }
+        val history = PriceHistory.of(core, IST)
+        val versus = history?.let { h -> VersusIndex.of(h.bars, PriceHistory.dayBars(nifty.map { it.toCore() }, IST)) }
+        // Worked out here, once per change of stored bars, not in the screen's combine, which runs on every live quote.
+        val studies = history?.let { MoveRanges.of(it) to EventStudy.of(it) }
+        DailyData(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() }, history, versus, studies)
+    }
+}
+
+private data class DailyData(val snapshot: TechnicalSnapshot?, val daily: List<Candle>, val intraday: List<Candle>,
+    val history: PriceHistory?, val versus: VersusIndex?, val studies: Pair<MoveRanges, EventStudy>?)
 
 private const val PAISE_PER_RUPEE = 100.0

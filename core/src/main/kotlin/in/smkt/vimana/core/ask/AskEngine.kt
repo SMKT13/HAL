@@ -12,6 +12,7 @@ enum class Topic(val title: String, val private: Boolean) {
     DERIVATIVES("Futures and options", false),
     FUNDAMENTALS("Fundamentals", false),
     NEWS("News", false),
+    HISTORY("Price history", false),
     PORTFOLIO("Your portfolio", true),
     HEDGE("Your hedge", true),
     STRESS("Stress test", true),
@@ -32,6 +33,11 @@ object AskEngine {
         Topic.DERIVATIVES to listOf("future", "option", "oi", "open interest", "pcr", "put call", "iv", "volatility", "basis", "premium", "chain", "max pain", "expiry", "f&o", "fno", "strike", "build"),
         Topic.FUNDAMENTALS to listOf("fundamental", "p/e", "pe ratio", "valuation", "earnings", "revenue", "profit", "roe", "roce", "result", "quarter", "margin", "book value"),
         Topic.NEWS to listOf("news", "announcement", "order", "contract", "headline", "update", "event"),
+        Topic.HISTORY to listOf(
+            "history", "historical", "drawdown", "deepest", "fallen", "in the past", "beta", "correlation", "typical move", "how often",
+            "52-week", "52 week", "all-time", "all time", "record high", "year by year", "monthly return", "seasonal", "atr", "since 2021",
+            "heavy volume",
+        ),
         Topic.PORTFOLIO to listOf("my position", "portfolio", "p&l", "pnl", "profit and loss", "loss", "gain", "holding", "my trade", "open position", "realised", "realized", "lifetime", "charges", "i hold", "i have", "i own", "am i"),
         Topic.HEDGE to listOf("hedge", "protect", "coverage", "break-even", "breakeven", "break even", "max loss", "maximum loss", "downside", "put protection", "worst case"),
         Topic.STRESS to listOf("stress", "scenario", "what if", "falls", "drops", "crash", "rally", "rises", "move", "%"),
@@ -73,6 +79,7 @@ object AskEngine {
         Topic.DERIVATIVES -> "no option chain or futures data stored yet."
         Topic.FUNDAMENTALS -> "no fundamentals stored yet."
         Topic.NEWS -> "no news stored yet."
+        Topic.HISTORY -> "needs about a year of stored daily prices."
         Topic.PORTFOLIO -> "no transactions recorded."
         Topic.HEDGE -> "no open futures exposure with priced legs."
         Topic.STRESS -> "needs open positions and a current underlying price."

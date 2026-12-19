@@ -60,6 +60,7 @@ import `in`.smkt.vimana.ui.common.CsvExportButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.LiveRegionMode
 import java.time.LocalDate
+import `in`.smkt.vimana.core.analysis.EventStudy
 import java.util.Locale
 
 internal val DAY = DateTimeFormatter.ofPattern("d MMM")
@@ -82,6 +83,7 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
             val filter by vm.filter.collectAsStateWithLifecycle()
             val calendar by vm.calendar.collectAsStateWithLifecycle()
             val finding by vm.finding.collectAsStateWithLifecycle()
+            val pastDays by vm.pastDays.collectAsStateWithLifecycle()
             val aiVm: AiBriefingViewModel = viewModel(factory = factory)
             val aiHistory by aiVm.history.collectAsStateWithLifecycle()
             val aiBusy by aiVm.busy.collectAsStateWithLifecycle()
@@ -92,7 +94,8 @@ fun SignalsScreen(factory: ViewModelProvider.Factory) {
                 BriefingUi(calendar, finding, vm::findLive),
                 DashboardUi(filter, vm::setFilter),
                 AiBriefingUi(aiHistory, aiBusy, aiMsg, aiConsent, aiVm::generate, aiVm::cancelConsent) { item, option -> aiVm.send(item, option) },
-                ManualUi(s.value.contract, vm::addManual, vm::importManual) { vm.message.value = it })
+                ManualUi(s.value.contract, vm::addManual, vm::importManual) { vm.message.value = it },
+                pastDays = pastDays)
         }
     }
 }
@@ -109,6 +112,7 @@ internal fun SignalsContent(
     lab: LabUi, briefing: BriefingUi = BriefingUi(null, false) {}, dashboard: DashboardUi = DashboardUi(DashboardFilter(), {}),
     ai: AiBriefingUi? = null,
     manual: ManualUi? = null,
+    pastDays: EventStudy? = null,
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -120,6 +124,7 @@ internal fun SignalsContent(
         s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
         item { BriefingCard(s.briefing, s.contract?.label, s.issueStatus) }
         item { InputsCard(s.inputs, briefing.calendar?.status == DayStatus.OPEN) }
+        pastDays?.let { p -> item(key = "past-days") { PastDaysCard(p) } }
         ai?.let { a -> item(key = "ai-briefing") { AiBriefingCard(a) } }
         val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()
         s.ledger.filter { it.signal.issuedAt.atZone(IST).toLocalDate() == latestDay }.forEach { x ->
