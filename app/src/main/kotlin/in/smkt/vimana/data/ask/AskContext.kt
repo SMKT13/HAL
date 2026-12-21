@@ -2,6 +2,8 @@ package `in`.smkt.vimana.data.ask
 
 import `in`.smkt.vimana.core.ask.Section
 import `in`.smkt.vimana.core.ask.Topic
+import `in`.smkt.vimana.core.strategy.TrendSignal
+import `in`.smkt.vimana.ui.portfolio.TrendView
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
@@ -30,7 +32,20 @@ object AskContext {
         a?.let { analysis(it, out) }
         p?.let { portfolio(it, out) }
         plans?.let { plans(it, out) }
+        trend(a?.history?.bars, p)?.let { out[Topic.TREND] = it }
         return out
+    }
+
+    /** The Exit and re-entry card's words, from the same daily closes and the book's direction. */
+    internal fun trend(bars: List<`in`.smkt.vimana.core.analysis.DayBar>?, p: PortfolioState?): Section? {
+        val (exposure, partial) = p?.let { TrendView.exposure(it) } ?: (TrendSignal.Exposure.FLAT to false)
+        val s = bars?.let { TrendSignal.of(it, exposure) } ?: return null
+        val l = mutableListOf("Your HAL book: ${exposure.label}${if (partial) " (futures and shares only; an option has no delta yet)" else ""}",
+            "Signal: ${TrendView.headline(s)}", TrendView.reason(s), TrendView.next(s))
+        TrendView.warning(s, p?.netDelta)?.let { l += it }
+        s.history?.let { l += TrendView.history(it) }
+        l += "Rule: long while the 20-day EMA is above the 50-day EMA on daily closes; the steadiest of 7 rules tested on HAL 2019-2026."
+        return Section(Topic.TREND, l, "daily close ${TrendView.date(s)}")
     }
 
     private fun quoteLine(label: String, q: QuoteEntity?): String? {

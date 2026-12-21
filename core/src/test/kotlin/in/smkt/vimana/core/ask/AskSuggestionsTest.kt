@@ -14,7 +14,7 @@ class AskSuggestionsTest {
         val s = AskSuggestions.starters(AskFacts())
         assertTrue(s.none { AskEngine.needsPrivateData(AskEngine.topicsFor(it, AskMode.STANDARD)) }, "$s")
         assertFalse(AskSuggestions.CHAIN in s)
-        assertEquals(listOf(OPEN_PNL, FALL_5), AskSuggestions.starters(all).take(2))
+        assertEquals(listOf(OPEN_PNL, AskSuggestions.EXIT), AskSuggestions.starters(all).take(2))
         assertTrue(AskSuggestions.starters(all).size <= AskSuggestions.MAX)
     }
 

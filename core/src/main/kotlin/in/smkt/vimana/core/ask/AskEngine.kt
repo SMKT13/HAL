@@ -18,6 +18,8 @@ enum class Topic(val title: String, val private: Boolean) {
     STRESS("Stress test", true),
     RECOVERY("Recovery", true),
     PLANS("Trade plans", true),
+    /** The exit and re-entry signal for your open HAL book: private, because it says which way you hold. */
+    TREND("Exit and re-entry", true),
 }
 
 enum class AskMode { STANDARD, DEEP_RESEARCH }
@@ -42,6 +44,10 @@ object AskEngine {
         Topic.HEDGE to listOf("hedge", "protect", "coverage", "break-even", "breakeven", "break even", "max loss", "maximum loss", "downside", "put protection", "worst case"),
         Topic.STRESS to listOf("stress", "scenario", "what if", "falls", "drops", "crash", "rally", "rises", "move", "%"),
         Topic.RECOVERY to listOf("recover", "recovery", "get back", "breakeven price", "make back", "back to zero"),
+        Topic.TREND to listOf(
+            "exit", "re-enter", "reenter", "re-entry", "reentry", "get out", "buy back", "when to sell", "when should i sell",
+            "trailing", "warning line", "position size", "how many shares", "how many lots",
+        ),
         Topic.PLANS to listOf("plan", "stop loss", "stoploss", "sl", "target", "t1", "t2", "compliance", "discipline", "strategy", "journal", "violation"),
     )
 
@@ -85,6 +91,7 @@ object AskEngine {
         Topic.STRESS -> "needs open positions and a current underlying price."
         Topic.RECOVERY -> "needs a lifetime loss and an open futures position."
         Topic.PLANS -> "no trade plans recorded."
+        Topic.TREND -> "needs at least 51 stored daily HAL prices."
     }
 
     const val SYSTEM_PROMPT = """You are Vimana, an analytical assistant for one user who trades Hindustan Aeronautics Ltd (HAL) on NSE.

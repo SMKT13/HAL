@@ -42,11 +42,7 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
      * Exit and re-entry signal for the open HAL book, from the stored daily HAL bars (split-adjusted) and the book's
      * exposure. Read only; null until there are enough bars. Recomputed only when the bars or the exposure change.
      */
-    val trend: StateFlow<TrendSignal?> = combine(
-        c.database.market().observeCandles(MarketKeys.SPOT, "1d").map { rows -> PriceHistory.of(rows.map { it.toCore() }, IST)?.bars }.distinctUntilChanged(),
-        c.portfolio.state.map { TrendView.exposure(it) }.distinctUntilChanged(),
-    ) { bars, exposure -> bars?.let { TrendSignal.of(it, exposure.first) } }
-        .flowOn(Dispatchers.Default)
+    val trend: StateFlow<TrendSignal?> = c.trendSignal()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Capital and risk % for sizing on the Exit and re-entry card. */

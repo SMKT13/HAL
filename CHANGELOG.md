@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.0 (2026-12-21): the exit and re-entry signal on Today and in Ask
+- Today: a small "Exit and re-entry" card under "Needs your attention" shows the signal (Hold, Exit, Re-entry allowed or Wait) with the same headline as Portfolio, and a note when a long closed under the warning line. Tap it to open Portfolio.
+- Ask: questions such as "Should I exit HAL now?", "When to re-enter?" or "How many shares for my position size?" are answered from the card's figures: your book's direction, the signal, both averages and the last cross, what would change it, the warning line and the rule's past results. "Should I exit or re-enter HAL now?" is a suggested question when you hold positions. It counts as your own data, so Ask asks before sending it to Gemini.
+- Portfolio and Today work the signal out from one shared source. No change to stored data, P&L, or database version.
+
 ## 1.10.0 (2026-12-21): position size for a set risk
 - Exit and re-entry card: set your trading capital and risk per trade (default 1%) with "Set your capital to size a trade". While HAL's trend is up, the card shows how many shares keep a fall from the close to the warning line within that risk, what one futures lot would risk in rupees and as % of capital, and how many whole lots fit (or that one lot is over the budget). Shares and lots are rounded down. With the trend down, or HAL already under the warning line, it says why there is no size.
 - Capital and risk are saved on the phone and in encrypted backups. Restoring an older backup clears the capital and sets risk back to 1%. Risk is limited to 0.01% to 5%.
