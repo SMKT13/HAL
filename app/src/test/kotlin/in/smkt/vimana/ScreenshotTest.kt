@@ -56,7 +56,7 @@ class ScreenshotTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
         val container = AppContainer(app) { db }
-        runBlocking { seed(container); extra(container) }
+        runBlocking { container.settings.setShowExtras(true); seed(container); extra(container) }
         rule.setContent { VimanaTheme(theme) { VimanaUi(vimanaViewModelFactory(container)) } }
         // The app opens on Today; other tabs are reached by their bar label.
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Still to recover").fetchSemanticsNodes().isNotEmpty() }

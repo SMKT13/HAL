@@ -142,8 +142,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                             }
                             if (p.payoff != null) item { PayoffLinkCard(p.payoff, onOpenPayoff) }
                             item { ExposureCard(p) }
-                            if (p.hedge != null) item { HedgeCard(p) }
-                            if (p.finder != null) item { HedgeFinderCard(p) }
+                            if (p.hedge != null || p.finder != null) item { HedgeCard(p) }
                             if (p.stress != null) item { StressCard(p) }
                             if (p.rollovers.isNotEmpty()) item { RolloverCard(p) }
                             item {

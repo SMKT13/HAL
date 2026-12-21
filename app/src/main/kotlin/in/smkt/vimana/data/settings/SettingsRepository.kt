@@ -42,6 +42,12 @@ data class AppSettings(
     val tradingCapitalPaise: Long? = null,
     /** Risk per trade for that sizing, in basis points of capital (100 = 1%). */
     val riskPerTradeBps: Int = DEFAULT_RISK_BPS,
+    /**
+     * Extra tools (1.13.0): the Ideas tab and its briefings, Today's idea card and Market's peers, financials and
+     * shareholding cards. Off by default to keep the app on the trend rule and loss recovery. Only hides screens;
+     * ideas are still issued and scored in the background, so the track record keeps building.
+     */
+    val showExtras: Boolean = false,
     /** NSE F&O trading holidays from the broker; null until first fetched. */
     val holidays: Map<LocalDate, String>? = null,
 )
@@ -77,6 +83,7 @@ class SettingsRepository(private val context: Context) {
         val holidays = stringPreferencesKey("nse_holidays")
         val capital = androidx.datastore.preferences.core.longPreferencesKey("trading_capital_paise")
         val riskBps = androidx.datastore.preferences.core.intPreferencesKey("risk_per_trade_bps")
+        val extras = booleanPreferencesKey("show_extras")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -100,6 +107,7 @@ class SettingsRepository(private val context: Context) {
             holidays = p[K.holidays]?.let(::decodeHolidays),
             tradingCapitalPaise = p[K.capital]?.takeIf { it > 0 },
             riskPerTradeBps = p[K.riskBps]?.coerceIn(1, MAX_RISK_BPS) ?: DEFAULT_RISK_BPS,
+            showExtras = p[K.extras] ?: false,
         )
     }
 
@@ -133,6 +141,7 @@ class SettingsRepository(private val context: Context) {
     }
     suspend fun setPhoneAlerts(v: Boolean) = context.dataStore.edit { it[K.phoneAlerts] = v }
     suspend fun setWidgetShowsMine(v: Boolean) = context.dataStore.edit { it[K.widgetMine] = v }
+    suspend fun setShowExtras(v: Boolean) = context.dataStore.edit { it[K.extras] = v }
 
     suspend fun setGemini(connected: Boolean, model: String? = null) = context.dataStore.edit {
         it[K.gemini] = connected

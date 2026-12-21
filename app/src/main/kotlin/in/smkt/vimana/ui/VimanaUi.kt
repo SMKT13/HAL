@@ -33,6 +33,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import `in`.smkt.vimana.ui.common.LocalShowExtras
+import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -136,12 +140,15 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             restoreState = true
         }
     }
+    val extras = showExtras(factory, route, goTo)
+    val tabs = visibleTabs(extras)
     val isSelected: (Tab) -> Boolean = { tab -> entry?.destination?.hierarchy?.any { it.route == tab.route } == true }
 
     // Solid ground behind every screen; bars and cards are drawn over it.
     Box(
         Modifier.fillMaxSize().background(LocalVimanaColors.current.backdrop),
     ) {
+    CompositionLocalProvider(LocalShowExtras provides extras) {
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
@@ -181,7 +188,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
                 HorizontalDivider(color = LocalVimanaColors.current.cardBorder)
                 NavigationBar(containerColor = LocalVimanaColors.current.barFill, tonalElevation = 0.dp) {
                 val scheme = MaterialTheme.colorScheme
-                Tab.entries.forEach { tab ->
+                tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = isSelected(tab),
                         onClick = { goTo(tab) },
@@ -204,7 +211,7 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         if (onTab && wide) {
             val spot by notificationsVm.spot.collectAsStateWithLifecycle()
             val nifty by notificationsVm.nifty.collectAsStateWithLifecycle()
-            TabRail(isSelected, goTo, spot, nifty)
+            TabRail(tabs, isSelected, goTo, spot, nifty)
         }
         val still = reduceMotion()
         NavHost(
@@ -229,16 +236,29 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         }
     }
     }
+    }
 }
 
 private val RAIL_MIN_WIDTH = 600.dp
+
+/** The tabs in the bar: all five, or without Ideas when the extra tools are off. */
+internal fun visibleTabs(extras: Boolean): List<Tab> = Tab.entries.filter { extras || it != Tab.SIGNALS }
+
+/** Settings' "Show extra tools" (1.13.0). Turning it off while on Ideas goes back to Today. */
+@Composable
+private fun showExtras(factory: ViewModelProvider.Factory, route: String?, goTo: (Tab) -> Unit): Boolean {
+    val settingsVm: SettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
+    val extras = settingsVm.settings.collectAsStateWithLifecycle().value.showExtras
+    LaunchedEffect(extras, route) { if (!extras && route == Tab.SIGNALS.route) goTo(Tab.PLAN) }
+    return extras
+}
 
 /** Tabs whose title carries the small HAL price; Today and Market show the price themselves. */
 private val TICKER_TABS = setOf<Tab?>(Tab.PORTFOLIO, Tab.SIGNALS, Tab.ASK)
 
 /** The desk's sidebar on tablets and wide foldables: brand at the top, then one row per tab. */
 @Composable
-private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit, spot: QuoteEntity? = null, nifty: QuoteEntity? = null) {
+private fun TabRail(tabs: List<Tab>, isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit, spot: QuoteEntity? = null, nifty: QuoteEntity? = null) {
     val v = LocalVimanaColors.current
     val scheme = MaterialTheme.colorScheme
     Row(Modifier.fillMaxHeight().testTag("tab_rail")) {
@@ -252,7 +272,7 @@ private fun TabRail(isSelected: (Tab) -> Boolean, goTo: (Tab) -> Unit, spot: Quo
             // As on the desk: the HAL price under the name, NIFTY 50 at the foot.
             SidebarQuote("NSE · HAL", spot, rupees = true)
             Spacer(Modifier.height(8.dp))
-            Tab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 val on = isSelected(tab)
                 val shape = MaterialTheme.shapes.small
                 Row(

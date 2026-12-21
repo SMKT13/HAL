@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.0 (2026-12-21): extra tools behind a switch
+- New Settings switch under Appearance, "Show extra tools", off by default. Off hides the Ideas tab (daily briefings, AI briefing, track record, backtest lab), Today's idea card, and Market's Defence peers, Financials and Shareholding and order book cards. The app then has four tabs: Today, Portfolio, Market and Ask. Turn it on to get everything back.
+- Ideas are still issued and scored in the background while hidden, so the track record keeps building. Nothing is deleted.
+- Portfolio Risk: "Hedge" and "Hedge finder" are one card; the alternatives are under "Other ways to hedge".
+- Ideas: "Best time for each briefing" moved from Today to Track record.
+- No change to any calculation, stored data or database version.
+
 ## 1.12.1 (2026-12-21): fixes from the full code and repo review
 - Exit and re-entry signal (Portfolio, Today, alerts and Ask) now needs only the 51 daily closes the rule uses. It used to wait for about a year of stored prices (the history card's minimum), while Ask said 51 were enough.
 - Ask: when the portfolio has not loaded yet, the trend answer says so instead of saying you have no HAL position.

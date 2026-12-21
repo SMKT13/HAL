@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.plan
 
+import `in`.smkt.vimana.ui.common.LocalShowExtras
 import androidx.compose.material3.HorizontalDivider
 import android.content.Context
 import androidx.compose.material3.AssistChip
@@ -167,6 +168,7 @@ fun PlanContent(
     target: LocalDate? = null,
     details: SectionCollapse = SectionCollapse(false) {},
 ) {
+    val extras = LocalShowExtras.current
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -177,7 +179,7 @@ fun PlanContent(
         item { RecoveryHero(r, recovery, target) }
         item { ActionsCard(r.actions) }
         top?.trend?.let { s -> item { TodayTrendCard(s) { top.onOpen(Tab.PORTFOLIO) } } }
-        top?.let { t -> item { TodayIdeaCard(t.idea) { t.onOpen(Tab.SIGNALS) } } }
+        if (extras) top?.let { t -> item { TodayIdeaCard(t.idea) { t.onOpen(Tab.SIGNALS) } } }
         // One folded card holds what used to be three: this month's cap, the target pace and the full recovery figures.
         item {
             val notSet = recovery == null || (recovery.startingLoss.value == 0L && recovery.remainingRealised.value == 0L)

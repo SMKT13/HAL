@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import `in`.smkt.vimana.core.risk.HedgeFinder
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -57,46 +58,50 @@ internal fun ExpiredCard(expired: List<Position>, onSettle: (Position) -> Unit) 
     }
 }
 
+/** Your hedge and, below it, other ways to hedge (one card since 1.13.0; it was "Hedge" plus "Hedge finder"). */
 @Composable
 internal fun HedgeCard(p: PortfolioState) {
-    val h = p.hedge!!
     SectionCard("Hedge") {
-        ValueRow("Exposure (futures/equity qty)", h.exposureQty.toString())
-        ValueRow("Hedged / unhedged qty", "${h.hedgedQty} / ${h.unhedgedQty}")
-        ValueRow("Coverage", h.coveragePct?.let { "%.0f%%".format(it) })
-        MoneyRow("Hedge premium paid", h.hedgePremium, signed = false)
-        MoneyRow("Hedge value now", h.hedgeValue, signed = false)
-        ValueRow("Maximum expiry loss", bound(h.maxExpiryLoss))
-        ValueRow("Maximum expiry profit", bound(maxProfit(p)))
-        MoneyRow("Further downside from now", h.conditionalDownside?.let { -it })
-        ValueRow("Expiry break-even", if (h.breakEvens.isEmpty()) "None" else h.breakEvens.joinToString { IndianFormat.price(it) })
-        if (p.recovery.isNotEmpty()) ValueRow("Lifetime recovery price", p.recovery.joinToString { IndianFormat.price(it) })
-        if (h.mixedExpiries) Note("Positions have different expiries; expiry figures assume one common settlement price.")
-        ExpiryPayoffChart(p)
+        p.hedge?.let { h ->
+            ValueRow("Exposure (futures/equity qty)", h.exposureQty.toString())
+            ValueRow("Hedged / unhedged qty", "${h.hedgedQty} / ${h.unhedgedQty}")
+            ValueRow("Coverage", h.coveragePct?.let { "%.0f%%".format(it) })
+            MoneyRow("Hedge premium paid", h.hedgePremium, signed = false)
+            MoneyRow("Hedge value now", h.hedgeValue, signed = false)
+            ValueRow("Maximum expiry loss", bound(h.maxExpiryLoss))
+            ValueRow("Maximum expiry profit", bound(maxProfit(p)))
+            MoneyRow("Further downside from now", h.conditionalDownside?.let { -it })
+            ValueRow("Expiry break-even", if (h.breakEvens.isEmpty()) "None" else h.breakEvens.joinToString { IndianFormat.price(it) })
+            if (p.recovery.isNotEmpty()) ValueRow("Lifetime recovery price", p.recovery.joinToString { IndianFormat.price(it) })
+            if (h.mixedExpiries) Note("Positions have different expiries; expiry figures assume one common settlement price.")
+            ExpiryPayoffChart(p)
+        }
+        p.finder?.let { f ->
+            if (p.hedge != null) HorizontalDivider()
+            HedgeAlternatives(f)
+        }
     }
 }
 
 @Composable
-internal fun HedgeFinderCard(p: PortfolioState) {
-    val f = p.finder!!
+private fun HedgeAlternatives(f: HedgeFinder.Result) {
     var open by rememberSaveable { mutableStateOf(false) }
-    SectionCard("Hedge finder") {
-        if (f.alternatives.isEmpty()) { Note(f.reason ?: "No alternatives."); return@SectionCard }
-        TextButton(onClick = { open = !open }) { Text(if (open) "Hide alternatives" else "Show ${f.alternatives.size} alternatives") }
-        if (!open) return@SectionCard
-        f.alternatives.forEach { a ->
-            HorizontalDivider()
-            Text("${a.label}: buy ${a.qty} ${a.instrument.label} @ ${px(a.premiumPerUnit)}", style = MaterialTheme.typography.bodyMedium)
-            ValueRow("Cost", rs(a.cost))
-            ValueRow("Protection starts", "${px(a.instrument.strike)} (${IndianFormat.percent(a.protectionDistancePct, 1)})")
-            ValueRow("Coverage", "%.0f%%".format(a.coveragePct))
-            ValueRow("Break-even", a.breakEvens.joinToString { IndianFormat.price(it) }.ifEmpty { "None" })
-            ValueRow("Maximum expiry loss", bound(a.maxExpiryLoss))
-            ValueRow("P&L at −20% (without → with)", "${rs(a.lossAtAdverse20Before)} → ${rs(a.lossAtAdverse20After)}")
-            Note(a.tradeOff)
-        }
-        f.assumptions.forEach { Note("• $it") }
+    Text("Other ways to hedge", style = MaterialTheme.typography.titleSmall)
+    if (f.alternatives.isEmpty()) { Note(f.reason ?: "No alternatives."); return }
+    TextButton(onClick = { open = !open }) { Text(if (open) "Hide alternatives" else "Show ${f.alternatives.size} alternatives") }
+    if (!open) return
+    f.alternatives.forEach { a ->
+        HorizontalDivider()
+        Text("${a.label}: buy ${a.qty} ${a.instrument.label} @ ${px(a.premiumPerUnit)}", style = MaterialTheme.typography.bodyMedium)
+        ValueRow("Cost", rs(a.cost))
+        ValueRow("Protection starts", "${px(a.instrument.strike)} (${IndianFormat.percent(a.protectionDistancePct, 1)})")
+        ValueRow("Coverage", "%.0f%%".format(a.coveragePct))
+        ValueRow("Break-even", a.breakEvens.joinToString { IndianFormat.price(it) }.ifEmpty { "None" })
+        ValueRow("Maximum expiry loss", bound(a.maxExpiryLoss))
+        ValueRow("P&L at −20% (without → with)", "${rs(a.lossAtAdverse20Before)} → ${rs(a.lossAtAdverse20After)}")
+        Note(a.tradeOff)
     }
+    f.assumptions.forEach { Note("• $it") }
 }
 
 @Composable

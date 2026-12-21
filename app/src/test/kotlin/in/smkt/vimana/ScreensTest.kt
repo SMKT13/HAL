@@ -61,6 +61,8 @@ class ScreensTest {
                 QuoteEntity("HAL:FUTURE:$expiry", 480520, null, null, null, null, "test", System.currentTimeMillis()),
                 QuoteEntity("HAL:PUT:$expiry:440000", 1000, null, null, null, null, "test", System.currentTimeMillis()),
             ))
+            // Most tests here visit the extra tools; extraToolsOffHideIdeasAndCompanyExtras turns them off.
+            container.settings.setShowExtras(true)
         }
         rule.setContent { VimanaTheme(ThemeMode.AMOLED) { VimanaUi(vimanaViewModelFactory(container)) } }
     }
@@ -218,12 +220,34 @@ class ScreensTest {
         assertClickablesLabelled()
     }
 
+    @Test fun extraToolsOffHideIdeasAndCompanyExtras() {
+        runBlocking { container.settings.setShowExtras(false) }
+        waitForText("Still to recover")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Ideas").fetchSemanticsNodes().isEmpty() }
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Needs your attention"))
+        assertTrue(rule.onAllNodesWithText("Today's idea").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Market").performClick()
+        waitForText("Hindustan Aeronautics")
+        rule.onNodeWithText("Company").performClick()
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Defence peers").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("Shareholding and order book").fetchSemanticsNodes().isEmpty())
+        // Turning them back on brings the tab back.
+        runBlocking { container.settings.setShowExtras(true) }
+        waitForText("Ideas")
+        rule.onNodeWithText("Ideas").performClick()
+        waitForText("Experimental")
+        assertClickablesLabelled()
+    }
+
     @Test fun ideasPagesSplitTodayRecordAndTools() {
         rule.onNodeWithText("Ideas").performClick()
         waitForText("Experimental")
         assertTrue(rule.onAllNodesWithText("Backtest lab").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText("Track record").performClick()
         waitForText("Tracker dashboard")
+        // Moved from Today in 1.13.0.
+        rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Best time for each briefing"))
         rule.onNodeWithText("Tools").performClick()
         rule.waitForIdle()
         rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Backtest lab"))
@@ -263,6 +287,7 @@ class ScreensTest {
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Change capital or risk"))
         rule.onNodeWithText("Trading capital", substring = true).assertExists()
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Weighted average"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Show extra tools"))
         assertClickablesLabelled()
     }
 

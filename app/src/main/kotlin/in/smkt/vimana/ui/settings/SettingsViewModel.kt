@@ -27,6 +27,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setPortfolioConsent(v: Boolean) = viewModelScope.launch { c.settings.setAiPortfolioConsent(v) }
     fun setKeepHistory(v: Boolean) = viewModelScope.launch { c.settings.setKeepChatHistory(v) }
     fun setPhoneAlerts(v: Boolean) = viewModelScope.launch { c.settings.setPhoneAlerts(v) }
+    fun setShowExtras(v: Boolean) = viewModelScope.launch { c.settings.setShowExtras(v) }
     fun setWidgetShowsMine(v: Boolean) = viewModelScope.launch {
         c.settings.setWidgetShowsMine(v)
         `in`.smkt.vimana.widget.VimanaWidget.updateAll(c.app, c)
