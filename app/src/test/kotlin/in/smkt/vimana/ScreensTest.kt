@@ -254,7 +254,9 @@ class ScreensTest {
         waitForText("Upstox market data")
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Your rules"))
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Risk per trade"))
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("1.00%", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // The risk value itself is not checked: the settings store is shared by tests in one run, and another test may change it.
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Change capital or risk"))
+        rule.onNodeWithText("Trading capital", substring = true).assertExists()
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Weighted average"))
         assertClickablesLabelled()
     }
