@@ -4,6 +4,7 @@ import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.strategy.RiskSize
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.core.strategy.TrendSignal.Action
 import `in`.smkt.vimana.core.strategy.TrendSignal.Exposure
@@ -80,6 +81,23 @@ internal object TrendView {
         }
     }
 
+    /** The sizing sentence, or why there is none. Null when no capital is set. */
+    fun size(s: TrendSignal, r: RiskSize?, capitalSet: Boolean): String? = when {
+        !capitalSet -> null
+        !s.trendUp -> "No size while the trend is down: the rule has no long entry."
+        r == null -> "No size: HAL closed below the warning line, so there is no room left to it."
+        else -> buildString {
+            append(String.format(Locale.ROOT, "For %s%% risk (%s of %s) to the warning line %s: about %,d shares.",
+                pct(r.riskPct), rupeesPlain(r.budget), rupeesPlain(r.capital), price(r.stop), r.shares))
+            val lot = r.lotSize; val perLot = r.perLot; val lotPct = r.oneLotPct
+            if (lot != null && perLot != null && lotPct != null) {
+                append(String.format(Locale.ROOT, " One lot (%d) risks %s, %.1f%% of capital", lot, rupeesPlain(perLot), lotPct))
+                val lots = r.lots ?: 0
+                append(if (lots >= 1) ", so up to $lots lot${if (lots == 1L) "" else "s"} fits." else ", more than the budget: use shares or a spread.")
+            }
+        }
+    }
+
     fun history(h: TrendSignal.RuleHistory): String = String.format(
         Locale.ROOT,
         "On stored HAL history (%s to %s), this rule made %+.0f%% in %d trades (%d won) with a worst fall of %.0f%%. " +
@@ -89,3 +107,7 @@ internal object TrendView {
 
     private const val PAISE = 100L
 }
+
+private fun pct(x: Double) = String.format(Locale.ROOT, "%.2f", x).trimEnd('0').trimEnd('.')
+
+private fun rupeesPlain(x: Double): String = IndianFormat.rupees(Paise.ofRupees(x.roundToLong().toDouble()), showPaise = false)

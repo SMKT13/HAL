@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.data.backup
 
+import `in`.smkt.vimana.data.settings.DEFAULT_RISK_BPS
 import android.content.ContentValues
 import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -89,6 +90,8 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
                 s.recoveryTargetEpochDay?.let { put("recoveryTargetEpochDay", it) }
                 put("signalCostPaise", s.signalCostPaise)
                 put("slippageTicks", s.slippageTicks)
+                s.tradingCapitalPaise?.let { put("tradingCapitalPaise", it) }
+                put("riskPerTradeBps", s.riskPerTradeBps)
             })
             put("tables", buildJsonObject { TABLES.forEach { t -> put(t, dumpTable(t)) } })
         }
@@ -207,5 +210,7 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         settings.setRecoveryTarget(str("recoveryTargetEpochDay")?.toLongOrNull())
         str("signalCostPaise")?.toLongOrNull()?.let { settings.setSignalCost(it) }
         str("slippageTicks")?.toIntOrNull()?.let { settings.setSlippageTicks(it) }
+        // Older backups have neither: the capital is cleared and risk goes back to 1%, as for any absent setting.
+        settings.setSizing(str("tradingCapitalPaise")?.toLongOrNull(), str("riskPerTradeBps")?.toIntOrNull() ?: DEFAULT_RISK_BPS)
     }
 }

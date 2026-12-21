@@ -117,4 +117,27 @@ class TrendSignalTest {
         assertTrue(atCross!!.key.endsWith(":RE_ENTER"))
         assertNull(TrendAlerts.of(TrendSignal.of(bars(base.take(cross + 7)), Exposure.FLAT)!!, px))
     }
+
+    @Test fun riskSizeRoundsDownToStayInsideTheBudget() {
+        // Close 219, warning line 213 (ATR 2), so 6 rupees a share to the line.
+        val s = TrendSignal.of(bars(rising(120)), Exposure.FLAT)!!
+        val r = RiskSize.of(s, capital = 100_000.0, riskPct = 1.0, lotSize = 150)!!
+        assertEquals(1_000.0, r.budget, 1e-9)
+        assertEquals(6.0, r.distance, 1e-9)
+        assertEquals(166, r.shares) // 1000 / 6 = 166.7
+        assertEquals(1L, r.lots)
+        assertEquals(900.0, r.perLot!!, 1e-9)
+        assertEquals(0.9, r.oneLotPct!!, 1e-9)
+        assertEquals(0L, RiskSize.of(s, 10_000.0, 1.0, 150)!!.lots, "a lot is over budget on small capital")
+        assertNull(RiskSize.of(s, 100_000.0, 1.0, null)!!.lots)
+        assertNull(RiskSize.of(s, 0.0, 1.0, 150))
+    }
+
+    @Test fun noSizeWhileTheTrendIsDown() {
+        val down = rising(100) + List(60) { 199.0 - 2 * it }
+        assertNull(RiskSize.of(TrendSignal.of(bars(down), Exposure.FLAT)!!, 100_000.0, 1.0, 150))
+        // Below the warning line there is no distance left to size against.
+        val dip = rising(150) + listOf(240.0, 235.0, 230.0)
+        assertNull(RiskSize.of(TrendSignal.of(bars(dip), Exposure.LONG)!!, 100_000.0, 1.0, 150))
+    }
 }

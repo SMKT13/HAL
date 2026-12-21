@@ -70,6 +70,8 @@ One rule, on HAL's daily closes: long while the 20-day EMA is above the 50-day E
 
 Since 1.9.1 a "Trend signal" alert fires once when the book is against the trend, when a flat book can re-enter after a fresh up-cross (within 5 days), and when a long closes under the warning line; it reaches the phone when Phone alerts is on.
 
+Since 1.10.0 the card sizes a trade: set your capital and risk % (default 1%), and it shows the shares that keep a fall to the warning line within that risk and what one futures lot would risk.
+
 ## Building
 
 Requirements: JDK 17+ and the Android SDK (compileSdk 37.2).

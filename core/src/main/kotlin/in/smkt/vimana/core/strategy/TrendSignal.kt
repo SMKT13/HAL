@@ -136,6 +136,42 @@ data class TrendSignal(
     }
 }
 
+/**
+ * How much HAL to hold so that a fall from the close to the warning line costs about [riskPct]% of [capital].
+ * Only while the trend is up (there is no long entry otherwise). Shares are rounded down, so the risk never exceeds
+ * the target; whole lots are rounded down too, and [oneLotPct] shows what a single lot would risk.
+ */
+data class RiskSize(
+    val capital: Double,
+    val riskPct: Double,
+    val budget: Double,
+    val stop: Double,
+    val distance: Double,
+    val shares: Long,
+    val lotSize: Int?,
+    val lots: Long?,
+    val perLot: Double?,
+    val oneLotPct: Double?,
+) {
+    companion object {
+        const val DEFAULT_RISK_PCT = 1.0
+        const val MAX_RISK_PCT = 5.0
+        private const val PCT = 100.0
+
+        fun of(s: TrendSignal, capital: Double, riskPct: Double, lotSize: Int?): RiskSize? {
+            val stop = s.warningLine?.takeIf { s.trendUp && it < s.close }
+            if (stop == null || capital <= 0 || riskPct <= 0) return null
+            val distance = s.close - stop
+            val budget = capital * riskPct / PCT
+            val shares = kotlin.math.floor(budget / distance).toLong()
+            val lot = lotSize?.takeIf { it > 0 }
+            val perLot = lot?.let { it * distance }
+            return RiskSize(capital, riskPct, budget, stop, distance, shares, lot, lot?.let { shares / it }, perLot,
+                perLot?.let { it / capital * PCT })
+        }
+    }
+}
+
 /** One phone alert from a [TrendSignal]: [key] makes it fire once per trend change and position direction. */
 data class TrendAlert(val key: String, val title: String, val body: String)
 

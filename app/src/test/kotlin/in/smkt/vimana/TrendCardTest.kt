@@ -58,4 +58,22 @@ class TrendCardTest {
         assertTrue(TrendView.headline(s).startsWith("Wait"))
         assertTrue(TrendView.reason(s).contains("below the 50-day"))
     }
+
+    @Test fun sizingLineShowsSharesAndWhatOneLotRisks() {
+        // Close 5595, warning line 5577: 18 rupees a share. ₹10 lakh at 1% = ₹10,000 → 555 shares; a lot of 150 risks ₹2,700.
+        val s = TrendSignal.of(bars(up), Exposure.FLAT)!!
+        val sizing = `in`.smkt.vimana.ui.portfolio.Sizing(1_000_000.0, 1.0, 150)
+        rule.setContent { MaterialTheme { Column { TrendCard(s, null, false, sizing) } } }
+        rule.onNodeWithText("about 555 shares", substring = true).assertExists()
+        rule.onNodeWithText("One lot (150) risks ₹2,700, 0.3% of capital, so up to 3 lots fits.", substring = true).assertExists()
+        rule.onNodeWithText("Change capital or risk").assertExists()
+    }
+
+    @Test fun withoutCapitalTheCardOffersToSetIt() {
+        val s = TrendSignal.of(bars(down), Exposure.FLAT)!!
+        rule.setContent { MaterialTheme { Column { TrendCard(s, null, false) } } }
+        rule.onNodeWithText("Set your capital to size a trade").assertExists()
+        assertEquals("No size while the trend is down: the rule has no long entry.",
+            TrendView.size(s, null, capitalSet = true))
+    }
 }

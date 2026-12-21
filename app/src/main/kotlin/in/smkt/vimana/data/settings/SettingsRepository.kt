@@ -38,11 +38,17 @@ data class AppSettings(
     val signalCostPaise: Long = 0,
     /** Slippage assumed per side when scoring ideas, in ticks (0.05 each). Default 1; 0 = none. */
     val slippageTicks: Int = DEFAULT_SLIPPAGE_TICKS,
+    /** Trading capital in paise for position sizing on the Exit and re-entry card; null = not set. */
+    val tradingCapitalPaise: Long? = null,
+    /** Risk per trade for that sizing, in basis points of capital (100 = 1%). */
+    val riskPerTradeBps: Int = DEFAULT_RISK_BPS,
     /** NSE F&O trading holidays from the broker; null until first fetched. */
     val holidays: Map<LocalDate, String>? = null,
 )
 
 const val DEFAULT_SLIPPAGE_TICKS = 1
+const val DEFAULT_RISK_BPS = 100
+const val MAX_RISK_BPS = 500
 const val MAX_SLIPPAGE_TICKS = 20
 
 const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
@@ -69,6 +75,8 @@ class SettingsRepository(private val context: Context) {
         val signalCost = androidx.datastore.preferences.core.longPreferencesKey("signal_cost_paise")
         val slippage = androidx.datastore.preferences.core.intPreferencesKey("slippage_ticks")
         val holidays = stringPreferencesKey("nse_holidays")
+        val capital = androidx.datastore.preferences.core.longPreferencesKey("trading_capital_paise")
+        val riskBps = androidx.datastore.preferences.core.intPreferencesKey("risk_per_trade_bps")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -90,6 +98,8 @@ class SettingsRepository(private val context: Context) {
             signalCostPaise = p[K.signalCost]?.coerceAtLeast(0) ?: 0,
             slippageTicks = p[K.slippage]?.coerceIn(0, MAX_SLIPPAGE_TICKS) ?: DEFAULT_SLIPPAGE_TICKS,
             holidays = p[K.holidays]?.let(::decodeHolidays),
+            tradingCapitalPaise = p[K.capital]?.takeIf { it > 0 },
+            riskPerTradeBps = p[K.riskBps]?.coerceIn(1, MAX_RISK_BPS) ?: DEFAULT_RISK_BPS,
         )
     }
 
@@ -115,6 +125,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSlippageTicks(ticks: Int) = context.dataStore.edit { it[K.slippage] = ticks.coerceIn(0, MAX_SLIPPAGE_TICKS) }
     suspend fun setRecoveryTarget(epochDay: Long?) = context.dataStore.edit {
         if (epochDay == null) it.remove(K.target) else it[K.target] = epochDay
+    }
+    /** Null or a non-positive amount clears the capital; risk is kept between 0.01% and 5%. */
+    suspend fun setSizing(capitalPaise: Long?, riskBps: Int) = context.dataStore.edit {
+        if (capitalPaise == null || capitalPaise <= 0) it.remove(K.capital) else it[K.capital] = capitalPaise
+        it[K.riskBps] = riskBps.coerceIn(1, MAX_RISK_BPS)
     }
     suspend fun setPhoneAlerts(v: Boolean) = context.dataStore.edit { it[K.phoneAlerts] = v }
     suspend fun setWidgetShowsMine(v: Boolean) = context.dataStore.edit { it[K.widgetMine] = v }

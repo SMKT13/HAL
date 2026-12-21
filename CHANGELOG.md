@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.0 (2026-12-21): position size for a set risk
+- Exit and re-entry card: set your trading capital and risk per trade (default 1%) with "Set your capital to size a trade". While HAL's trend is up, the card shows how many shares keep a fall from the close to the warning line within that risk, what one futures lot would risk in rupees and as % of capital, and how many whole lots fit (or that one lot is over the budget). Shares and lots are rounded down. With the trend down, or HAL already under the warning line, it says why there is no size.
+- Capital and risk are saved on the phone and in encrypted backups. Restoring an older backup clears the capital and sets risk back to 1%. Risk is limited to 0.01% to 5%.
+- No change to trades, P&L, or database version.
+
 ## 1.9.1 (2026-12-21): alert when the exit and re-entry signal changes
 - Alerts now include a "Trend signal" when your open HAL book is against the trend (exit a long when the 20-day average closes below the 50-day, exit a short when it closes above), when you have no HAL position and the trend turned up in the last 5 days (re-entry allowed), and when a long closes under the warning line. Each fires once per trend change and position direction, so it doesn't repeat every refresh. It comes as a phone notification when Phone alerts is on in Settings, and always in the Alerts list.
 - Alerts list: price alerts are tagged "Price alert"; they were tagged "News".

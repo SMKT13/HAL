@@ -49,6 +49,16 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Capital and risk % for sizing on the Exit and re-entry card. */
+    val settings: StateFlow<`in`.smkt.vimana.data.settings.AppSettings> = c.settings.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), `in`.smkt.vimana.data.settings.AppSettings())
+
+    /** HAL lot size from the latest Upstox option chain; null until one is stored. */
+    val lotSize: StateFlow<Int?> = c.database.market().observeLotSize(MarketKeys.UNDERLYING)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setSizing(capital: Paise?, riskBps: Int) = write("Sizing saved") { c.settings.setSizing(capital?.value, riskBps) }
+
     val plans: StateFlow<PlansState?> = c.plans.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
