@@ -94,6 +94,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
     val spot by vm.spot.collectAsStateWithLifecycle()
     val benchmark by vm.benchmark.collectAsStateWithLifecycle()
     val idea by vm.idea.collectAsStateWithLifecycle()
+    val trend by vm.trend.collectAsStateWithLifecycle()
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
     var settingLoss by rememberSaveable { mutableStateOf(false) }
@@ -117,7 +118,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
                 liveLot = liveLot,
                 moves = moves,
                 events = st?.summary?.realisedEvents.orEmpty(),
-                top = TodayTop(spot, idea, onOpen, benchmark),
+                top = TodayTop(spot, idea, onOpen, benchmark, trend),
                 target = settings.recoveryTargetEpochDay?.let(LocalDate::ofEpochDay),
             )
         }
@@ -164,6 +165,7 @@ fun PlanContent(
         top?.let { t -> item { TickerTiles(t.spot, t.benchmark) { t.onOpen(Tab.ANALYSIS) } } }
         item { RecoveryHero(r, recovery, target) }
         item { ActionsCard(r.actions) }
+        top?.trend?.let { s -> item { TodayTrendCard(s) { top.onOpen(Tab.PORTFOLIO) } } }
         top?.let { t -> item { TodayIdeaCard(t.idea) { t.onOpen(Tab.SIGNALS) } } }
         item { TodayCard(r, onEditCap) }
         if (recovery != null) item {
@@ -363,4 +365,7 @@ internal fun Num(label: String, value: String, modifier: Modifier, decimal: Bool
 
 
 /** Today-only rows above the plan cards: HAL price and today's idea, each opening its tab. */
-class TodayTop(val spot: QuoteEntity?, val idea: TodayIdea?, val onOpen: (Tab) -> Unit, val benchmark: QuoteEntity? = null)
+class TodayTop(
+    val spot: QuoteEntity?, val idea: TodayIdea?, val onOpen: (Tab) -> Unit, val benchmark: QuoteEntity? = null,
+    val trend: `in`.smkt.vimana.core.strategy.TrendSignal? = null,
+)

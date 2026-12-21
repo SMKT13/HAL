@@ -90,6 +90,9 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
     val plans by vm.plans.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
     val trend by vm.trend.collectAsStateWithLifecycle()
+    val appSettings by vm.settings.collectAsStateWithLifecycle()
+    val lotSize by vm.lotSize.collectAsStateWithLifecycle()
+    var sizingOpen by rememberSaveable { mutableStateOf(false) }
     var planning by rememberSaveable { mutableStateOf(false) }
     var exiting by remember { mutableStateOf<PlanView?>(null) }
     var noting by remember { mutableStateOf<PlanView?>(null) }
@@ -124,7 +127,11 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                         PortfolioSection.POSITIONS -> {
                             item { SummaryCard(p) }
                             item { LegsCard(p) }
-                            item { TrendCard(trend, p.netDelta, TrendView.exposure(p).second) }
+                            item {
+                                TrendCard(trend, p.netDelta, TrendView.exposure(p).second,
+                                    Sizing(appSettings.tradingCapitalPaise?.let { Paise(it).rupees }, appSettings.riskPerTradeBps / 100.0, lotSize),
+                                    onEditSizing = { sizingOpen = true })
+                            }
                             if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
                             item {
                                 PositionsCard(p, plans?.plans.orEmpty(), PositionActions(
@@ -184,6 +191,9 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 
+    if (sizingOpen) SizingDialog(appSettings.tradingCapitalPaise?.let(::Paise), appSettings.riskPerTradeBps, onDismiss = { sizingOpen = false }) { c, b ->
+        vm.setSizing(c, b); sizingOpen = false
+    }
     if (adding) TransactionDialog(onDismiss = { adding = false }, onSave = { d, _ -> vm.add(d).also { if (it.isEmpty()) adding = false } })
     prefill?.let { (title, draft) ->
         TransactionDialog(onDismiss = { prefill = null }, onSave = { d, _ -> vm.add(d).also { if (it.isEmpty()) prefill = null } },

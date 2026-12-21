@@ -1,6 +1,21 @@
 package `in`.smkt.vimana.ui.portfolio
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.strategy.RiskSize
+import `in`.smkt.vimana.data.settings.MAX_RISK_BPS
+import `in`.smkt.vimana.ui.plan.Num
+import java.util.Locale
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +38,10 @@ import `in`.smkt.vimana.ui.theme.NumberStyle
  * places or closes anything, and it uses daily closes, so it changes at most once a day.
  */
 @Composable
-internal fun TrendCard(s: TrendSignal?, netDelta: Double?, partial: Boolean) {
+internal fun TrendCard(
+    s: TrendSignal?, netDelta: Double?, partial: Boolean,
+    sizing: Sizing = Sizing(null, RiskSize.DEFAULT_RISK_PCT, null), onEditSizing: () -> Unit = {},
+) {
     if (s == null) return
     val colors = LocalVimanaColors.current
     val tone: Color = when (s.action) {
@@ -44,9 +62,47 @@ internal fun TrendCard(s: TrendSignal?, netDelta: Double?, partial: Boolean) {
             Text(it, style = MaterialTheme.typography.bodyMedium,
                 color = if (s.belowWarning) colors.warning else MaterialTheme.colorScheme.onSurface)
         }
+        HorizontalDivider(color = colors.cardBorder)
+        val r = sizing.capital?.let { RiskSize.of(s, it, sizing.riskPct, sizing.lotSize) }
+        val sizeText = TrendView.size(s, r, sizing.capital != null)
+        if (sizeText != null) Text(sizeText, style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = onEditSizing, contentPadding = PaddingValues(0.dp)) {
+            Text(if (sizing.capital == null) "Set your capital to size a trade" else "Change capital or risk")
+        }
         s.history?.let { Note(TrendView.history(it)) }
         if (partial) Note("An option leg has no delta yet (no IV in the chain), so only futures and shares set the direction.")
         Note("Rule: long while HAL's 20-day EMA is above its 50-day EMA, on daily closes. " +
             "It was the steadiest of 7 rules tested on HAL 2019-2026. Analysis only, not advice.")
     }
+}
+
+/** Capital in rupees (null = not set), risk % per trade and the HAL lot size, for the sizing line. */
+internal data class Sizing(val capital: Double?, val riskPct: Double, val lotSize: Int?)
+
+/** Capital and risk % for the sizing line. Saved on the phone and in backups; nothing else uses them. */
+@Composable
+internal fun SizingDialog(capital: Paise?, riskBps: Int, onDismiss: () -> Unit, onSave: (Paise?, Int) -> Unit) {
+    var cap by rememberSaveable { mutableStateOf(capital?.let { (it.value / 100).toString() } ?: "") }
+    var risk by rememberSaveable { mutableStateOf(String.format(Locale.ROOT, "%.2f", riskBps / 100.0).trimEnd('0').trimEnd('.')) }
+    val capP = runCatching { Paise.of(cap.trim()) }.getOrNull()?.takeIf { it.value > 0 }
+    val bps = risk.trim().toDoubleOrNull()?.let { Math.round(it * 100).toInt() }?.takeIf { it in 1..MAX_RISK_BPS }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Position size") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("The card works out how many shares or lots keep a fall to the warning line within this share of your capital.")
+                Num("Trading capital ₹", cap, Modifier.fillMaxWidth()) { cap = it }
+                Num("Risk per trade %", risk, Modifier.fillMaxWidth()) { risk = it }
+                if (bps == null) Text("Risk must be between 0.01% and 5%.", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(capP, bps!!) }, enabled = capP != null && bps != null) { Text("Save") } },
+        dismissButton = {
+            Row {
+                if (capital != null) TextButton(onClick = { onSave(null, bps ?: riskBps) }) { Text("Clear") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }

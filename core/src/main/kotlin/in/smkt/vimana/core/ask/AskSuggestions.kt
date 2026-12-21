@@ -18,7 +18,7 @@ object AskSuggestions {
     const val MAX = 6
 
     fun starters(f: AskFacts): List<String> = buildList {
-        if (f.hasPositions) { add(OPEN_PNL); add(FALL_5) }
+        if (f.hasPositions) { add(OPEN_PNL); add(EXIT) }
         if (f.hasHedge) add(HEDGE)
         if (f.lossLeft) add(RECOVERY)
         if (f.hasPlans) add(PLANS)
@@ -41,7 +41,7 @@ object AskSuggestions {
     }
 
     private fun ownData(q: String, f: AskFacts) = when (q) {
-        OPEN_PNL, FALL_5, FALL_10, RISE_5, BREAKEVEN -> f.hasPositions
+        OPEN_PNL, FALL_5, FALL_10, RISE_5, BREAKEVEN, EXIT -> f.hasPositions
         HEDGE -> f.hasHedge
         RECOVERY -> f.lossLeft
         PLANS -> f.hasPlans
@@ -51,6 +51,7 @@ object AskSuggestions {
 
     const val OPEN_PNL = "What is my open P&L?"
     const val FALL_5 = "What if HAL falls 5%?"
+    const val EXIT = "Should I exit or re-enter HAL now?"
     const val FALL_10 = "What if HAL falls 10%?"
     const val RISE_5 = "What if HAL rises 5%?"
     const val BREAKEVEN = "What is my break-even and max loss?"
@@ -75,10 +76,11 @@ object AskSuggestions {
         Topic.FUNDAMENTALS to listOf(NEWS, OUTLOOK),
         Topic.NEWS to listOf(OUTLOOK, VALUATION),
         Topic.HISTORY to listOf(BETA, FALLS, OUTLOOK),
-        Topic.PORTFOLIO to listOf(BREAKEVEN, FALL_5, HEDGE, RECOVERY),
+        Topic.PORTFOLIO to listOf(EXIT, BREAKEVEN, FALL_5, HEDGE, RECOVERY),
         Topic.HEDGE to listOf(FALL_10, BREAKEVEN),
         Topic.STRESS to listOf(RISE_5, FALL_10, HEDGE),
         Topic.RECOVERY to listOf(OPEN_PNL, PLANS),
         Topic.PLANS to listOf(RECOVERY, OPEN_PNL),
+        Topic.TREND to listOf(FALL_5, HEDGE, OPEN_PNL),
     )
 }

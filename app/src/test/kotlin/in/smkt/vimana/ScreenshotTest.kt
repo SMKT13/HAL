@@ -272,6 +272,7 @@ class ScreenshotTest {
     // 1.9.0: exit and re-entry signal on Portfolio.
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
     @Test fun portfolioTrendNarrowDark() = render(ThemeMode.DARK, "portfolio-trend-320-dark", "Portfolio", scrollTo = "Exit and re-entry",
+        extra = { it.settings.setSizing(1_000_000_00, 100) },
         thenScrollTo = "Rule: long while")
     @Config(qualifiers = "w393dp-h1800dp-xxhdpi")
     @Test fun portfolioTrendLight() = render(ThemeMode.LIGHT, "portfolio-trend-light", "Portfolio", scrollTo = "Exit and re-entry",

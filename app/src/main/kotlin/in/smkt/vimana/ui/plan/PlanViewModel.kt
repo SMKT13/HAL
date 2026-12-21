@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import `in`.smkt.vimana.core.analysis.MoveRanges
+import `in`.smkt.vimana.ui.portfolio.trendSignal
 import `in`.smkt.vimana.core.analysis.PriceHistory
 import `in`.smkt.vimana.data.db.toCore
 import `in`.smkt.vimana.core.market.MarketKeys
@@ -34,6 +35,10 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
     val moves: StateFlow<MoveRanges?> = c.database.market().observeCandles(MarketKeys.SPOT, "1d")
         .map { rows -> PriceHistory.of(rows.map { it.toCore() }, IST)?.let(MoveRanges::of) }
         .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The Exit and re-entry signal, shown as one line on Today. Read only. */
+    val trend: StateFlow<`in`.smkt.vimana.core.strategy.TrendSignal?> = c.trendSignal()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Latest stored HAL spot quote, for the price row on Today. Read only; Today never refreshes on its own. */

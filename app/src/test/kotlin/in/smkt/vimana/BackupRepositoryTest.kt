@@ -106,6 +106,19 @@ class BackupRepositoryTest {
         assertEquals(null, s.settings.first().recoveryTargetEpochDay)
     }
 
+    @Test fun sizingSettingsRoundTripThroughABackup() = runTest {
+        val s = SettingsRepository(ApplicationProvider.getApplicationContext())
+        s.setSizing(1_000_000_00, 150) // ₹10 lakh, 1.5%
+        portfolio.import(csv)
+        val file = backup.export(pw, "test")
+        s.setSizing(null, 100)
+        backup.restore(backup.read(file, pw).second)
+        assertEquals(1_000_000_00L, s.settings.first().tradingCapitalPaise)
+        assertEquals(150, s.settings.first().riskPerTradeBps)
+        s.setSizing(5L, 9_999)
+        assertEquals("risk is capped at 5%", 500, s.settings.first().riskPerTradeBps)
+    }
+
     @Test fun settingsFailingAfterTheRecordsSaySoInsteadOfNothingChanged() = runTest {
         portfolio.import(csv)
         val file = backup.export(pw, "test")

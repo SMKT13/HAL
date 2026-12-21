@@ -41,4 +41,11 @@ class AskEngineTest {
         assertFalse("portfolio" in p.lowercase())
         assertTrue(p.endsWith("QUESTION: Outlook?"))
     }
+
+    @Test fun exitAndReEntryQuestionsReachThePrivateTrendTopic() {
+        listOf("Should I exit HAL now?", "When to re-enter HAL?", "How many shares should I buy for my position size?").forEach { q ->
+            kotlin.test.assertTrue(Topic.TREND in AskEngine.topicsFor(q, AskMode.STANDARD), q)
+        }
+        kotlin.test.assertTrue(Topic.TREND.private, "it says which way you hold, so it needs consent before Gemini")
+    }
 }
