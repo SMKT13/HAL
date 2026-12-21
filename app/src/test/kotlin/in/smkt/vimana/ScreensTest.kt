@@ -64,9 +64,14 @@ class ScreensTest {
         }
         rule.setContent { VimanaTheme(ThemeMode.AMOLED) { VimanaUi(vimanaViewModelFactory(container)) } }
     }
-    /** Destroys the activity first, so its view models stop reading before the database closes. */
+    /**
+     * Destroys the activity, lets the work it started finish, then closes the database. Work still running from the
+     * destroyed screen (a cancelled flow mid-query on Dispatchers.Default, "mark all read" on leaving Alerts) used to hit
+     * a closed or reset database and fail the next test (seen in 1.9.1 and 1.12.1).
+     */
     @After fun tearDown() {
         rule.activityRule.scenario.close()
+        settleAfterScreenClosed()
         db.close()
     }
 

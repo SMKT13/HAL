@@ -157,7 +157,7 @@ private fun dailyFlow(db: VimanaDatabase): Flow<DailyData> {
         // Worked out here, once per change of stored bars, not in the screen's combine, which runs on every live quote.
         val studies = history?.let { MoveRanges.of(it) to EventStudy.of(it) }
         DailyData(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() }, history, versus, studies,
-            PriceHistory.adjustedBars(core, IST))
+            `in`.smkt.vimana.core.analysis.splitAdjustedBars(core, IST))
     }
 }
 

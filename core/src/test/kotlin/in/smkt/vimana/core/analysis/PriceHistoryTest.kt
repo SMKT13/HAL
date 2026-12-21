@@ -131,7 +131,7 @@ class PriceHistoryTest {
         // Unadjusted: about 4,000 before the ex-date, about 2,000 from it.
         val raw = days.map { candle(it, if (it.isBefore(ex)) 4000.0 else 2000.0) }
         assertNull(PriceHistory.of(raw, ist), "a year is still needed for the history card")
-        val bars = PriceHistory.adjustedBars(raw, ist)
+        val bars = `in`.smkt.vimana.core.analysis.splitAdjustedBars(raw, ist)
         assertEquals(60, bars.size)
         assertEquals(2000.0, bars.first().close, 1e-9)
         assertNotNull(`in`.smkt.vimana.core.strategy.TrendSignal.of(bars, `in`.smkt.vimana.core.strategy.TrendSignal.Exposure.FLAT))

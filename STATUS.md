@@ -7,9 +7,9 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.12.0 (versionCode 65) |
+| Version | 1.12.1 (versionCode 66) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
-| Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.6.0, compileSdk 37.2, targetSdk 36, minSdk 24 |
+| Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
 
 ## Stage progress
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-21, 1.12.1 (review fixes, dependency updates): `:core:test` 343 passed on Gradle 9.9.4 and JUnit 6.1.3 (new: split-adjusted bars with no one-year minimum give a trend signal); `:app:testDebugUnitTest` 248 run, 52 skipped, 0 failures, run twice with --rerun-tasks (new: Ask trend wording with the portfolio not loaded, Indian share grouping); before the test teardown fix one run failed in ScreensTest with "Illegal connection pointer" from "mark all read" after the activity closed, and earlier PortfolioRepositoryTest failed on a closed database; `detekt` passes after splitting one function out of PriceHistory and wrapping a long line; `:app:lintRelease` 0 errors, 2 warnings (targetSdk 36, SQLCipher 4.22.0 available; both left for a device test); release APK versionCode 66 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-21, 1.12.0 (app reorganised: Today 5 cards with folded Recovery details, Portfolio Risk "Size a trade", Market and Ideas pages, Alerts price alerts page, Settings "Your rules"; display only): `:core:test` 342 passed; `:app:testDebugUnitTest` 247 run, 52 skipped, 0 failures after fixes (new ScreensTest cases: Market pages, Ideas pages, Today cards moved, Alerts pages, Your rules; TrendCardTest: sizing note on Positions; the new Your rules test failed in full runs and on CI because it expected risk 1.00% while BackupRepositoryTest leaves 5% in the shared settings store; it now checks the rows, not that value); `detekt` failed on 4 findings (complexity in AnalysisScreen, file names, a long line, too many functions in SignalsScreen.kt), fixed by splitting the page builders into their own functions and files, passes; `:app:lintRelease` 0 errors, 6 old warnings; 14 screenshots checked by eye; release APK versionCode 65 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-21, 1.11.0 (signal on Today and in Ask; display only): `:core:test` 342 passed (AskEngineTest: exit, re-enter and position-size questions reach the private TREND topic; AskSuggestionsTest updated for the new starter); `:app:testDebugUnitTest` 239 run, 50 skipped, 0 failures (new AskTrendTest 2: Ask lines and flat book, Today card opens Portfolio); `detekt` failed on 2 findings (return count, too many functions in TodayParts.kt), fixed by moving the card to its own file, passes; `:app:lintRelease` 0 errors, 6 old warnings; Today screenshot at 320dp checked by eye; release APK versionCode 64 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-21, 1.10.0 (position size for a set risk on the Exit and re-entry card; capital and risk % in settings and backups): `:core:test` 341 passed (new RiskSize cases: shares and lots rounded down, one lot over budget, no size in a downtrend or under the warning line); `:app:testDebugUnitTest` 237 run, 50 skipped, 0 failures (new TrendCardTest cases for the sizing line and the set-capital button, BackupRepositoryTest round trip and 5% cap); `detekt` failed on 5 findings in the new code (function count, long line, return count, complex condition, magic number), fixed and passes; `:app:lintRelease` 0 errors, 6 old warnings; release APK versionCode 63 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
@@ -88,6 +89,9 @@ Single authoritative status. Updated after each increment.
 - Backup and restore on the phone (file picker on HyperOS).
 
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
+
+## Code review (2026-12-21, 1.12.0), fixed in 1.12.1
+No high or medium defects; nothing in accounting, stored data or privacy. Low: (1) trend signal waited for 250 stored days though the rule needs 51 and Ask said 51; (2) Ask said "No HAL position" when the portfolio had not loaded; (3) share counts in western grouping; (4) capital dialog gave no reason for a greyed-out Save; (5) risk % shown with the phone's decimal format; (6) lint: mutable list in Compose state, unused icon; (7) six Dependabot updates open since 18 Dec; (8) an order-dependent test failure from screen work outliving the test database. All fixed. Left open on purpose: SQLCipher 4.22.0 and targetSdk 37 (need a test on the phone; unit tests do not run SQLCipher), branch protection and Dependabot alerts (GitHub settings, owner only).
 
 ## Code review (2026-12-18, 1.7.4), fixed in 1.7.5
 The owner asked for a full review of the code and repo and for every bug found to be fixed. No high-severity findings; no accounting or stored-data defects. Each fix has a regression test; the tests for 1, 2 and 3 were also run against the 1.7.4 code and failed there, as expected:

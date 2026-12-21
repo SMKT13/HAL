@@ -1,7 +1,7 @@
 package `in`.smkt.vimana.ui.portfolio
 
 import `in`.smkt.vimana.AppContainer
-import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.analysis.splitAdjustedBars
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.data.IST
@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.map
  * direction. Recomputed only when the bars or the direction change, off the main thread. Portfolio and Today share it.
  */
 internal fun AppContainer.trendSignal(): Flow<TrendSignal?> = combine(
-    database.market().observeCandles(MarketKeys.SPOT, "1d").map { rows -> PriceHistory.adjustedBars(rows.map { it.toCore() }, IST) }.distinctUntilChanged(),
+    database.market().observeCandles(MarketKeys.SPOT, "1d").map { rows -> splitAdjustedBars(rows.map { it.toCore() }, IST) }
+        .distinctUntilChanged(),
     portfolio.state.map { TrendView.exposure(it).first }.distinctUntilChanged(),
 ) { bars, exposure -> TrendSignal.of(bars, exposure) }
     .flowOn(Dispatchers.Default)

@@ -93,7 +93,7 @@ class AppContainer(
     val alerts by lazy {
         AlertRepository(app, database, plans, trend = {
             // Same bars as the card (split-adjusted, no one-year minimum): the rule needs 51 daily closes.
-            val bars = `in`.smkt.vimana.core.analysis.PriceHistory.adjustedBars(
+            val bars = `in`.smkt.vimana.core.analysis.splitAdjustedBars(
                 database.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").first().map { it.toCore() }, IST)
             TrendSignal.of(bars, TrendView.exposure(portfolio.state.first()).first)
         }) { settings.settings.first().phoneAlerts }

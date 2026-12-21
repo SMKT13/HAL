@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.1 (2026-12-21): fixes from the full code and repo review
+- Exit and re-entry signal (Portfolio, Today, alerts and Ask) now needs only the 51 daily closes the rule uses. It used to wait for about a year of stored prices (the history card's minimum), while Ask said 51 were enough.
+- Ask: when the portfolio has not loaded yet, the trend answer says so instead of saying you have no HAL position.
+- Size a trade: share counts use Indian grouping (1,23,456); the capital dialog says why Save is greyed out; Settings shows risk as "1%" or "1.5%" like the dialog, whatever the phone's language.
+- New trade plan form keeps its fields in an immutable list (Android lint warning); an unused icon is removed.
+- Libraries: AndroidX Core 1.20.0, Activity Compose 1.13.1, JUnit 6.1.3 (tests only), Gradle 9.9.4; CI actions checkout 7.0.1, setup-java 6.3.0, setup-gradle 6.5.0, upload-artifact 7.0.2 (the six open Dependabot updates).
+- Tests: UI tests now let a closed screen's background work finish before closing their database. That work used to fail the next test now and then ("uncaught exceptions before the test started").
+- No change to any calculation, stored data or database version.
+
 ## 1.12.0 (2026-12-21): the app reorganised, one job per tab
 - Same five tabs and every feature; cards moved to where they are used, and nothing is shown twice.
 - Today: 9 cards become 5. "This month" and the full "Loss recovery" card are now one folded "Recovery details" card under the hero (open until a lifetime loss is set). When the monthly cap is reached the hero says "Stop trading this month". "Explain with Ask Vimana" is now an "Ask about today" chip under the price tiles. Price zones moved to Market; Size check moved to Portfolio.

@@ -90,13 +90,6 @@ data class PriceHistory(
             return fromBars(bars, adjusted)
         }
 
-        /**
-         * One split-adjusted bar per date, with no minimum length: for rules that need far less than [MIN_SESSIONS], such
-         * as the 20/50-day trend signal (51 bars). [of] uses the same adjustment.
-         */
-        fun adjustedBars(daily: List<Candle>, zone: ZoneId, splits: List<Split> = HAL_SPLITS): List<DayBar> =
-            adjustForSplits(dayBars(daily, zone), splits).first
-
         /** Candles as one bar per date in [zone], oldest first; a later duplicate of a date wins. */
         fun dayBars(daily: List<Candle>, zone: ZoneId): List<DayBar> =
             daily.map { DayBar(it.time.atZone(zone).toLocalDate(), it.open, it.high, it.low, it.close, it.volume) }
@@ -234,3 +227,10 @@ internal fun sampleStdDev(xs: List<Double>): Double? {
     val mean = xs.average()
     return sqrt(xs.sumOf { (it - mean) * (it - mean) } / (xs.size - 1))
 }
+
+/**
+ * One split-adjusted bar per date, with no minimum length: for rules that need far less than [PriceHistory.MIN_SESSIONS],
+ * such as the 20/50-day trend signal (51 bars). [PriceHistory.of] uses the same adjustment.
+ */
+fun splitAdjustedBars(daily: List<Candle>, zone: ZoneId, splits: List<Split> = PriceHistory.HAL_SPLITS): List<DayBar> =
+    PriceHistory.adjustForSplits(PriceHistory.dayBars(daily, zone), splits).first
