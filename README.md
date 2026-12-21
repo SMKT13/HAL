@@ -64,6 +64,10 @@ Required columns: `date`, `type`, `side`, `quantity`, `price`; column order does
 
 Exit at stop-loss, T1 or T2. If T1 is reached and price falls back below T1 before T2, the exit is at T1. Each plan is evaluated as Compliant, Violation or Incomplete against the strategy version it was created under; a new version never applies retroactively.
 
+## Exit and re-entry (Portfolio)
+
+One rule, on HAL's daily closes: long while the 20-day EMA is above the 50-day EMA. The card on Portfolio > Positions reads your open HAL book's direction from net delta and says Hold, Exit, Re-entry allowed or Wait. While the trend is up it also shows a warning line 3 × ATR(22) under the highest close since the trend turned up; a close below it is a cue to cut leveraged size, not a change of signal. The card replays the rule on the stored prices against holding. It was the steadiest of 7 rules tested on HAL 2019-2026; past results are not a forecast. Analysis only.
+
 ## Building
 
 Requirements: JDK 17+ and the Android SDK (compileSdk 37.2).

@@ -89,6 +89,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
     val state by vm.state.collectAsStateWithLifecycle()
     val plans by vm.plans.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
+    val trend by vm.trend.collectAsStateWithLifecycle()
     var planning by rememberSaveable { mutableStateOf(false) }
     var exiting by remember { mutableStateOf<PlanView?>(null) }
     var noting by remember { mutableStateOf<PlanView?>(null) }
@@ -123,6 +124,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                         PortfolioSection.POSITIONS -> {
                             item { SummaryCard(p) }
                             item { LegsCard(p) }
+                            item { TrendCard(trend, p.netDelta, TrendView.exposure(p).second) }
                             if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
                             item {
                                 PositionsCard(p, plans?.plans.orEmpty(), PositionActions(

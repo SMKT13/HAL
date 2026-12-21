@@ -269,6 +269,13 @@ class ScreenshotTest {
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
     @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", scrollTo = "Is this pace realistic?", thenScrollTo = "With 1 lot",
         extra = { it.settings.setRecoveryTarget(LocalDate.now().plusMonths(6).toEpochDay()) })
+    // 1.9.0: exit and re-entry signal on Portfolio.
+    @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
+    @Test fun portfolioTrendNarrowDark() = render(ThemeMode.DARK, "portfolio-trend-320-dark", "Portfolio", scrollTo = "Exit and re-entry",
+        thenScrollTo = "Rule: long while")
+    @Config(qualifiers = "w393dp-h1800dp-xxhdpi")
+    @Test fun portfolioTrendLight() = render(ThemeMode.LIGHT, "portfolio-trend-light", "Portfolio", scrollTo = "Exit and re-entry",
+        thenScrollTo = "Rule: long while")
 
     @Config(qualifiers = "w320dp-h900dp-xxhdpi")
     @Test fun todayNarrowDark() = render(ThemeMode.DARK, "today-320-dark")
