@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.ui.signals
 
+import androidx.compose.foundation.layout.Column
+import `in`.smkt.vimana.ui.common.PillTabs
+
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.common.StatTile
 import `in`.smkt.vimana.ui.common.StatGrid
@@ -114,39 +117,36 @@ internal fun SignalsContent(
     manual: ManualUi? = null,
     pastDays: EventStudy? = null,
 ) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { IdeasHeader(briefing.calendar, Scorecard.of(s.ledger).trades, busy, msg, onUpdate) }
-        item { WindowsCard(briefing) }
-        s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
-        item { BriefingCard(s.briefing, s.contract?.label, s.issueStatus) }
-        item { InputsCard(s.inputs, briefing.calendar?.status == DayStatus.OPEN) }
-        pastDays?.let { p -> item(key = "past-days") { PastDaysCard(p) } }
-        ai?.let { a -> item(key = "ai-briefing") { AiBriefingCard(a) } }
-        val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()
-        s.ledger.filter { it.signal.issuedAt.atZone(IST).toLocalDate() == latestDay }.forEach { x ->
-            item(key = "card-${x.signal.id}") {
-                SignalCard(x, s.yours.firstOrNull { it.signal.id == x.signal.id }, s.takes[x.signal.id], costPaise, takes,
-                    s.events[x.signal.issuedAt.atZone(IST).toLocalDate()])
-            }
-        }
-        manual?.let { m -> item(key = "manual") { ManualCard(m) } }
-        item { DashboardCard(s.ledger, dashboard, s.events) }
-        item { CompareCard(s.ledger, dashboard) }
-        item { YourScorecard(s) }
-        item { LabCard(lab) }
-        item { CostCard(costPaise, onCost) }
-        if (s.ledger.isNotEmpty()) {
-            item { Text("Ledger", style = MaterialTheme.typography.titleMedium) }
-            item {
-                CsvExportButton("Export tracker (CSV)", "vimana-tracker-${LocalDate.now(IST)}.csv") {
-                    CsvExports.tracker(s.ledger)
+    var page by rememberSaveable { mutableStateOf(IdeasPage.TODAY) }
+    Column(Modifier.fillMaxSize()) {
+        PillTabs(IdeasPage.entries, page, { it.label }, { page = it }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (page) {
+                IdeasPage.TODAY -> todayPage(s, costPaise, busy, msg, onUpdate, takes, briefing, ai, pastDays)
+                IdeasPage.RECORD -> {
+                    item { DashboardCard(s.ledger, dashboard, s.events) }
+                    item { CompareCard(s.ledger, dashboard) }
+                    item { YourScorecard(s) }
+                    if (s.ledger.isNotEmpty()) {
+                        item { Text("Ledger", style = MaterialTheme.typography.titleMedium) }
+                        item {
+                            CsvExportButton("Export tracker (CSV)", "vimana-tracker-${LocalDate.now(IST)}.csv") {
+                                CsvExports.tracker(s.ledger)
+                            }
+                        }
+                        items(s.ledger, key = { it.signal.id }) { LedgerRow(it) }
+                    }
+                }
+                IdeasPage.TOOLS -> {
+                    manual?.let { m -> item(key = "manual") { ManualCard(m) } }
+                    item { LabCard(lab) }
+                    item { CostCard(costPaise, onCost) }
                 }
             }
-            items(s.ledger, key = { it.signal.id }) { LedgerRow(it) }
         }
     }
 }

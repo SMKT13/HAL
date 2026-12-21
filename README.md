@@ -9,13 +9,13 @@ Package `in.smkt.vimana` · minimum Android 7.0 (API 24) · signed release APKs.
 
 | Tab | Contents |
 |---|---|
-| **Today** (home) | HAL and NIFTY 50 tiles, the loss still to recover with a recovered bar, what would be left if you closed everything now, the pace for an optional target month, an optional monthly loss cap (off by default) as a bar, what needs attention now from your positions, plans and rules (each with a short tag), and today's idea from Ideas. Set or update your lifetime loss here. Analysis only: nothing is traded |
-| **Portfolio** | Positions, Risk, Plans and Journal sections. Summary tiles, how each leg is doing ranked by return, a 30-day mark-to-market line, expandable position cards (stop and target level bar, add, close, edit, remove), transaction entry, CSV import (duplicate-safe), FIFO or weighted-average accounting, hedge and stress, rollover, trade plans with compliance, Payoff screen with what-if sliders, and Journal (P&L calendar, mistake tags, trade history, ledger) |
-| **Market** | HAL spot with day and 52-week range bars, near futures, Nifty 50 and India VIX with live prices while open, price chart 1D to 5Y, daily assessment with floor pivots, technicals, F&O summary and the option chain (calls, strike, puts), fundamentals, defence peers and financials as tables, shareholding and news, in cards that fold |
-| **Ideas** | Paper signals (pre-market, live and post-market), AI briefings, your scorecard, dashboard and backtest lab. Paper only |
+| **Today** (home) | HAL and NIFTY 50 tiles with an "Ask about today" chip, the loss still to recover with a recovered bar, what would be left if you closed everything now, the pace for an optional target month and this month's loss against an optional cap (off by default), what needs attention now (each item with a short tag), the exit and re-entry signal, and today's idea. "Recovery details" (folded) holds this month, the target pace and its reality check, and the full recovery figures; set or update your lifetime loss there. Analysis only: nothing is traded |
+| **Portfolio** | Four pages. Positions: summary tiles, expandable position cards (level bar, add, close, edit, remove, alert, roll over), how each leg is doing, exit and re-entry. Risk: payoff and what-if, exposure, hedge, hedge finder, stress test, rollover and "Size a trade" (the trend rule's size for your capital and risk, and the loss at your stop). Plans: trade plans and performance. Journal: P&L calendar, 30-day mark-to-market, mistake tags, realised ledger and trade history. Transaction entry, CSV import (duplicate-safe) |
+| **Market** | Three pages. Price: HAL spot with day and 52-week range bars, chart 1D to 5Y, futures, Nifty 50 and India VIX, assessment with floor pivots, your price zones and price history. F&O: futures summary and the option chain. Company: fundamentals, financials, defence peers, shareholding and news |
+| **Ideas** | Three pages. Today: briefing windows, live or post-market briefing, the pre-market briefing and its ideas, AI briefing, briefing inputs and what followed similar days. Track record: dashboard, pre vs live vs post, your scorecard and the ledger. Tools: your own ideas, backtest lab and charges. Paper only |
 | **Ask** | Questions answered from data stored in the app, with suggested questions and follow-ups; Standard and Deep Research modes; optional Gemini |
 
-Header: Notifications and Settings. A home screen widget shows the HAL price and the day's change; your P&L appears on it only if you turn that on in Settings.
+Header: Alerts (inbox, and the price alerts you set) and Settings ("Your rules" gathers the monthly loss cap, target month, capital, risk per trade and cost method). A home screen widget shows the HAL price and the day's change; your P&L appears on it only if you turn that on in Settings.
 
 Look (since 1.7.0): the HAL Equity Desk style, in Dark (default), Light or AMOLED. Fonts are bundled: DM Sans, Plus Jakarta Sans and IBM Plex Mono, all under the SIL Open Font License 1.1 (texts in `app/src/main/assets/licenses/fonts-OFL.txt`). On tablets the tabs move to a sidebar.
 
@@ -56,7 +56,7 @@ Required columns: `date`, `type`, `side`, `quantity`, `price`; column order does
 - Transactions are never edited or deleted silently: a wrong entry is *voided* with a reason and kept in the audit log.
 - **Edit** a trade (tap a position, or Edit in Trade history): the original is voided with your reason and the corrected trade takes its place, keeping its position among that day's trades. Expiry settlements can't be edited; void and settle again.
 - **Remove position** voids only the trades of the current open position (since the contract was last flat). Earlier completed positions on the same contract, and their realised P&L, are never touched. If the open position already includes a partial close, those trades are listed and you must confirm them.
-- **Lifetime loss** (Today > Loss recovery): enter your net loss so far that is *not* already recorded here as trades. Editing keeps the original date unless you change it; the app warns if realised entries dated earlier might be counted twice.
+- **Lifetime loss** (Today > Recovery details): enter your net loss so far that is *not* already recorded here as trades. Editing keeps the original date unless you change it; the app warns if realised entries dated earlier might be counted twice.
 - Changing between FIFO and weighted average recalculates reports; stored transactions are unchanged.
 - Trades are never classified as intraday automatically.
 

@@ -1,6 +1,13 @@
 package `in`.smkt.vimana.ui.plan
 
 import androidx.compose.material3.HorizontalDivider
+import android.content.Context
+import androidx.compose.material3.AssistChip
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
+import `in`.smkt.vimana.ui.common.LocalSectionCollapse
+import `in`.smkt.vimana.ui.common.SectionCollapse
 import `in`.smkt.vimana.core.planning.ActionKind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,6 +105,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
     var settingLoss by rememberSaveable { mutableStateOf(false) }
+    val details = rememberDetailsFold()
     // Loss recovery lives here now (moved from Portfolio); its data and edits still go through the portfolio repository.
     val pvm: PortfolioViewModel = viewModel(factory = factory)
     val portfolio by pvm.state.collectAsStateWithLifecycle()
@@ -120,6 +128,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
                 events = st?.summary?.realisedEvents.orEmpty(),
                 top = TodayTop(spot, idea, onOpen, benchmark, trend),
                 target = settings.recoveryTargetEpochDay?.let(LocalDate::ofEpochDay),
+                details = details,
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -156,6 +165,7 @@ fun PlanContent(
     moves: MoveRanges? = null,
     top: TodayTop? = null,
     target: LocalDate? = null,
+    details: SectionCollapse = SectionCollapse(false) {},
 ) {
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -163,25 +173,60 @@ fun PlanContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         top?.let { t -> item { TickerTiles(t.spot, t.benchmark) { t.onOpen(Tab.ANALYSIS) } } }
+        item { AskChip(onExplain) }
         item { RecoveryHero(r, recovery, target) }
         item { ActionsCard(r.actions) }
         top?.trend?.let { s -> item { TodayTrendCard(s) { top.onOpen(Tab.PORTFOLIO) } } }
         top?.let { t -> item { TodayIdeaCard(t.idea) { t.onOpen(Tab.SIGNALS) } } }
-        item { TodayCard(r, onEditCap) }
-        if (recovery != null) item {
-            RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false, events = events) { PaceRows(r, onEditTarget, liveLot, moves) }
-        }
-        item { ZonesCard(r) }
-        item { SizeCheckCard(liveLot) }
+        // One folded card holds what used to be three: this month's cap, the target pace and the full recovery figures.
         item {
-            OutlinedButton(onClick = onExplain, modifier = Modifier.fillMaxWidth()) { Text("Explain with Ask Vimana") }
-            Text("Opens Ask with a question ready. Nothing is sent until you press Send, and Ask asks before sharing your portfolio.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val notSet = recovery == null || (recovery.startingLoss.value == 0L && recovery.remainingRealised.value == 0L)
+            CompositionLocalProvider(LocalSectionCollapse provides { t -> if (t == DETAILS_TITLE && !notSet) details else null }) {
+                RecoveryDetails(r, recovery, onSetLoss, onEditCap, events) { PaceRows(r, onEditTarget, liveLot, moves) }
+            }
         }
         item {
             Text("Analysis and your own rules, from stored data. Not advice; nothing is traded.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+internal const val DETAILS_TITLE = "Recovery details"
+private const val DETAILS_KEY = "today.open.$DETAILS_TITLE"
+
+/** Open or folded state of "Recovery details", kept on the phone like the Market cards. Folded at first. */
+@Composable
+private fun rememberDetailsFold(): SectionCollapse {
+    val prefs = LocalContext.current.getSharedPreferences("vimana_ui", Context.MODE_PRIVATE)
+    var open by remember { mutableStateOf(prefs.getBoolean(DETAILS_KEY, false)) }
+    return SectionCollapse(open) { open = !open; prefs.edit { putBoolean(DETAILS_KEY, open) } }
+}
+
+/** "Ask about today": opens Ask with a question ready. Nothing is sent until Send is pressed. */
+@Composable
+private fun AskChip(onExplain: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Ask prepares the question; nothing is sent until you press Send.", style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        AssistChip(onClick = onExplain, label = { Text(ASK_LABEL) })
+    }
+}
+
+internal const val ASK_LABEL = "Ask about today"
+
+/** This month against the cap, the target pace and the full recovery figures, in one card under the hero. */
+@Composable
+private fun RecoveryDetails(
+    r: PlanningReport, recovery: LossRecovery?, onSetLoss: () -> Unit, onEditCap: () -> Unit, events: List<RealisedEvent>,
+    pace: @Composable () -> Unit,
+) {
+    val month = @Composable { MonthRows(r, onEditCap) }
+    if (recovery == null) {
+        SectionCard(DETAILS_TITLE, trailing = "Market: ${r.session.label}") { month(); pace() }
+    } else {
+        RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false, events = events, title = DETAILS_TITLE,
+            trailing = "Market: ${r.session.label}", top = month, extra = pace)
     }
 }
 
@@ -200,23 +245,17 @@ private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit, lot: Int?, mov
     if (g.neededPerMonth != null && !g.goalReached) PaceRealityRows(g.neededPerSession, g.neededPerMonth, lot, moves)
 }
 
+/** This month's booked P&L against the monthly loss cap (was the "This month" card). */
 @Composable
-private fun TodayCard(r: PlanningReport, onEditCap: () -> Unit) {
+private fun MonthRows(r: PlanningReport, onEditCap: () -> Unit) {
     val colors = LocalVimanaColors.current
     val guard = r.guard
-    SectionCard("This month", trailing = "Market: ${r.session.label}") {
-        if (guard.status == GuardStatus.HIT) {
-            VimanaCard {
-                Text("Stop trading this month", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = colors.loss)
-                Text("Your monthly loss cap is reached. New trades resume in ${guard.month.plusMonths(1).format(MONTH)}.",
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-        }
-        ValueRow("Booked this month", IndianFormat.rupees(guard.realisedThisMonth, showPaise = false, signed = true), pnlColor(guard.realisedThisMonth))
-        ValueRow("Monthly loss cap", guard.cap?.let(::rs) ?: "Off")
-        guard.roomLeft?.let { ValueRow("Room left this month", rs(it), if (guard.status == GuardStatus.OK) null else colors.warning) }
-        TextButton(onClick = onEditCap) { Text(if (guard.cap == null) "Set a monthly loss cap" else "Change cap") }
-    }
+    Text("This month", style = MaterialTheme.typography.titleSmall)
+    ValueRow("Booked this month", IndianFormat.rupees(guard.realisedThisMonth, showPaise = false, signed = true), pnlColor(guard.realisedThisMonth))
+    ValueRow("Monthly loss cap", guard.cap?.let(::rs) ?: "Off")
+    guard.roomLeft?.let { ValueRow("Room left this month", rs(it), if (guard.status == GuardStatus.OK) null else colors.warning) }
+    TextButton(onClick = onEditCap) { Text(if (guard.cap == null) "Set a monthly loss cap" else "Change cap") }
+    HorizontalDivider(color = colors.cardBorder)
 }
 
 @Composable
@@ -263,7 +302,7 @@ internal fun tagOf(kind: ActionKind) = when (kind) {
 private const val TAG_ALPHA = 0.12f
 
 @Composable
-private fun ZonesCard(r: PlanningReport) {
+internal fun ZonesCard(r: PlanningReport) {
     val colors = LocalVimanaColors.current
     SectionCard("Price zones", trailing = "HAL spot") {
         r.zonesUnavailable?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.stale) }
@@ -282,87 +321,6 @@ private fun ZonesCard(r: PlanningReport) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
-
-@Composable
-private fun SizeCheckCard(liveLot: Int?) {
-    var entry by rememberSaveable { mutableStateOf("") }
-    var stop by rememberSaveable { mutableStateOf("") }
-    var lots by rememberSaveable { mutableStateOf("1") }
-    var lotSize by rememberSaveable { mutableStateOf("") }
-    // Filled from Upstox once known, unless you have typed your own value.
-    LaunchedEffect(liveLot) { if (lotSize.isBlank() && liveLot != null) lotSize = liveLot.toString() }
-    var premium by rememberSaveable { mutableStateOf("") }
-    var hedgeQty by rememberSaveable { mutableStateOf("") }
-    var long by rememberSaveable { mutableStateOf(true) }
-    val colors = LocalVimanaColors.current
-
-    SectionCard("Size check") {
-        Text("Loss if the stop is hit, for a futures trade with an optional put hedge.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(true to "Long", false to "Short").forEachIndexed { i, (v, label) ->
-                SegmentedButton(selected = long == v, onClick = { long = v }, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(label) }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Num("Entry ₹", entry, Modifier.weight(1f)) { entry = it }
-            Num("Stop ₹", stop, Modifier.weight(1f)) { stop = it }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Num("Lots", lots, Modifier.weight(1f), decimal = false) { lots = it }
-            Num("Lot size", lotSize, Modifier.weight(1f), decimal = false) { lotSize = it }
-        }
-        Text(
-            when {
-                liveLot == null -> "Lot size not loaded yet. Refresh on Market, or type it."
-                lotSize == liveLot.toString() -> "Lot size $liveLot, from Upstox."
-                else -> "Upstox lot size is $liveLot; you entered your own."
-            },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Num("Put premium ₹", premium, Modifier.weight(1f)) { premium = it }
-            Num("Put qty", hedgeQty, Modifier.weight(1f), decimal = false) { hedgeQty = it }
-        }
-        val risk = sizeCheck(SizeInputs(entry, stop, lots, lotSize, premium, hedgeQty, long))
-        if (risk != null) {
-            if (!risk.stopValid) {
-                Text("The stop must be ${if (long) "below" else "above"} the entry for a ${if (long) "long" else "short"} trade.", color = colors.loss)
-            } else {
-                ValueRow("Loss per lot at stop", rs(risk.perLot), colors.loss)
-                ValueRow("Futures loss at stop", rs(risk.futuresLoss), colors.loss)
-                if (risk.hedgePremium.value > 0) ValueRow("Put premium paid", rs(risk.hedgePremium))
-                ValueRow("Worst case if stopped out", rs(risk.worstCase), colors.loss)
-                Text("Futures margin is blocked, not spent. Charges are not included.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-private data class SizeInputs(
-    val entry: String, val stop: String, val lots: String, val lotSize: String,
-    val premium: String, val hedgeQty: String, val long: Boolean,
-)
-
-/** Null until every field parses; blank hedge fields mean no hedge. */
-private fun sizeCheck(i: SizeInputs): StopRisk? {
-    fun money(t: String) = runCatching { Paise.of(t) }.getOrNull()?.takeIf { it.value > 0 }
-    val e = money(i.entry)
-    val s = money(i.stop)
-    val n = i.lots.toIntOrNull()?.takeIf { it > 0 }
-    val ls = i.lotSize.toIntOrNull()?.takeIf { it > 0 }
-    val pr = if (i.premium.isBlank()) Paise.ZERO else money(i.premium)
-    val hq = if (i.hedgeQty.isBlank()) 0 else i.hedgeQty.toIntOrNull()?.takeIf { it >= 0 }
-    val ready = listOf(e, s, n, ls, pr, hq).all { it != null }
-    return if (!ready) null else PlanningEngine.lossAtStop(e!!, s!!, if (i.long) Direction.LONG else Direction.SHORT, ls!!, n!!, pr!!, hq!!)
-}
-
-@Composable
-internal fun Num(label: String, value: String, modifier: Modifier, decimal: Boolean = true, onChange: (String) -> Unit) =
-    OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
-        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number))
-
 
 /** Today-only rows above the plan cards: HAL price and today's idea, each opening its tab. */
 class TodayTop(

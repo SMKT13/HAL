@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import `in`.smkt.vimana.core.analysis.DayBar
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.core.strategy.TrendSignal.Exposure
@@ -75,5 +76,12 @@ class TrendCardTest {
         rule.onNodeWithText("Set your capital to size a trade").assertExists()
         assertEquals("No size while the trend is down: the rule has no long entry.",
             TrendView.size(s, null, capitalSet = true))
+    }
+
+    @Test fun onPositionsTheCardPointsToRiskForSizing() {
+        val s = TrendSignal.of(bars(up), Exposure.LONG)!!
+        rule.setContent { MaterialTheme { Column { TrendCard(s, 150.0, false, showSizing = false) } } }
+        rule.onNodeWithText("Position size for this rule: Risk, Size a trade.").assertExists()
+        assertTrue(rule.onAllNodesWithText("Set your capital to size a trade").fetchSemanticsNodes().isEmpty())
     }
 }

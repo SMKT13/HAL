@@ -3,6 +3,18 @@ package `in`.smkt.vimana.ui.analysis
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyListScope
+import `in`.smkt.vimana.core.planning.PlanningReport
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.data.PeersView
+import `in`.smkt.vimana.data.upstox.LiveFeed
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.saveable.rememberSaveable
+import `in`.smkt.vimana.ui.common.PillTabs
+import `in`.smkt.vimana.ui.plan.PlanViewModel
+import `in`.smkt.vimana.ui.plan.ZonesCard
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -46,30 +58,62 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     var prefill by remember { mutableStateOf<Prefill?>(null) }
     prefill?.let { p -> PrefillDialog(p, { prefill = null }, vm::addTrade) }
     val sections = rememberMarketSections()
+    // Your price zones from Today's planning report sit with the pivots on Price (1.12.0).
+    val planVm: PlanViewModel = viewModel(factory = factory)
+    val plan by planVm.report.collectAsStateWithLifecycle()
+    var page by rememberSaveable { mutableStateOf(MarketPage.PRICE) }
+    // Sections with no data are listed in one line instead of empty cards, on the page they belong to.
+    val missing = listOfNotNull(
+        "option chain".takeIf { a.derivatives == null && page == MarketPage.FNO },
+        "fundamentals".takeIf { a.fundamentals.isEmpty() && page == MarketPage.COMPANY },
+        "news".takeIf { a.news.isEmpty() && page == MarketPage.COMPANY },
+    )
     androidx.compose.runtime.CompositionLocalProvider(`in`.smkt.vimana.ui.common.LocalSectionCollapse provides sections) {
-        LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { PriceHero(a, live, connected, marketStatus, myPnl = myPnl) }
-            item { ChartCard(a, style, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
-            item { OverviewCard(a.quotes, onOpenSettings, connected, refreshing, vm::refresh) }
-            item { AssessmentCard(a) }
-            if (a.derivatives != null) item { DerivativesCard(a, { vm.expiry.value = it }) { prefill = it } }
-            if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
-            item(key = "history") { HistoryCard(a.history, a.versusNifty, a.moves) }
-            item(key = "peers") { PeersCard(peers) }
-            if (a.fundamentals.isNotEmpty()) item(key = "financials") { FinancialsCard(a.fundamentals) }
-            item(key = "shareholding") { ShareholdingCard(a.fundamentals) }
-            if (a.news.isNotEmpty()) item { NewsCard(a, vm::setSaved) }
-            // Sections with no data are listed in one line instead of three empty cards.
-            val missing = listOfNotNull(
-                "option chain".takeIf { a.derivatives == null },
-                "fundamentals".takeIf { a.fundamentals.isEmpty() },
-                "news".takeIf { a.news.isEmpty() },
-            )
-            if (missing.isNotEmpty()) item { NotLoadedCard(missing, refreshing, vm::refresh) }
-            item { Spacer(Modifier.height(8.dp)) }
+        Column(Modifier.fillMaxSize()) {
+            PillTabs(MarketPage.entries, page, { it.label }, { page = it }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val ui = MarketPageUi(live, connected, marketStatus, myPnl, style, refreshing, peers, plan, onOpenSettings)
+                marketPage(page, a, ui, vm) { prefill = it }
+                if (missing.isNotEmpty()) item { NotLoadedCard(missing, refreshing, vm::refresh) }
+                item { Spacer(Modifier.height(8.dp)) }
+            }
         }
     }
 }
+
+/** What the Market pages need besides the analysis state, gathered so the page builder takes few parameters. */
+internal class MarketPageUi(
+    val live: LiveFeed.Status, val connected: Boolean, val marketStatus: String?, val myPnl: Paise?, val style: ChartStyle,
+    val refreshing: Boolean, val peers: PeersView, val plan: Loadable<PlanningReport>, val onOpenSettings: () -> Unit,
+)
+
+private fun LazyListScope.marketPage(
+    page: MarketPage, a: AnalysisState, ui: MarketPageUi, vm: AnalysisViewModel, onPrefill: (Prefill) -> Unit,
+) {
+    when (page) {
+        MarketPage.PRICE -> {
+            item { PriceHero(a, ui.live, ui.connected, ui.marketStatus, myPnl = ui.myPnl) }
+            item { ChartCard(a, ui.style, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
+            item { OverviewCard(a.quotes, ui.onOpenSettings, ui.connected, ui.refreshing, vm::refresh) }
+            item { AssessmentCard(a) }
+            (ui.plan as? Loadable.Ready)?.value?.let { r -> item(key = "zones") { ZonesCard(r) } }
+            item(key = "history") { HistoryCard(a.history, a.versusNifty, a.moves) }
+        }
+        MarketPage.FNO -> {
+            if (a.derivatives != null) item { DerivativesCard(a, { vm.expiry.value = it }, onPrefill) }
+        }
+        MarketPage.COMPANY -> {
+            if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
+            if (a.fundamentals.isNotEmpty()) item(key = "financials") { FinancialsCard(a.fundamentals) }
+            item(key = "peers") { PeersCard(ui.peers) }
+            item(key = "shareholding") { ShareholdingCard(a.fundamentals) }
+            if (a.news.isNotEmpty()) item { NewsCard(a, vm::setSaved) }
+        }
+    }
+}
+
+/** Market's pages (1.12.0): the price and its levels, futures and options, and the company. */
+enum class MarketPage(val label: String) { PRICE("Price"), FNO("F&O"), COMPANY("Company") }
 
 internal val DAY = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(IST)
 internal val DAY_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)

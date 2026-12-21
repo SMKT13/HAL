@@ -14,7 +14,6 @@ import androidx.compose.runtime.setValue
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.strategy.RiskSize
 import `in`.smkt.vimana.data.settings.MAX_RISK_BPS
-import `in`.smkt.vimana.ui.plan.Num
 import java.util.Locale
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.HorizontalDivider
@@ -41,6 +40,8 @@ import `in`.smkt.vimana.ui.theme.NumberStyle
 internal fun TrendCard(
     s: TrendSignal?, netDelta: Double?, partial: Boolean,
     sizing: Sizing = Sizing(null, RiskSize.DEFAULT_RISK_PCT, null), onEditSizing: () -> Unit = {},
+    /** False on Positions since 1.12.0: sizing is in Risk, "Size a trade". */
+    showSizing: Boolean = true,
 ) {
     if (s == null) return
     val colors = LocalVimanaColors.current
@@ -62,17 +63,27 @@ internal fun TrendCard(
             Text(it, style = MaterialTheme.typography.bodyMedium,
                 color = if (s.belowWarning) colors.warning else MaterialTheme.colorScheme.onSurface)
         }
-        HorizontalDivider(color = colors.cardBorder)
-        val r = sizing.capital?.let { RiskSize.of(s, it, sizing.riskPct, sizing.lotSize) }
-        val sizeText = TrendView.size(s, r, sizing.capital != null)
-        if (sizeText != null) Text(sizeText, style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = onEditSizing, contentPadding = PaddingValues(0.dp)) {
-            Text(if (sizing.capital == null) "Set your capital to size a trade" else "Change capital or risk")
+        if (showSizing) {
+            HorizontalDivider(color = colors.cardBorder)
+            TrendSizing(s, sizing, onEditSizing)
+        } else {
+            Note("Position size for this rule: Risk, Size a trade.")
         }
         s.history?.let { Note(TrendView.history(it)) }
         if (partial) Note("An option leg has no delta yet (no IV in the chain), so only futures and shares set the direction.")
         Note("Rule: long while HAL's 20-day EMA is above its 50-day EMA, on daily closes. " +
             "It was the steadiest of 7 rules tested on HAL 2019-2026. Analysis only, not advice.")
+    }
+}
+
+/** Shares and lots that keep a fall to the warning line within the risk you set, and the button to set capital or risk. */
+@Composable
+internal fun TrendSizing(s: TrendSignal, sizing: Sizing, onEditSizing: () -> Unit) {
+    val r = sizing.capital?.let { RiskSize.of(s, it, sizing.riskPct, sizing.lotSize) }
+    val sizeText = TrendView.size(s, r, sizing.capital != null)
+    if (sizeText != null) Text(sizeText, style = MaterialTheme.typography.bodyMedium)
+    TextButton(onClick = onEditSizing, contentPadding = PaddingValues(0.dp)) {
+        Text(if (sizing.capital == null) "Set your capital to size a trade" else "Change capital or risk")
     }
 }
 

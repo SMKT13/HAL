@@ -131,7 +131,8 @@ class ScreensTest {
         waitForText("42,480")
         assertTrue(rule.onAllNodesWithText("Trade history").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText("Risk").performClick()
-        waitForText("Hedge")
+        waitForText("Exposure")
+        rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Hedge"))
         rule.onNodeWithText("Plans").performClick()
         waitForText("Trade plans")
         rule.onNodeWithText("Journal").performClick()
@@ -144,7 +145,7 @@ class ScreensTest {
 
     @Test fun lossRecoveryLivesOnTodayTab() {
         waitForText("Still to recover")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Loss recovery"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Recovery details"))
         // The card is taller than what is left of a small test screen under the desk header, so bring its button into view too.
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Set lifetime loss"))
         rule.onNodeWithText("Set lifetime loss").assertIsDisplayed()
@@ -183,14 +184,80 @@ class ScreensTest {
     @Test fun marketCardsFoldAndRememberTheirState() {
         rule.onNodeWithText("Market").performClick()
         waitForText("Hindustan Aeronautics")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Defence peers"))
-        val header = androidx.compose.ui.test.hasStateDescription("Collapsed") and hasText("Defence peers")
+        // Since 1.12.0 the company cards have their own page and start open.
+        rule.onNodeWithText("Company").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Defence peers"))
+        val header = androidx.compose.ui.test.hasStateDescription("Expanded") and hasText("Defence peers")
         rule.onNode(header).performClick()
         rule.waitForIdle()
-        rule.onNode(androidx.compose.ui.test.hasStateDescription("Expanded") and hasText("Defence peers")).assertExists()
+        rule.onNode(androidx.compose.ui.test.hasStateDescription("Collapsed") and hasText("Defence peers")).assertExists()
         val prefs = ApplicationProvider.getApplicationContext<android.content.Context>()
             .getSharedPreferences("vimana_ui", android.content.Context.MODE_PRIVATE)
-        assertTrue(prefs.getBoolean("market.open.Defence peers", false))
+        assertTrue(!prefs.getBoolean("market.open.Defence peers", true))
+        assertClickablesLabelled()
+    }
+
+    @Test fun marketPagesSplitPriceFnoAndCompany() {
+        rule.onNodeWithText("Market").performClick()
+        waitForText("Hindustan Aeronautics")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Assessment"))
+        // Price zones moved here from Today.
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Price zones"))
+        assertTrue(rule.onAllNodesWithText("Defence peers").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("F&O").performClick()
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Assessment").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Company").performClick()
+        waitForText("Defence peers")
+        assertClickablesLabelled()
+    }
+
+    @Test fun ideasPagesSplitTodayRecordAndTools() {
+        rule.onNodeWithText("Ideas").performClick()
+        waitForText("Experimental")
+        assertTrue(rule.onAllNodesWithText("Backtest lab").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Track record").performClick()
+        waitForText("Tracker dashboard")
+        rule.onNodeWithText("Tools").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Backtest lab"))
+        rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Charges per trade"))
+        assertClickablesLabelled()
+    }
+
+    @Test fun todayIsShorterAndItsCardsMovedOneTapAway() {
+        waitForText("Still to recover")
+        assertTrue(rule.onAllNodesWithText("Size check").fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("Price zones").fetchSemanticsNodes().isEmpty())
+        // The loss-at-stop check is now on Portfolio, Risk, with the trend rule's size.
+        rule.onNodeWithText("Portfolio").performClick()
+        waitForText("42,480")
+        rule.onNodeWithText("Risk").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Size a trade"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Loss at your stop"))
+        assertTrue(rule.onAllNodesWithText("30-day mark-to-market").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Journal").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("30-day mark-to-market"))
+    }
+
+    @Test fun alertsScreenHasInboxAndPriceAlerts() {
+        rule.onNodeWithContentDescription("Notifications", substring = true).performClick()
+        waitForText("Inbox")
+        rule.onNodeWithText("Price alerts").performClick()
+        waitForText("No price alerts")
+        assertClickablesLabelled()
+    }
+
+    @Test fun settingsGathersYourRules() {
+        rule.onNodeWithContentDescription("Settings").performClick()
+        waitForText("Upstox market data")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Your rules"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Risk per trade"))
+        // The risk value itself is not checked: the settings store is shared by tests in one run, and another test may change it.
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Change capital or risk"))
+        rule.onNodeWithText("Trading capital", substring = true).assertExists()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Weighted average"))
         assertClickablesLabelled()
     }
 
@@ -203,8 +270,8 @@ class ScreensTest {
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Monthly loss cap"))
         rule.onNodeWithText("Off").assertIsDisplayed() // monthly cap is off by default
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("has no stop-loss plan", substring = true))
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Explain with Ask Vimana"))
-        rule.onNodeWithText("Explain with Ask Vimana").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Ask about today"))
+        rule.onNodeWithText("Ask about today").performClick()
         waitForText("Explain my Today tab")
         // Prefilled only: no answer appears until the owner presses Send.
         assertTrue(rule.onAllNodesWithText("Answered on this device", substring = true).fetchSemanticsNodes().isEmpty())
