@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -55,21 +56,17 @@ import java.time.ZoneId
 fun SettingsScreen(factory: ViewModelProvider.Factory) {
     val vm: SettingsViewModel = viewModel(factory = factory)
     val s by vm.settings.collectAsStateWithLifecycle()
+    val planVm: `in`.smkt.vimana.ui.plan.PlanViewModel = viewModel(factory = factory)
+    val portfolioVm: `in`.smkt.vimana.ui.portfolio.PortfolioViewModel = viewModel(factory = factory)
+    val portfolio by portfolioVm.state.collectAsStateWithLifecycle()
+    val snackbar = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
+    androidx.compose.runtime.LaunchedEffect(portfolioVm) { for (m in portfolioVm.messages) snackbar.showSnackbar(m) }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Data sources", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         item { UpstoxSection(vm, s) }
         item { GeminiSection(vm, s) }
-        item {
-            SectionCard("Accounting") {
-                Text("Cost method for realised P&L", style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(s.costMethod == CostMethod.FIFO, { vm.setCostMethod(CostMethod.FIFO) }, label = { Text("FIFO") })
-                    FilterChip(s.costMethod == CostMethod.WEIGHTED_AVERAGE, { vm.setCostMethod(CostMethod.WEIGHTED_AVERAGE) }, label = { Text("Weighted average") })
-                }
-                Text("Changing the method recalculates reports; stored transactions are never modified.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        item { RulesSection(s, vm, planVm, portfolioVm) }
         item {
             SectionCard("AI and privacy") {
                 ToggleRow("Use Gemini for answers",
@@ -85,6 +82,10 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
         }
         item { AlertsSection(vm, s) }
         item { BackupSection(vm) }
+        // Sample rows moved here from Portfolio (1.12.0); the card shows only while there are some.
+        (portfolio as? `in`.smkt.vimana.ui.Loadable.Ready)?.value?.let { p ->
+            item { `in`.smkt.vimana.ui.portfolio.SamplesCard(p, portfolioVm::clearSamples) }
+        }
         item {
             SectionCard("Appearance") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,6 +102,8 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+    androidx.compose.material3.SnackbarHost(snackbar, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
     }
 }
 

@@ -126,12 +126,6 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                     when (section) {
                         PortfolioSection.POSITIONS -> {
                             item { SummaryCard(p) }
-                            item { LegsCard(p) }
-                            item {
-                                TrendCard(trend, p.netDelta, TrendView.exposure(p).second,
-                                    Sizing(appSettings.tradingCapitalPaise?.let { Paise(it).rupees }, appSettings.riskPerTradeBps / 100.0, lotSize),
-                                    onEditSizing = { sizingOpen = true })
-                            }
                             if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen) { settling = it } }
                             item {
                                 PositionsCard(p, plans?.plans.orEmpty(), PositionActions(
@@ -139,21 +133,23 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                                     onPlan = { planning = true },
                                 ))
                             }
-                            if (p.payoff != null) item { PayoffLinkCard(p.payoff, onOpenPayoff) }
-                            item { ExposureCard(p) }
-                            item { MtmSparklineCard(p.mtmHistory) }
-                            item { AlertsCard(p, vm::removeAlert) }
-                            item { SamplesCard(p, vm::clearSamples) }
+                            item { LegsCard(p) }
+                            item { TrendCard(trend, p.netDelta, TrendView.exposure(p).second, showSizing = false) }
                         }
                         PortfolioSection.RISK -> {
                             if (listOf(p.hedge, p.stress, p.finder, p.payoff).all { it == null } && p.rollovers.isEmpty()) {
                                 item { SectionCard("Risk") { Note("Hedge, stress test and rollover appear once you hold an open position.") } }
                             }
                             if (p.payoff != null) item { PayoffLinkCard(p.payoff, onOpenPayoff) }
+                            item { ExposureCard(p) }
                             if (p.hedge != null) item { HedgeCard(p) }
                             if (p.finder != null) item { HedgeFinderCard(p) }
                             if (p.stress != null) item { StressCard(p) }
                             if (p.rollovers.isNotEmpty()) item { RolloverCard(p) }
+                            item {
+                                val sizing = Sizing(appSettings.tradingCapitalPaise?.let { Paise(it).rupees }, appSettings.riskPerTradeBps / 100.0, lotSize)
+                                SizeTradeCard(trend, sizing, onEditSizing = { sizingOpen = true }, liveLot = lotSize)
+                            }
                         }
                         PortfolioSection.PLANS -> {
                             item { PlansCard(plans, onNew = { planning = true }, onExit = { exiting = it }, onNote = { noting = it }) }
@@ -161,6 +157,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                         }
                         PortfolioSection.JOURNAL -> {
                             item { JournalSection(p.realised, tags, p.today, vm::setTag) }
+                            item { MtmSparklineCard(p.mtmHistory) }
                             // Full records (realised ledger and every trade) sit under the journal, as History did before.
                             item { RealisedCard(p) }
                             item { HistoryCard(p.transactions, onVoid = { voiding = it }, onEdit = { editing = it }, onAdjust = { adjusting = true }) }

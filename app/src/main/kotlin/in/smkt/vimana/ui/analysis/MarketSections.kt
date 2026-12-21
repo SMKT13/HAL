@@ -10,11 +10,12 @@ import `in`.smkt.vimana.ui.common.SectionCollapse
 
 /** Market cards that fold away. Overview and Assessment always stay open. Titles are the cards' own titles. */
 internal val COLLAPSIBLE = setOf(
-    "Futures & options", "Fundamentals", HISTORY_TITLE, "Defence peers", "Financials", "Shareholding and order book", "Material developments",
+    "Fundamentals", HISTORY_TITLE, "Defence peers", "Financials", "Shareholding and order book", "Material developments",
 )
 
 /** Open when first seen; the rest start folded so the screen leads with price, assessment and F&O. */
-internal val OPEN_BY_DEFAULT = setOf("Futures & options", "Material developments")
+// Since 1.12.0 the Company page holds these alone, so they start open; Price history stays folded (it is long).
+internal val OPEN_BY_DEFAULT = setOf("Fundamentals", "Defence peers", "Financials", "Shareholding and order book", "Material developments")
 
 private const val PREFS = "vimana_ui"
 private const val KEY = "market.open."

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.0 (2026-12-21): the app reorganised, one job per tab
+- Same five tabs and every feature; cards moved to where they are used, and nothing is shown twice.
+- Today: 9 cards become 5. "This month" and the full "Loss recovery" card are now one folded "Recovery details" card under the hero (open until a lifetime loss is set). When the monthly cap is reached the hero says "Stop trading this month". "Explain with Ask Vimana" is now an "Ask about today" chip under the price tiles. Price zones moved to Market; Size check moved to Portfolio.
+- Portfolio: Positions keeps summary, positions, legs and exit and re-entry. Payoff and exposure are on Risk, with a new "Size a trade" card that joins the trend rule's position size (capital and risk %) and the loss-at-stop check from Today. The 30-day mark-to-market line is on Journal. Price alerts moved to the Alerts screen and sample data to Settings.
+- Market: three pages, Price (hero, chart, overview, assessment with pivots, your price zones, price history), F&O and Company (fundamentals, financials, peers, shareholding, news). Company cards start open; Price history stays folded.
+- Ideas: three pages, Today (header, windows, briefings, the day's ideas, AI briefing, inputs, what followed similar days), Track record (dashboard, pre vs live vs post, your scorecard, ledger) and Tools (your own ideas, backtest lab, charges).
+- Alerts (the bell): Inbox and Price alerts pages. Settings: new "Your rules" (monthly loss cap, target month, capital, risk per trade, cost method; the Accounting card is folded into it) and the sample data card under Backup.
+- Display only: no change to any calculation, stored data or database version.
+
 ## 1.11.0 (2026-12-21): the exit and re-entry signal on Today and in Ask
 - Today: a small "Exit and re-entry" card under "Needs your attention" shows the signal (Hold, Exit, Re-entry allowed or Wait) with the same headline as Portfolio, and a note when a long closed under the warning line. Tap it to open Portfolio.
 - Ask: questions such as "Should I exit HAL now?", "When to re-enter?" or "How many shares for my position size?" are answered from the card's figures: your book's direction, the signal, both averages and the last cross, what would change it, the warning line and the rule's past results. "Should I exit or re-enter HAL now?" is a suggested question when you hold positions. It counts as your own data, so Ask asks before sending it to Gemini.

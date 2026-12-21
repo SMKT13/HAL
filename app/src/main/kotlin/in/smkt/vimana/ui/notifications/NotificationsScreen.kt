@@ -1,6 +1,19 @@
 package `in`.smkt.vimana.ui.notifications
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import `in`.smkt.vimana.ui.Loadable
+import `in`.smkt.vimana.ui.common.PillTabs
+import `in`.smkt.vimana.ui.portfolio.AlertsCard
+import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +47,32 @@ fun NotificationsScreen(factory: ViewModelProvider.Factory) {
     // Everything shown here counts as read once the screen is left; turning the phone is not leaving.
     val activity = androidx.activity.compose.LocalActivity.current
     OnLeave(changingConfig = { activity?.isChangingConfigurations == true }, onLeave = vm::markAllRead)
+    val pvm: PortfolioViewModel = viewModel(factory = factory)
+    val portfolio by pvm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(pvm) { for (m in pvm.messages) snackbar.showSnackbar(m) }
+    var page by rememberSaveable { mutableStateOf(AlertsPage.INBOX) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            PillTabs(AlertsPage.entries, page, { it.label }, { page = it }, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+            when (page) {
+                AlertsPage.INBOX -> Inbox(items)
+                AlertsPage.PRICE -> {
+                    val p = (portfolio as? Loadable.Ready)?.value
+                    if (p == null || p.alerts.isEmpty()) {
+                        EmptyState("No price alerts", "Set one from Portfolio: tap a position, then Add price alert. Alerts only inform; Vimana never trades.")
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(12.dp)) { item { AlertsCard(p, pvm::removeAlert) } }
+                    }
+                }
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+@Composable
+private fun Inbox(items: List<`in`.smkt.vimana.data.db.NotificationEntity>) {
     val fmt = remember { DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.of("Asia/Kolkata")) }
     if (items.isEmpty()) {
         EmptyState(

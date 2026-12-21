@@ -47,8 +47,14 @@ internal fun RecoveryCard(
     /** Realised events for the CSV export; the button is hidden when empty. */
     events: List<RealisedEvent> = emptyList(),
     extra: @Composable () -> Unit = {},
+    title: String = "Loss recovery",
+    /** Caption beside the title; by default the date tracking started. */
+    trailing: String? = r.startDate?.let { "since $it" },
+    /** Rows shown first, also before a lifetime loss is set (Today puts this month's cap here). */
+    top: @Composable () -> Unit = {},
 ) {
-    SectionCard("Loss recovery", trailing = r.startDate?.let { "since $it" }) {
+    SectionCard(title, trailing = trailing) {
+        top()
         if (r.startingLoss.value == 0L && r.remainingRealised.value == 0L) {
             Note("Enter your lifetime loss so far and Vimana will track every rupee you recover until it reaches zero.")
             Button(onClick = onSet, shape = MaterialTheme.shapes.medium) { Text("Set lifetime loss") }

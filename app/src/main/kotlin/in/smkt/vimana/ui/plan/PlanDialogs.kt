@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.plan
 
+import `in`.smkt.vimana.ui.portfolio.Num
+
 import `in`.smkt.vimana.data.IST
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

@@ -188,7 +188,7 @@ class ScreenshotTest {
     @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
     @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Portfolio",
         scrollTo = "Tap a position for its stop, target and actions.", tap = "HAL FUT")
-    @Test fun payoffDark() = render(ThemeMode.DARK, "payoff-dark", "Portfolio", scrollTo = "See payoff and what-if", tap = "See payoff and what-if")
+    @Test fun riskDark() = render(ThemeMode.DARK, "portfolio-risk-dark", "Portfolio", tap = "Risk")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Portfolio", tap = "Journal", extra = ::seedJournal)
 
@@ -211,10 +211,10 @@ class ScreenshotTest {
     @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Portfolio")
     @Test fun planDark() = render(ThemeMode.DARK, "plan-dark")
     @Test fun planLight() = render(ThemeMode.LIGHT, "plan-light")
-    @Test fun planZonesDark() = render(ThemeMode.DARK, "plan-zones-dark", scrollTo = "Price zones")
-    @Test fun planSizeDark() = render(ThemeMode.DARK, "plan-size-dark", scrollTo = "Explain with Ask Vimana")
+    @Test fun marketZonesDark() = render(ThemeMode.DARK, "market-zones-dark", "Market", scrollTo = "Price zones")
+    @Test fun sizeTradeDark() = render(ThemeMode.DARK, "size-trade-dark", "Portfolio", tap = "Risk", thenScrollTo = "Loss at your stop")
     @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Assessment")
-    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", scrollTo = "Loss recovery")
+    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", scrollTo = "Recovery details")
     @Test fun widget() {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -242,9 +242,13 @@ class ScreenshotTest {
     }
 
     @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask")
-    @Test fun marketFoldedDark() = render(ThemeMode.DARK, "market-folded-dark", "Market", scrollTo = "Shareholding and order book")
+    @Test fun marketFoldedDark() = render(ThemeMode.DARK, "market-company-dark", "Market", tap = "Company", thenScrollTo = "Shareholding and order book")
     @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
     @Test fun signalsDark() = render(ThemeMode.DARK, "signals-dark", "Ideas")
+    @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
+    @Test fun ideasRecordDark() = render(ThemeMode.DARK, "ideas-record-dark", "Ideas", tap = "Track record")
+    @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
+    @Test fun ideasToolsDark() = render(ThemeMode.DARK, "ideas-tools-dark", "Ideas", tap = "Tools")
 
     /** Narrow phone: label/value rows must not squeeze their labels (1.6.1 phone report). */
     @Config(qualifiers = "w320dp-h700dp-xxhdpi")
@@ -296,15 +300,15 @@ class ScreenshotTest {
     @Test fun marketNarrowLight() = render(ThemeMode.LIGHT, "market-320-light", "Market")
     // 1.7.1 Market: futures and options summary and the option chain in the desk layout.
     @Config(qualifiers = "w320dp-h2000dp-xxhdpi")
-    @Test fun marketFnoNarrowDark() = render(ThemeMode.DARK, "market-fno-320-dark", "Market", scrollTo = "Show option chain (tap a strike to track)", tap = "Show option chain", thenScrollTo = "Shaded cells")
+    @Test fun marketFnoNarrowDark() = render(ThemeMode.DARK, "market-fno-320-dark", "Market", tap = "F&O", thenScrollTo = "Show option chain")
     @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
-    @Test fun marketFnoLight() = render(ThemeMode.LIGHT, "market-fno-light", "Market", scrollTo = "Show option chain (tap a strike to track)", tap = "Show option chain", thenScrollTo = "Shaded cells")
+    @Test fun marketFnoLight() = render(ThemeMode.LIGHT, "market-fno-light", "Market", tap = "F&O", thenScrollTo = "Show option chain")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
     @Test fun marketPivotsNarrowDark() = render(ThemeMode.DARK, "market-pivots-320-dark", "Market", scrollTo = "Assessment")
     /** 1.7.4: peers and financials as desk tables at the narrowest width. */
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
     @Test fun marketTablesNarrowDark() = render(ThemeMode.DARK, "market-tables-320-dark", "Market", extra = { c -> seedPeers(c); seedFinancials(); openCards() },
-        thenScrollTo = "Defence peers")
+        tap = "Company", thenScrollTo = "Defence peers")
 
     /** Opens the folded Market cards the way a tap would, through the same saved setting. */
     private fun openCards() {

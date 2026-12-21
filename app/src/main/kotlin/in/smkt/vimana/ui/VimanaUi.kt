@@ -319,7 +319,7 @@ private fun BarAction(onClick: () -> Unit, content: @Composable () -> Unit) {
 @Composable
 private fun TopTitle(route: String?, spot: QuoteEntity?) {
     val tab = Tab.entries.firstOrNull { it.route == route }
-    val title = when (route) { SETTINGS -> "Settings"; PAYOFF -> "Payoff"; NOTIFICATIONS -> "Notifications"; else -> tab?.label }
+    val title = when (route) { SETTINGS -> "Settings"; PAYOFF -> "Payoff"; NOTIFICATIONS -> "Alerts"; else -> tab?.label }
     val scheme = MaterialTheme.colorScheme
     Column {
         Text(

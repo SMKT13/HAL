@@ -73,6 +73,9 @@ internal fun RecoveryHero(r: PlanningReport, recovery: LossRecovery?, target: Lo
     val g = r.gap
     VimanaCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (r.guard.status == GuardStatus.HIT) {
+                Pill("Stop trading this month: your loss cap is reached", colors.loss, colors.loss.copy(alpha = HIT_ALPHA))
+            }
             if (g.goalReached) {
                 Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
             } else {
@@ -285,3 +288,5 @@ private const val PERCENT = 100.0
 private const val TAG_ALPHA = 0.12f
 private const val CAP_ALPHA = 0.7f
 private val METER = 6.dp
+
+private const val HIT_ALPHA = 0.12f
