@@ -32,7 +32,7 @@ object AskContext {
         a?.let { analysis(it, out) }
         p?.let { portfolio(it, out) }
         plans?.let { plans(it, out) }
-        trend(a?.history?.bars, p)?.let { out[Topic.TREND] = it }
+        trend(a?.trendBars, p)?.let { out[Topic.TREND] = it }
         return out
     }
 
@@ -40,7 +40,9 @@ object AskContext {
     internal fun trend(bars: List<`in`.smkt.vimana.core.analysis.DayBar>?, p: PortfolioState?): Section? {
         val (exposure, partial) = p?.let { TrendView.exposure(it) } ?: (TrendSignal.Exposure.FLAT to false)
         val s = bars?.let { TrendSignal.of(it, exposure) } ?: return null
-        val l = mutableListOf("Your HAL book: ${exposure.label}${if (partial) " (futures and shares only; an option has no delta yet)" else ""}",
+        // Without the portfolio loaded the book's direction is unknown: say so rather than claim there is no position.
+        val book = if (p == null) "not loaded yet; the signal below is for no position" else exposure.label
+        val l = mutableListOf("Your HAL book: $book${if (partial) " (futures and shares only; an option has no delta yet)" else ""}",
             "Signal: ${TrendView.headline(s)}", TrendView.reason(s), TrendView.next(s))
         TrendView.warning(s, p?.netDelta)?.let { l += it }
         s.history?.let { l += TrendView.history(it) }

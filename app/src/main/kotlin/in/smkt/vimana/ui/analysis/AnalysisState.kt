@@ -61,6 +61,8 @@ data class AnalysisState(
     /** Typical moves and the heavy-volume / 52-week-high studies from [history], for Ask. */
     val moves: MoveRanges? = null,
     val pastDays: EventStudy? = null,
+    /** Split-adjusted daily bars with no one-year minimum, for the trend signal in Ask (it needs 51). */
+    val trendBars: List<`in`.smkt.vimana.core.analysis.DayBar> = emptyList(),
 )
 
 /**
@@ -136,6 +138,7 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
                     versusNifty = versus,
                     moves = studies?.first,
                     pastDays = studies?.second,
+                    trendBars = dailyData.trendBars,
                 )
             )
         }.flowOn(Dispatchers.Default)
@@ -153,11 +156,13 @@ private fun dailyFlow(db: VimanaDatabase): Flow<DailyData> {
         val versus = history?.let { h -> VersusIndex.of(h.bars, PriceHistory.dayBars(nifty.map { it.toCore() }, IST)) }
         // Worked out here, once per change of stored bars, not in the screen's combine, which runs on every live quote.
         val studies = history?.let { MoveRanges.of(it) to EventStudy.of(it) }
-        DailyData(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() }, history, versus, studies)
+        DailyData(TechnicalSnapshot.of(core), core, intraday.map { it.toCore() }, history, versus, studies,
+            PriceHistory.adjustedBars(core, IST))
     }
 }
 
 private data class DailyData(val snapshot: TechnicalSnapshot?, val daily: List<Candle>, val intraday: List<Candle>,
-    val history: PriceHistory?, val versus: VersusIndex?, val studies: Pair<MoveRanges, EventStudy>?)
+    val history: PriceHistory?, val versus: VersusIndex?, val studies: Pair<MoveRanges, EventStudy>?,
+    val trendBars: List<`in`.smkt.vimana.core.analysis.DayBar>)
 
 private const val PAISE_PER_RUPEE = 100.0

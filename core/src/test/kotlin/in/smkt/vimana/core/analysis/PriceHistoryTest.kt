@@ -122,4 +122,18 @@ class PriceHistoryTest {
         assertEquals(bars[1].date, h.closingHighDate)
         assertEquals(120.0, h.closingHigh)
     }
+
+    /** 1.12.1: the trend signal needs 51 closes, not the year that [PriceHistory.of] asks for, but the same split adjustment. */
+    @Test fun adjustedBarsHaveNoMinimumAndAdjustTheSplit() {
+        val ex = LocalDate.of(2023, 9, 28)
+        fun candle(d: LocalDate, c: Double) = `in`.smkt.vimana.core.market.Candle(d.atStartOfDay(ist).toInstant(), c, c, c, c, 10)
+        val days = generateSequence(ex.minusDays(40)) { it.plusDays(1) }.take(60).toList()
+        // Unadjusted: about 4,000 before the ex-date, about 2,000 from it.
+        val raw = days.map { candle(it, if (it.isBefore(ex)) 4000.0 else 2000.0) }
+        assertNull(PriceHistory.of(raw, ist), "a year is still needed for the history card")
+        val bars = PriceHistory.adjustedBars(raw, ist)
+        assertEquals(60, bars.size)
+        assertEquals(2000.0, bars.first().close, 1e-9)
+        assertNotNull(`in`.smkt.vimana.core.strategy.TrendSignal.of(bars, `in`.smkt.vimana.core.strategy.TrendSignal.Exposure.FLAT))
+    }
 }

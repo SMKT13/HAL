@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -136,8 +137,11 @@ private fun Stats(s: PerformanceStats) {
 
 @Composable
 fun PlanDialog(onDismiss: () -> Unit, onSave: (PlanForm) -> List<String>) {
-    var f by rememberSaveable { mutableStateOf(arrayListOf(LocalDate.now(IST).toString(), "FUT", "", "", "LONG", "", "", "", "", "", "", "", "", "")) }
-    fun set(i: Int, v: String) { f = ArrayList(f).also { it[i] = v } }
+    // An immutable list, replaced on every edit, so Compose always sees the change (lint: MutableCollectionMutableState).
+    var f by rememberSaveable(stateSaver = listSaver<List<String>, String>({ it }, { it })) {
+        mutableStateOf(listOf(LocalDate.now(IST).toString(), "FUT", "", "", "LONG", "", "", "", "", "", "", "", "", ""))
+    }
+    fun set(i: Int, v: String) { f = f.toMutableList().also { it[i] = v }.toList() }
     var errors by rememberSaveable { mutableStateOf(listOf<String>()) }
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.map
  * direction. Recomputed only when the bars or the direction change, off the main thread. Portfolio and Today share it.
  */
 internal fun AppContainer.trendSignal(): Flow<TrendSignal?> = combine(
-    database.market().observeCandles(MarketKeys.SPOT, "1d").map { rows -> PriceHistory.of(rows.map { it.toCore() }, IST)?.bars }.distinctUntilChanged(),
+    database.market().observeCandles(MarketKeys.SPOT, "1d").map { rows -> PriceHistory.adjustedBars(rows.map { it.toCore() }, IST) }.distinctUntilChanged(),
     portfolio.state.map { TrendView.exposure(it).first }.distinctUntilChanged(),
-) { bars, exposure -> bars?.let { TrendSignal.of(it, exposure) } }
+) { bars, exposure -> TrendSignal.of(bars, exposure) }
     .flowOn(Dispatchers.Default)

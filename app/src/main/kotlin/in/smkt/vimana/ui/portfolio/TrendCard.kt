@@ -105,6 +105,7 @@ internal fun SizingDialog(capital: Paise?, riskBps: Int, onDismiss: () -> Unit, 
                 Text("The card works out how many shares or lots keep a fall to the warning line within this share of your capital.")
                 Num("Trading capital ₹", cap, Modifier.fillMaxWidth()) { cap = it }
                 Num("Risk per trade %", risk, Modifier.fillMaxWidth()) { risk = it }
+                if (capP == null) Text("Enter your trading capital in rupees to save.", color = MaterialTheme.colorScheme.error)
                 if (bps == null) Text("Risk must be between 0.01% and 5%.", color = MaterialTheme.colorScheme.error)
             }
         },
