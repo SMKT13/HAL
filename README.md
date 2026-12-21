@@ -68,6 +68,8 @@ Exit at stop-loss, T1 or T2. If T1 is reached and price falls back below T1 befo
 
 One rule, on HAL's daily closes: long while the 20-day EMA is above the 50-day EMA. The card on Portfolio > Positions reads your open HAL book's direction from net delta and says Hold, Exit, Re-entry allowed or Wait. While the trend is up it also shows a warning line 3 × ATR(22) under the highest close since the trend turned up; a close below it is a cue to cut leveraged size, not a change of signal. The card replays the rule on the stored prices against holding. It was the steadiest of 7 rules tested on HAL 2019-2026; past results are not a forecast. Analysis only.
 
+Since 1.9.1 a "Trend signal" alert fires once when the book is against the trend, when a flat book can re-enter after a fresh up-cross (within 5 days), and when a long closes under the warning line; it reaches the phone when Phone alerts is on.
+
 ## Building
 
 Requirements: JDK 17+ and the Android SDK (compileSdk 37.2).

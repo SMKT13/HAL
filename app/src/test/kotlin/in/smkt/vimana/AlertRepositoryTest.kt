@@ -103,4 +103,18 @@ class AlertRepositoryTest {
         assertEquals(1, alerts.check(old).size) // stored with a 120-day-old timestamp
         assertTrue("pruning keeps plan alerts, so no repeat", alerts.check().isEmpty())
     }
+
+    @Test fun trendExitAlertIsStoredOncePerCross() = runTest {
+        val d0 = LocalDate.of(2026, 1, 1)
+        val closes = List(100) { 100.0 + it } + List(60) { 199.0 - 2 * it }
+        val bars = closes.mapIndexed { i, c -> `in`.smkt.vimana.core.analysis.DayBar(d0.plusDays(i.toLong()), c, c + 1, c - 1, c, 1) }
+        val signal = `in`.smkt.vimana.core.strategy.TrendSignal.of(bars, `in`.smkt.vimana.core.strategy.TrendSignal.Exposure.LONG)
+        val withTrend = AlertRepository(ApplicationProvider.getApplicationContext(), db, plans, trend = { signal }) { false }
+        val first = withTrend.check().filter { it.kind == AlertRepository.TREND_ALERT }
+        assertEquals(1, first.size)
+        assertEquals("HAL exit signal: trend turned down", first.single().title)
+        assertEquals(0, withTrend.check().count { it.kind == AlertRepository.TREND_ALERT })
+        assertEquals("Trend signal", `in`.smkt.vimana.ui.notifications.kindLabel(AlertRepository.TREND_ALERT))
+        assertEquals("Price alert", `in`.smkt.vimana.ui.notifications.kindLabel(AlertRepository.PRICE_ALERT))
+    }
 }

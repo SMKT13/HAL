@@ -89,4 +89,32 @@ class TrendSignalTest {
         assertEquals(-150.0 * 400, TrendSignal.bookMove(150.0, 5760.0, 5360.0), 1e-9)
         assertEquals(10.0, TrendSignal.pctAway(100.0, 90.0), 1e-9)
     }
+
+    private val px: (Double) -> String = { String.format(java.util.Locale.ROOT, "%.0f", it) }
+
+    @Test fun alertsFireForExitsFreshReEntryAndTheWarningLineOnly() {
+        val down = rising(100) + List(60) { 199.0 - 2 * it }
+        val exitLong = TrendAlerts.of(TrendSignal.of(bars(down), Exposure.LONG)!!, px)!!
+        assertTrue(exitLong.key.endsWith(":EXIT_LONG"))
+        assertTrue(exitLong.key.contains(TrendSignal.of(bars(down), Exposure.LONG)!!.since.toString()))
+        assertNull(TrendAlerts.of(TrendSignal.of(bars(down), Exposure.FLAT)!!, px), "waiting is not news")
+        assertNull(TrendAlerts.of(TrendSignal.of(bars(down), Exposure.SHORT)!!, px), "a short in a downtrend holds")
+        assertTrue(TrendAlerts.of(TrendSignal.of(bars(rising(120)), Exposure.SHORT)!!, px)!!.key.endsWith(":EXIT_SHORT"))
+        // A steady rise has no cross at all, so a flat book gets no re-entry alert (it is not fresh).
+        assertNull(TrendAlerts.of(TrendSignal.of(bars(rising(120)), Exposure.FLAT)!!, px))
+        assertNull(TrendAlerts.of(TrendSignal.of(bars(rising(120)), Exposure.LONG)!!, px))
+        val dip = rising(150) + listOf(240.0, 235.0, 230.0)
+        assertTrue(TrendAlerts.of(TrendSignal.of(bars(dip), Exposure.LONG)!!, px)!!.key.endsWith(":WARNING"))
+    }
+
+    @Test fun reEntryAlertsOnlyWithinDaysOfTheCross() {
+        // Down, then up: find the bar where the 20-day first closes back above the 50-day.
+        val base = rising(100) + List(80) { 199.0 - it } + List(80) { 120.0 + 2 * it }
+        val f = Indicators.ema(base, TrendSignal.FAST)
+        val sl = Indicators.ema(base, TrendSignal.SLOW)
+        val cross = (181 until base.size).first { f[it]!! > sl[it]!! }
+        val atCross = TrendAlerts.of(TrendSignal.of(bars(base.take(cross + 1)), Exposure.FLAT)!!, px)
+        assertTrue(atCross!!.key.endsWith(":RE_ENTER"))
+        assertNull(TrendAlerts.of(TrendSignal.of(bars(base.take(cross + 7)), Exposure.FLAT)!!, px))
+    }
 }

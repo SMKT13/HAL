@@ -16,6 +16,9 @@ import `in`.smkt.vimana.data.upstox.RefreshResult
 import `in`.smkt.vimana.data.upstox.RefreshWorker
 import `in`.smkt.vimana.data.upstox.UpstoxClient
 import kotlinx.coroutines.flow.first
+import `in`.smkt.vimana.core.strategy.TrendSignal
+import `in`.smkt.vimana.data.db.toCore
+import `in`.smkt.vimana.ui.portfolio.TrendView
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import `in`.smkt.vimana.core.market.MarketCalendar
@@ -88,7 +91,11 @@ class AppContainer(
     private val refreshLock = Mutex()
     @Volatile private var lastLiveAlertCheck = 0L
     val alerts by lazy {
-        AlertRepository(app, database, plans) { settings.settings.first().phoneAlerts }
+        AlertRepository(app, database, plans, trend = {
+            val bars = `in`.smkt.vimana.core.analysis.PriceHistory.of(
+                database.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").first().map { it.toCore() }, IST)?.bars
+            bars?.let { TrendSignal.of(it, TrendView.exposure(portfolio.state.first()).first) }
+        }) { settings.settings.first().phoneAlerts }
     }
     val live by lazy {
         LiveFeed(database, upstox, market,

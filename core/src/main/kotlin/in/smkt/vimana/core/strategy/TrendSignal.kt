@@ -135,3 +135,37 @@ data class TrendSignal(
         fun pctAway(from: Double, to: Double): Double = abs(to / from - 1) * PCT
     }
 }
+
+/** One phone alert from a [TrendSignal]: [key] makes it fire once per trend change and position direction. */
+data class TrendAlert(val key: String, val title: String, val body: String)
+
+object TrendAlerts {
+    /** A re-entry alert only for a fresh cross: an old one would fire the first time the app runs. */
+    const val FRESH_DAYS = 5L
+
+    /**
+     * Exit when the open book is against the trend (once per cross and direction), re-entry when flat and the trend
+     * turned up in the last [FRESH_DAYS] days, and a warning when a long closes under the warning line (once per trend).
+     */
+    fun of(s: TrendSignal, price: (Double) -> String): TrendAlert? {
+        val since = s.since?.toString() ?: "start"
+        val fresh = s.since != null && !s.since.isBefore(s.asOf.minusDays(FRESH_DAYS))
+        val avgs = "20-day average ${price(s.emaFast)}, 50-day ${price(s.emaSlow)}; close ${price(s.close)} on ${s.asOf}."
+        return when {
+            s.action == TrendSignal.Action.EXIT && s.exposure == TrendSignal.Exposure.LONG ->
+                TrendAlert("trend:$since:EXIT_LONG", "HAL exit signal: trend turned down",
+                    "Your HAL book is long and the 20-day average closed below the 50-day. $avgs Analysis only.")
+            s.action == TrendSignal.Action.EXIT ->
+                TrendAlert("trend:$since:EXIT_SHORT", "HAL exit signal: trend turned up against your short",
+                    "Your HAL book is short and the 20-day average closed above the 50-day. $avgs Analysis only.")
+            s.action == TrendSignal.Action.RE_ENTER && fresh ->
+                TrendAlert("trend:$since:RE_ENTER", "HAL re-entry allowed: trend turned up",
+                    "You have no HAL position and the 20-day average closed above the 50-day. $avgs Size to your risk. Analysis only.")
+            s.exposure == TrendSignal.Exposure.LONG && s.belowWarning ->
+                TrendAlert("trend:$since:WARNING", "HAL closed below the warning line",
+                    "Close ${price(s.close)} is under ${price(s.warningLine!!)} (3 × ATR under the highest close since the trend turned up). " +
+                        "Consider cutting futures size; the trend signal is still Hold. Analysis only.")
+            else -> null
+        }
+    }
+}
