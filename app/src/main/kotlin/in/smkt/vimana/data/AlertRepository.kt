@@ -17,6 +17,8 @@ import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.strategy.Compliance
 import `in`.smkt.vimana.core.strategy.ExitAlerts
 import `in`.smkt.vimana.core.strategy.ExitReason
+import `in`.smkt.vimana.core.strategy.TrendAlerts
+import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.data.db.NotificationEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import kotlinx.coroutines.flow.first
@@ -36,6 +38,8 @@ class AlertRepository(
     private val context: Context,
     private val db: VimanaDatabase,
     private val plans: TradePlanRepository,
+    /** Exit and re-entry signal for the open HAL book; null with too few daily prices. */
+    private val trend: suspend () -> TrendSignal? = { null },
     private val phoneAlertsEnabled: suspend () -> Boolean,
 ) {
     private val lock = Mutex()
@@ -74,6 +78,11 @@ class AlertRepository(
 
         priceAlerts(quotes, nowMillis).forEach { add(it) }
 
+        // Trend rule: once per cross and position direction (see TrendAlerts), from daily closes only.
+        trend()?.let { TrendAlerts.of(it) { x -> IndianFormat.price(Paise.ofRupees(x)) } }?.let { a ->
+            add(NotificationEntity(atMillis = nowMillis, kind = TREND_ALERT, title = a.title, body = a.body, dedupeKey = a.key))
+        }
+
         // News published in the last 24 hours, once each, in the app only.
         db.announcements().observeTop(10).first().filter { nowMillis - it.publishedAtMillis in 0..DAY }.forEach { n ->
             add(NotificationEntity(atMillis = n.publishedAtMillis, kind = "NEWS", title = n.title, body = n.source, dedupeKey = "news:${n.id}"))
@@ -81,7 +90,7 @@ class AlertRepository(
         // Old news alerts are pruned; plan alerts are kept, since their keys stop repeats while a plan is open.
         db.notifications().deleteNewsBefore(nowMillis - 90 * DAY)
 
-        if (phoneAlertsEnabled()) created.filter { it.kind == "PLAN_EXIT" || it.kind == PRICE_ALERT }.forEach(::post)
+        if (phoneAlertsEnabled()) created.filter { it.kind == "PLAN_EXIT" || it.kind == PRICE_ALERT || it.kind == TREND_ALERT }.forEach(::post)
         created
     }
 
@@ -138,6 +147,7 @@ class AlertRepository(
     companion object {
         const val CHANNEL = "plan_alerts"
         const val PRICE_ALERT = "PRICE_ALERT"
+        const val TREND_ALERT = "TREND_ALERT"
         private const val DAY = 24 * 3600 * 1000L
     }
 }

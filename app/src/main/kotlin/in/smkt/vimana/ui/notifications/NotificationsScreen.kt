@@ -52,7 +52,7 @@ fun NotificationsScreen(factory: ViewModelProvider.Factory) {
             ) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        (if (n.kind == "PLAN_EXIT") "Plan alert" else "News") + " · " +
+                        kindLabel(n.kind) + " · " +
                             fmt.format(Instant.ofEpochMilli(n.atMillis)) + " IST" + if (!n.read) " · new" else "",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -68,4 +68,12 @@ fun NotificationsScreen(factory: ViewModelProvider.Factory) {
 @Composable
 internal fun OnLeave(changingConfig: () -> Boolean, onLeave: () -> Unit) {
     DisposableEffect(Unit) { onDispose { if (!changingConfig()) onLeave() } }
+}
+
+/** The tag above each alert. Price alerts used to show as "News". */
+internal fun kindLabel(kind: String): String = when (kind) {
+    "PLAN_EXIT" -> "Plan alert"
+    `in`.smkt.vimana.data.AlertRepository.PRICE_ALERT -> "Price alert"
+    `in`.smkt.vimana.data.AlertRepository.TREND_ALERT -> "Trend signal"
+    else -> "News"
 }

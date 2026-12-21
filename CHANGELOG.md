@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.9.1 (2026-12-21): alert when the exit and re-entry signal changes
+- Alerts now include a "Trend signal" when your open HAL book is against the trend (exit a long when the 20-day average closes below the 50-day, exit a short when it closes above), when you have no HAL position and the trend turned up in the last 5 days (re-entry allowed), and when a long closes under the warning line. Each fires once per trend change and position direction, so it doesn't repeat every refresh. It comes as a phone notification when Phone alerts is on in Settings, and always in the Alerts list.
+- Alerts list: price alerts are tagged "Price alert"; they were tagged "News".
+- Checked with each refresh and with the live price alert check; it uses daily closes only, so it changes at most once a day. No change to stored data, P&L, or database version.
+
+## 1.9.0 (2026-12-21): when to exit and when to re-enter HAL
+- Portfolio, Positions, new "Exit and re-entry" card under "How your legs are doing". It reads the direction of your open HAL book (net delta; when an option has no delta yet, futures and shares only) and says Hold, Exit, Re-entry allowed or Wait from one rule: be long while HAL's 20-day EMA is above its 50-day EMA on the daily close, exit when it closes below, re-enter when it closes back above. A short is told to exit when the trend turns up. It shows both averages, the date and close of the last cross, and how far apart the averages are.
+- While the trend is up it also shows a warning line, 3 × ATR(22) under the highest close since the trend turned up, and roughly what your book would move by there from its net delta. A close below it is flagged as a cue to cut leveraged size; it does not change the signal, because a full exit there did worse on HAL's 2019-2026 history (about 20% a year against about 31% for the trend rule alone).
+- The card replays the same rule on the stored HAL daily prices (long only, 0.12% charges each side) and shows its return, number of trades, wins and worst fall next to simply holding.
+- Why this rule: of 7 rules tested on HAL 2019-2026 (holding, 200-day average, 20/50 EMA, 50-day breakout with an ATR trail, pullbacks, RSI(2) dips, fixed 5%/10% stop and target), the 20/50 EMA rule was the steadiest across 2019-22, 2023-26 and the last two years. Daily closes only, so the signal changes at most once a day. Analysis only; nothing is placed or closed.
+- No change to stored data, P&L, or database version.
+
 ## 1.8.0 (2026-12-19): HAL price history and a reality check on the recovery pace
 - Market, new "Price history" card (folded at first, opens with a tap): how far HAL is below its closing high, the deepest fall, a typical day and month, every fall deeper than 15% from a closing high with how many sessions it took to get back, a year-by-year table (return, worst fall, volatility) and a monthly returns grid. Worked out from the daily prices already stored from Upstox (about five years), with the same definitions as the "HAL bhavcopy study 2021–2026", so the two can be compared.
 - Today, Loss recovery: under the target pace, "Is this pace realistic?" turns the rupees needed per day and per month into the HAL price move they need with one futures lot (lot size from Upstox), and shows how often HAL has moved that far in a day or in 21 sessions: Often, Sometimes, Rarely or Almost never. It is a best case (the whole move caught in your favour, before charges) and arithmetic on past prices, not a forecast.

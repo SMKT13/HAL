@@ -23,11 +23,31 @@ import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.strategy.TrendSignal
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.db.toCore
 
 class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
     val state: StateFlow<Loadable<PortfolioState>> = c.portfolio.state
         .map<PortfolioState, Loadable<PortfolioState>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
+
+    /**
+     * Exit and re-entry signal for the open HAL book, from the stored daily HAL bars (split-adjusted) and the book's
+     * exposure. Read only; null until there are enough bars. Recomputed only when the bars or the exposure change.
+     */
+    val trend: StateFlow<TrendSignal?> = combine(
+        c.database.market().observeCandles(MarketKeys.SPOT, "1d").map { rows -> PriceHistory.of(rows.map { it.toCore() }, IST)?.bars }.distinctUntilChanged(),
+        c.portfolio.state.map { TrendView.exposure(it) }.distinctUntilChanged(),
+    ) { bars, exposure -> bars?.let { TrendSignal.of(it, exposure.first) } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val plans: StateFlow<PlansState?> = c.plans.state
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
