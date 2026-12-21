@@ -21,8 +21,8 @@ android {
         applicationId = "in.smkt.vimana"
         minSdk = 24
         targetSdk = 36
-        versionCode = 65
-        versionName = "1.12.0"
+        versionCode = 67
+        versionName = "1.13.0"
         // Phones only: ARM builds. Drops the x86/x86_64 SQLCipher libraries (about 4.5 MB) that only emulators use.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -91,8 +91,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.activity:activity-compose:1.13.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.navigation:navigation-compose:2.10.2")

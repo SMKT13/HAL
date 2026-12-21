@@ -93,6 +93,13 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
                     FilterChip(s.theme == ThemeMode.DARK, { vm.setTheme(ThemeMode.DARK) }, label = { Text("Dark") })
                     FilterChip(s.theme == ThemeMode.AMOLED, { vm.setTheme(ThemeMode.AMOLED) }, label = { Text("AMOLED black") })
                 }
+                ToggleRow(
+                    "Show extra tools",
+                    "The Ideas tab with its daily briefings and AI briefing, Today's idea, and Market's peers, financials and " +
+                        "shareholding. Off keeps the app on your trend rule and loss recovery. Ideas are still scored in the " +
+                        "background, and nothing is deleted.",
+                    s.showExtras, vm::setShowExtras,
+                )
             }
         }
         item {

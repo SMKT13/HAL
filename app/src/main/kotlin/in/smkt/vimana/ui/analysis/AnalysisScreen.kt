@@ -62,6 +62,7 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val planVm: PlanViewModel = viewModel(factory = factory)
     val plan by planVm.report.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(MarketPage.PRICE) }
+    val extras = `in`.smkt.vimana.ui.common.LocalShowExtras.current
     // Sections with no data are listed in one line instead of empty cards, on the page they belong to.
     val missing = listOfNotNull(
         "option chain".takeIf { a.derivatives == null && page == MarketPage.FNO },
@@ -72,7 +73,7 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
         Column(Modifier.fillMaxSize()) {
             PillTabs(MarketPage.entries, page, { it.label }, { page = it }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val ui = MarketPageUi(live, connected, marketStatus, myPnl, style, refreshing, peers, plan, onOpenSettings)
+                val ui = MarketPageUi(live, connected, marketStatus, myPnl, style, refreshing, peers, plan, onOpenSettings, extras)
                 marketPage(page, a, ui, vm) { prefill = it }
                 if (missing.isNotEmpty()) item { NotLoadedCard(missing, refreshing, vm::refresh) }
                 item { Spacer(Modifier.height(8.dp)) }
@@ -85,6 +86,7 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
 internal class MarketPageUi(
     val live: LiveFeed.Status, val connected: Boolean, val marketStatus: String?, val myPnl: Paise?, val style: ChartStyle,
     val refreshing: Boolean, val peers: PeersView, val plan: Loadable<PlanningReport>, val onOpenSettings: () -> Unit,
+    val extras: Boolean = true,
 )
 
 private fun LazyListScope.marketPage(
@@ -104,9 +106,12 @@ private fun LazyListScope.marketPage(
         }
         MarketPage.COMPANY -> {
             if (a.fundamentals.isNotEmpty()) item { FundamentalsCard(a) }
-            if (a.fundamentals.isNotEmpty()) item(key = "financials") { FinancialsCard(a.fundamentals) }
-            item(key = "peers") { PeersCard(ui.peers) }
-            item(key = "shareholding") { ShareholdingCard(a.fundamentals) }
+            // Extra tools (Settings): the trend rule does not use these, and several rows have no permitted source.
+            if (ui.extras) {
+                if (a.fundamentals.isNotEmpty()) item(key = "financials") { FinancialsCard(a.fundamentals) }
+                item(key = "peers") { PeersCard(ui.peers) }
+                item(key = "shareholding") { ShareholdingCard(a.fundamentals) }
+            }
             if (a.news.isNotEmpty()) item { NewsCard(a, vm::setSaved) }
         }
     }

@@ -31,9 +31,14 @@ import org.robolectric.annotation.Config
 class PolishTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private var db: VimanaDatabase? = null
-
+    /**
+     * Destroys the activity, lets the work it started finish, then closes the database. Work still running from the
+     * destroyed screen (a cancelled flow mid-query on Dispatchers.Default, "mark all read" on leaving Alerts) used to hit
+     * a closed or reset database and fail the next test (seen in 1.9.1 and 1.12.1).
+     */
     @After fun tearDown() {
         rule.activityRule.scenario.close()
+        settleAfterScreenClosed()
         db?.close()
     }
 
@@ -49,14 +54,14 @@ class PolishTest {
     @Test fun tabletShowsNavigationRail() {
         showApp()
         rule.onNodeWithTag("tab_rail").assertIsDisplayed()
-        rule.onNodeWithText("Ideas").assertIsDisplayed()
+        rule.onNodeWithText("Market").assertIsDisplayed()
     }
 
     @Config(qualifiers = "w411dp-h891dp")
     @Test fun phoneKeepsBottomBar() {
         showApp()
         assertTrue(rule.onAllNodesWithTag("tab_rail").fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithText("Ideas").assertIsDisplayed()
+        rule.onNodeWithText("Market").assertIsDisplayed()
     }
 
     @Test fun errorTextIsAPoliteLiveRegion() {

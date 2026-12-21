@@ -16,7 +16,6 @@ internal fun LazyListScope.todayPage(
     briefing: BriefingUi, ai: AiBriefingUi?, pastDays: EventStudy?,
 ) {
     item { IdeasHeader(briefing.calendar, Scorecard.of(s.ledger).trades, busy, msg, onUpdate) }
-    item { WindowsCard(briefing) }
     s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
     item { BriefingCard(s.briefing, s.contract?.label, s.issueStatus) }
     val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()

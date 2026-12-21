@@ -227,3 +227,10 @@ internal fun sampleStdDev(xs: List<Double>): Double? {
     val mean = xs.average()
     return sqrt(xs.sumOf { (it - mean) * (it - mean) } / (xs.size - 1))
 }
+
+/**
+ * One split-adjusted bar per date, with no minimum length: for rules that need far less than [PriceHistory.MIN_SESSIONS],
+ * such as the 20/50-day trend signal (51 bars). [PriceHistory.of] uses the same adjustment.
+ */
+fun splitAdjustedBars(daily: List<Candle>, zone: ZoneId, splits: List<Split> = PriceHistory.HAL_SPLITS): List<DayBar> =
+    PriceHistory.adjustForSplits(PriceHistory.dayBars(daily, zone), splits).first

@@ -30,7 +30,8 @@ class AskTrendTest {
     @Test fun askGetsTheCardsWordsAndNoPositionMeansFlat() {
         val s = AskContext.trend(down, null)!!
         assertEquals(Topic.TREND, s.topic)
-        assertEquals("Your HAL book: No HAL position", s.lines.first())
+        // 1.12.1: with the portfolio not loaded the direction is unknown, so Ask must not claim there is no position.
+        assertEquals("Your HAL book: not loaded yet; the signal below is for no position", s.lines.first())
         assertTrue(s.lines.any { it == "Signal: Wait: HAL's trend is down, no long re-entry yet" })
         assertTrue(s.lines.any { it.startsWith("Re-enter long when") })
         assertNull(AskContext.trend(null, null))

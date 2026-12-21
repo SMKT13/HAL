@@ -92,9 +92,10 @@ class AppContainer(
     @Volatile private var lastLiveAlertCheck = 0L
     val alerts by lazy {
         AlertRepository(app, database, plans, trend = {
-            val bars = `in`.smkt.vimana.core.analysis.PriceHistory.of(
-                database.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").first().map { it.toCore() }, IST)?.bars
-            bars?.let { TrendSignal.of(it, TrendView.exposure(portfolio.state.first()).first) }
+            // Same bars as the card (split-adjusted, no one-year minimum): the rule needs 51 daily closes.
+            val bars = `in`.smkt.vimana.core.analysis.splitAdjustedBars(
+                database.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").first().map { it.toCore() }, IST)
+            TrendSignal.of(bars, TrendView.exposure(portfolio.state.first()).first)
         }) { settings.settings.first().phoneAlerts }
     }
     val live by lazy {

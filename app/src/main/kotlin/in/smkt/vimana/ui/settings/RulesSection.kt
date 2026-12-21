@@ -47,7 +47,8 @@ internal fun RulesSection(s: AppSettings, vm: SettingsViewModel, plan: PlanViewM
         TextButton(onClick = { target = true }) { Text(if (s.recoveryTargetEpochDay == null) "Set a target month" else "Change target month") }
         HorizontalDivider(color = border)
         ValueRow("Trading capital", s.tradingCapitalPaise?.let { IndianFormat.rupees(Paise(it), showPaise = false) } ?: "Not set")
-        ValueRow("Risk per trade", "%.2f%%".format(s.riskPerTradeBps / 100.0))
+        // Same form as the sizing dialog and card ("1%", "1.5%"), whatever the phone's language.
+        ValueRow("Risk per trade", `in`.smkt.vimana.ui.portfolio.pct(s.riskPerTradeBps / 100.0) + "%")
         TextButton(onClick = { sizing = true }) { Text("Change capital or risk") }
         HorizontalDivider(color = border)
         Text("Cost method for realised P&L", style = MaterialTheme.typography.bodyMedium)

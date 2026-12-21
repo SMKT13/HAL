@@ -87,8 +87,9 @@ internal object TrendView {
         !s.trendUp -> "No size while the trend is down: the rule has no long entry."
         r == null -> "No size: HAL closed below the warning line, so there is no room left to it."
         else -> buildString {
-            append(String.format(Locale.ROOT, "For %s%% risk (%s of %s) to the warning line %s: about %,d shares.",
-                pct(r.riskPct), rupeesPlain(r.budget), rupeesPlain(r.capital), price(r.stop), r.shares))
+            // Shares in Indian grouping (1,23,456) like every other figure in the app.
+            append(String.format(Locale.ROOT, "For %s%% risk (%s of %s) to the warning line %s: about %s shares.",
+                pct(r.riskPct), rupeesPlain(r.budget), rupeesPlain(r.capital), price(r.stop), IndianFormat.group(r.shares)))
             val lot = r.lotSize; val perLot = r.perLot; val lotPct = r.oneLotPct
             if (lot != null && perLot != null && lotPct != null) {
                 append(String.format(Locale.ROOT, " One lot (%d) risks %s, %.1f%% of capital", lot, rupeesPlain(perLot), lotPct))
@@ -108,6 +109,6 @@ internal object TrendView {
     private const val PAISE = 100L
 }
 
-private fun pct(x: Double) = String.format(Locale.ROOT, "%.2f", x).trimEnd('0').trimEnd('.')
+internal fun pct(x: Double) = String.format(Locale.ROOT, "%.2f", x).trimEnd('0').trimEnd('.')
 
 private fun rupeesPlain(x: Double): String = IndianFormat.rupees(Paise.ofRupees(x.roundToLong().toDouble()), showPaise = false)

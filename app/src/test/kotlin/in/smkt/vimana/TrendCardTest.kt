@@ -84,4 +84,11 @@ class TrendCardTest {
         rule.onNodeWithText("Position size for this rule: Risk, Size a trade.").assertExists()
         assertTrue(rule.onAllNodesWithText("Set your capital to size a trade").fetchSemanticsNodes().isEmpty())
     }
+
+    @Test fun sharesUseIndianGrouping() {
+        val s = TrendSignal.of(bars(up), Exposure.FLAT)!!
+        val r = `in`.smkt.vimana.core.strategy.RiskSize(1e9, 1.0, 1e7, 100.0, 81.0, 123_456, null, null, null, null)
+        val text = TrendView.size(s, r, capitalSet = true)!!
+        assertTrue(text, text.contains("about 1,23,456 shares"))
+    }
 }

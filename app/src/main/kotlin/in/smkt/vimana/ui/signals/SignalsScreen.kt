@@ -130,6 +130,8 @@ internal fun SignalsContent(
                 IdeasPage.RECORD -> {
                     item { DashboardCard(s.ledger, dashboard, s.events) }
                     item { CompareCard(s.ledger, dashboard) }
+                    // Moved from Today (1.13.0): which briefing time has done best is part of the track record.
+                    item { WindowsCard(briefing) }
                     item { YourScorecard(s) }
                     if (s.ledger.isNotEmpty()) {
                         item { Text("Ledger", style = MaterialTheme.typography.titleMedium) }
