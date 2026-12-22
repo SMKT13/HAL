@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.13.2 (2026-12-22): rollover planner prices near to far
+- Portfolio Risk: the rollover planner now prices the roll from the near month to the far month (December to February). It used to price near to next (December to January). The card also shows both months and their prices.
+- If the far month has no quote, the card says so instead of using another month.
+- No change to the Roll over dialog, stored data or database version.
+
 ## 1.13.1 (2026-12-22): fixes from the end-to-end code review
 - Trade plans: a plan now closes when its position is closed from the position card, rolled over or settled at expiry. It used to stay open, with stop and target alerts and "needs attention" items for a position you no longer held. Plans already stuck open are corrected too. With FIFO their result now counts in the plan report; with weighted average the P&L is left blank because the lots are merged. Portfolio P&L is unchanged.
 - "Add plan" on a position you already hold says that saving also records a new trade and adds to that position.

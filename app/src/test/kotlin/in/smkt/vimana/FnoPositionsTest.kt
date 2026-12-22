@@ -128,6 +128,19 @@ class FnoPositionsTest {
         assertEquals(2, db.audit().observeAll().first().count { it.detail.contains("(rollover)") })
     }
 
+    @Test fun rollPlannerPricesNearToFar() = runTest {
+        fun month(days: Long) = fut.copy(expiry = LocalDate.now(`in`.smkt.vimana.data.IST).plusDays(days))
+        db.transactions().insertWithAudit(
+            Transaction(0, month(7), Side.BUY, 300, Paise.of("5000"), LocalDate.now().minusDays(1)).toEntity("MANUAL", null, 1L), 1L)
+        quote(month(7).key, "5000"); quote(month(35).key, "5030")
+        assertEquals("no far quote: not priced with the next month", null, repo.state.first().rollovers.single().spread)
+        quote(month(63).key, "5075")
+        val r = repo.state.first().rollovers.single()
+        assertEquals(month(63).expiry, r.farExpiry)
+        assertEquals(Paise.of("75"), r.spread)
+        assertEquals("75 x 300", Paise.of("22500"), r.cost)
+    }
+
     /** A time in today's IST session, so the snapshot guard sees prices from today. */
     private fun sessionMillis() = LocalDate.now(`in`.smkt.vimana.data.IST).atTime(10, 0).atZone(`in`.smkt.vimana.data.IST).toInstant().toEpochMilli()
 

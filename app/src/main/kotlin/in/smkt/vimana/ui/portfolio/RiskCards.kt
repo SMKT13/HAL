@@ -28,6 +28,8 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.NumberStyle
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -35,16 +37,20 @@ internal fun RolloverCard(p: PortfolioState) {
     SectionCard("Rollover planner") {
         p.rollovers.forEach { r ->
             Text("${r.position.instrument.label}: ${r.daysToExpiry} day(s) to expiry", style = MaterialTheme.typography.bodyMedium)
-            if (r.nextKey == null || r.spread == null) {
-                Note("Next-month futures price unavailable, so the roll cannot be priced.")
+            if (r.farExpiry == null || r.spread == null) {
+                Note("Near or far month futures price unavailable, so the roll cannot be priced.")
             } else {
-                ValueRow("Roll spread (next − current)", px(r.spread))
+                ValueRow("Near month (${month(r.position.instrument.expiry!!)})", px(r.nearPrice))
+                ValueRow("Far month (${month(r.farExpiry)})", px(r.farPrice))
+                ValueRow("Roll spread (far − near)", px(r.spread))
                 MoneyRow("Roll cost for ${kotlin.math.abs(r.position.netQty)} qty", r.cost?.let { -it })
                 Note("Excludes brokerage and charges for the two legs.")
             }
         }
     }
 }
+
+private fun month(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
 
 @Composable
 internal fun ExpiredCard(expired: List<Position>, onSettle: (Position) -> Unit) {
