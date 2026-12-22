@@ -8,6 +8,7 @@ import `in`.smkt.vimana.data.settings.AppSettings
 import `in`.smkt.vimana.data.settings.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import `in`.smkt.vimana.core.backup.BackupException
@@ -21,6 +22,8 @@ import kotlinx.serialization.json.JsonObject
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    /** The "Show extra tools" switch; null until it has been read, so nothing acts on the default by mistake. */
+    val showExtras: StateFlow<Boolean?> = c.settings.settings.map { it.showExtras }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     fun setTheme(t: ThemeMode) = viewModelScope.launch { c.settings.setTheme(t) }
     fun setCostMethod(m: CostMethod) = viewModelScope.launch { c.settings.setCostMethod(m) }
     fun setExternalAi(v: Boolean) = viewModelScope.launch { c.settings.setExternalAiEnabled(v) }

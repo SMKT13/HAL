@@ -2,6 +2,7 @@ package `in`.smkt.vimana.core.money
 
 import kotlin.math.abs
 import kotlin.math.roundToLong
+import java.util.Locale
 
 /**
  * Indian digit grouping (12,34,56,789) used everywhere amounts or volumes are shown. Negative values use the
@@ -58,14 +59,14 @@ object IndianFormat {
 
     /** A signed plain number: "+1.25", "−0.40", "0.00" (for Greeks and points). */
     fun signed(x: Double, decimals: Int = 2): String {
-        val s = "%.${decimals}f".format(java.util.Locale.ROOT, abs(x))
+        val s = "%.${decimals}f".format(Locale.ROOT, abs(x))
         val zero = s.all { it == '0' || it == '.' }
         return (if (zero) "" else if (x < 0) MINUS else "+") + s
     }
 
     /** "+1.25%", "−0.40%", "0.00%"; [signed] false drops the "+" (a minus is always shown). */
     fun percent(x: Double, decimals: Int = 2, signed: Boolean = true): String {
-        val s = "%.${decimals}f".format(java.util.Locale.ROOT, abs(x))
+        val s = "%.${decimals}f".format(Locale.ROOT, abs(x))
         val zero = s.all { it == '0' || it == '.' }
         val sign = when {
             zero -> ""
@@ -76,5 +77,5 @@ object IndianFormat {
         return "$sign$s%"
     }
 
-    private fun trim(x: Double) = "%.2f".format(x).trimEnd('0').trimEnd('.')
+    private fun trim(x: Double) = "%.2f".format(Locale.ROOT, x).trimEnd('0').trimEnd('.')
 }

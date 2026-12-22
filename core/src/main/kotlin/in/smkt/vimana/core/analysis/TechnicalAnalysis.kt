@@ -2,6 +2,7 @@ package `in`.smkt.vimana.core.analysis
 
 import `in`.smkt.vimana.core.indicators.Indicators
 import `in`.smkt.vimana.core.market.Candle
+import java.util.Locale
 
 enum class Trend { UP, DOWN, SIDEWAYS }
 enum class Bias { BULLISH, NEUTRAL, BEARISH }
@@ -86,7 +87,7 @@ data class DailyAssessment(
             val changes = mutableListOf<String>()
             val risks = mutableListOf<String>()
             var score = 0
-            fun f(x: Double) = "%,.2f".format(x)
+            fun f(x: Double) = "%,.2f".format(Locale.ROOT, x)
 
             s.trend?.let {
                 facts += "Close ${f(s.close)}; EMA20 ${s.ema20?.let(::f)}, EMA50 ${s.ema50?.let(::f)}, SMA200 ${s.sma200?.let(::f) ?: "n/a (under 200 sessions)"}."
@@ -96,7 +97,7 @@ data class DailyAssessment(
                     Trend.SIDEWAYS -> interp += "Trend is mixed; moving averages do not agree."
                 }
             }
-            facts += "RSI(14) ${"%.1f".format(s.rsi14)}."
+            facts += "RSI(14) ${"%.1f".format(Locale.ROOT, s.rsi14)}."
             when {
                 s.rsi14 >= 70 -> { score++; risks += "RSI above 70: overbought, pullback risk."; interp += "Momentum strong but stretched." }
                 s.rsi14 <= 30 -> { score--; risks += "RSI below 30: oversold, bounce risk for shorts."; interp += "Momentum weak but stretched." }
@@ -104,7 +105,7 @@ data class DailyAssessment(
                 s.rsi14 < 45 -> { score--; interp += "RSI below 45 favours sellers." }
             }
             if (s.macdHist != null) {
-                facts += "MACD histogram ${"%.2f".format(s.macdHist)}."
+                facts += "MACD histogram ${"%.2f".format(Locale.ROOT, s.macdHist)}."
                 // Histogram values within 0.05% of price are noise and do not vote.
                 val noise = s.close * 0.0005
                 if (s.macdHist > noise) score++ else if (s.macdHist < -noise) score--
@@ -117,7 +118,7 @@ data class DailyAssessment(
                 if (s.rsi14Prev >= 50 && s.rsi14 < 50) changes += "RSI moved below 50."
             }
             s.relativeVolume?.let { rv ->
-                facts += "Volume ${"%.2f".format(rv)}× the 20-session average."
+                facts += "Volume ${"%.2f".format(Locale.ROOT, rv)}× the 20-session average."
                 val up = s.previousClose?.let { s.close > it }
                 if (rv >= 1.5 && up != null) {
                     interp += if (up) "Up move confirmed by high volume." else "Down move confirmed by high volume."
@@ -128,7 +129,7 @@ data class DailyAssessment(
             s.nearestResistance?.let { facts += "Nearest swing resistance ${f(it)}." }
             s.nearestSupport?.let { if ((s.close - it) / s.close < 0.015) risks += "Price is within 1.5% of support ${f(it)}; a break would weaken the structure." }
             derivatives?.let { d ->
-                d.pcrOi?.let { facts += "Put-call ratio (OI) ${"%.2f".format(it)} for ${d.expiry}." }
+                d.pcrOi?.let { facts += "Put-call ratio (OI) ${"%.2f".format(Locale.ROOT, it)} for ${d.expiry}." }
                 d.buildUp?.let { interp += "Futures: ${it.description}." ; score += it.score }
             }
             val bias = when {

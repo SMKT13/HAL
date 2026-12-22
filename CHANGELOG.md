@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.13.1 (2026-12-22): fixes from the end-to-end code review
+- Trade plans: a plan now closes when its position is closed from the position card, rolled over or settled at expiry. It used to stay open, with stop and target alerts and "needs attention" items for a position you no longer held. Plans already stuck open are corrected too. With FIFO their result now counts in the plan report; with weighted average the P&L is left blank because the lots are merged. Portfolio P&L is unchanged.
+- "Add plan" on a position you already hold says that saving also records a new trade and adds to that position.
+- Show extra tools: reopening the app on Ideas no longer jumps to Today while the setting is still being read. The setting is now in backups.
+- Ask: a question sent as the screen opens waits for your data, instead of answering "no transactions recorded".
+- Daily prices: today's daily bar is stored only after the 15:30 close, so an unfinished day cannot reach the trend signal.
+- Numbers keep a decimal point in every phone language. Two outdated notes on Ideas corrected.
+- No stored record or database version changes.
+
 ## 1.13.0 (2026-12-21): extra tools behind a switch
 - New Settings switch under Appearance, "Show extra tools", off by default. Off hides the Ideas tab (daily briefings, AI briefing, track record, backtest lab), Today's idea card, and Market's Defence peers, Financials and Shareholding and order book cards. The app then has four tabs: Today, Portfolio, Market and Ask. Turn it on to get everything back.
 - Ideas are still issued and scored in the background while hidden, so the track record keeps building. Nothing is deleted.

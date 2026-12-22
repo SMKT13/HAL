@@ -22,7 +22,9 @@ import `in`.smkt.vimana.data.db.instrument
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import `in`.smkt.vimana.core.money.Paise
@@ -39,6 +41,8 @@ data class RefreshResult(
     companion object { const val ALL = "*"; const val QUOTES = "Quotes"; const val DAILY = "Daily prices" }
 }
 
+private val SESSION_CLOSE: LocalTime = LocalTime.of(15, 30)
+
 /**
  * Pulls market data from Upstox into the local database. Screens only ever read the database,
  * so the app works offline with the last stored values and their timestamps.
@@ -46,6 +50,7 @@ data class RefreshResult(
 class MarketDataRepository(
     private val db: VimanaDatabase,
     private val client: UpstoxClient,
+    private val clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) },
     /** Receives NSE F&O trading holidays when they are fetched. */
     private val onHolidays: suspend (Map<LocalDate, String>) -> Unit = {},
 ) {
@@ -348,6 +353,14 @@ class MarketDataRepository(
 
     private suspend fun candles(key: String, unit: String, interval: Int, from: LocalDate, to: LocalDate): List<Candle> =
         UpstoxParser.candles(client.get("/v3/historical-candle/${enc(key)}/$unit/$interval/$to/$from"))
+            .let { if (unit == "days") completed(it) else it }
+
+    /** Daily bars without today's until the 15:30 close: the trend signal and levels use finished sessions only. */
+    private fun completed(bars: List<Candle>): List<Candle> {
+        val now = clock()
+        if (!now.toLocalTime().isBefore(SESSION_CLOSE)) return bars
+        return bars.filter { it.time.atZone(IST).toLocalDate().isBefore(now.toLocalDate()) }
+    }
 
     private suspend fun store(key: String, interval: String, c: List<Candle>, now: Instant) {
         if (c.isEmpty()) return

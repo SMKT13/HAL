@@ -28,6 +28,7 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.NumberStyle
+import java.util.Locale
 
 @Composable
 internal fun RolloverCard(p: PortfolioState) {
@@ -65,7 +66,7 @@ internal fun HedgeCard(p: PortfolioState) {
         p.hedge?.let { h ->
             ValueRow("Exposure (futures/equity qty)", h.exposureQty.toString())
             ValueRow("Hedged / unhedged qty", "${h.hedgedQty} / ${h.unhedgedQty}")
-            ValueRow("Coverage", h.coveragePct?.let { "%.0f%%".format(it) })
+            ValueRow("Coverage", h.coveragePct?.let { "%.0f%%".format(Locale.ROOT, it) })
             MoneyRow("Hedge premium paid", h.hedgePremium, signed = false)
             MoneyRow("Hedge value now", h.hedgeValue, signed = false)
             ValueRow("Maximum expiry loss", bound(h.maxExpiryLoss))
@@ -95,7 +96,7 @@ private fun HedgeAlternatives(f: HedgeFinder.Result) {
         Text("${a.label}: buy ${a.qty} ${a.instrument.label} @ ${px(a.premiumPerUnit)}", style = MaterialTheme.typography.bodyMedium)
         ValueRow("Cost", rs(a.cost))
         ValueRow("Protection starts", "${px(a.instrument.strike)} (${IndianFormat.percent(a.protectionDistancePct, 1)})")
-        ValueRow("Coverage", "%.0f%%".format(a.coveragePct))
+        ValueRow("Coverage", "%.0f%%".format(Locale.ROOT, a.coveragePct))
         ValueRow("Break-even", a.breakEvens.joinToString { IndianFormat.price(it) }.ifEmpty { "None" })
         ValueRow("Maximum expiry loss", bound(a.maxExpiryLoss))
         ValueRow("P&L at −20% (without → with)", "${rs(a.lossAtAdverse20Before)} → ${rs(a.lossAtAdverse20After)}")
@@ -119,7 +120,7 @@ internal fun StressCard(p: PortfolioState) {
         r.rows.forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                 Text("${if (row.movePct > 0) "+" else ""}${row.movePct}%", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Text("%,.0f".format(row.underlying.rupees), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall.merge(NumberStyle))
+                Text("%,.0f".format(Locale.ROOT, row.underlying.rupees), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall.merge(NumberStyle))
                 listOf(row.expiryPnl, row.nowPnl, row.sevenDayPnl).forEach { v ->
                     Text(v?.let { IndianFormat.rupees(it, showPaise = false) }?.replace("₹", "") ?: "–", Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = pnlColor(v))

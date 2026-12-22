@@ -42,6 +42,7 @@ import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.common.ErrorText
+import java.util.Locale
 
 /** Lab state. [error] is the inline message for invalid Custom dates or a failed download. */
 internal class LabUi(
@@ -160,7 +161,7 @@ private fun TradeLog(items: List<ScoredSignal>) {
             val o = s.outcome
             val text = when (o) {
                 is Outcome.Closed -> "$day · ${IndianFormat.price(o.entryPrice)} → ${IndianFormat.price(o.exitPrice)} · ${o.reason.label} · " +
-                    "${rs(o.net)} · ${"%.2f".format(o.r)}R"
+                    "${rs(o.net)} · ${"%.2f".format(Locale.ROOT, o.r)}R"
                 is Outcome.Ambiguous -> "$day · entry ${IndianFormat.price(o.entryPrice)} · ambiguous"
                 else -> "$day · ${status(o)}"
             }

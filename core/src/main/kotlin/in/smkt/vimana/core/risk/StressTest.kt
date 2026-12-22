@@ -4,6 +4,7 @@ import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.money.Paise
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /**
  * Portfolio P&L across price scenarios.
@@ -54,7 +55,8 @@ object StressTest {
         }
         val notes = buildList {
             add("Expiry values are exact settlement payoffs.")
-            add("Now and +7 day values are Black-76 estimates at ${"%.2f".format(rate * 100)}% rate with each option's current implied volatility held constant.")
+            add("Now and +7 day values are Black-76 estimates at ${"%.2f".format(Locale.ROOT, rate * 100)}% rate " +
+                "with each option's current implied volatility held constant.")
             add("Shares and futures move one-for-one with the underlying, keeping today's price gap to it.")
             if (!theoretical) add("Theoretical values unavailable: at least one option has no usable market price.")
             if (payoff.mixedExpiries) add("Legs expire on different dates; expiry values assume one common settlement price.")

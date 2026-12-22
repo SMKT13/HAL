@@ -119,6 +119,18 @@ class BackupRepositoryTest {
         assertEquals("risk is capped at 5%", 500, s.settings.first().riskPerTradeBps)
     }
 
+    @Test fun showExtraToolsRoundTripsThroughABackup() = runTest {
+        val s = SettingsRepository(ApplicationProvider.getApplicationContext())
+        try {
+            s.setShowExtras(true)
+            portfolio.import(csv)
+            val file = backup.export(pw, "test")
+            s.setShowExtras(false)
+            backup.restore(backup.read(file, pw).second)
+            assertEquals(true, s.settings.first().showExtras)
+        } finally { s.setShowExtras(false) }
+    }
+
     @Test fun settingsFailingAfterTheRecordsSaySoInsteadOfNothingChanged() = runTest {
         portfolio.import(csv)
         val file = backup.export(pw, "test")

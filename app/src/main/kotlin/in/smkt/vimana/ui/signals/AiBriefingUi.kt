@@ -38,6 +38,7 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import `in`.smkt.vimana.ui.common.ErrorText
+import java.util.Locale
 
 /** State and actions for the AI briefing card. */
 internal class AiBriefingUi(
@@ -164,7 +165,7 @@ private fun PlanBlock(title: String, p: AiPlan, sent: Boolean, onSend: () -> Uni
     ValueRow("Stop", IndianFormat.price(p.stop))
     ValueRow("Target 1", IndianFormat.price(p.target1))
     ValueRow("Target 2", IndianFormat.price(p.target2))
-    ValueRow("Reward : risk", "1 : ${"%.2f".format(p.rewardRisk)}")
+    ValueRow("Reward : risk", "1 : ${"%.2f".format(Locale.ROOT, p.rewardRisk)}")
     Text(
         "Reward : risk = (Target 2 − worst entry) ÷ (worst entry − stop), worked out by the app. Invalidation: ${p.invalidation}",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

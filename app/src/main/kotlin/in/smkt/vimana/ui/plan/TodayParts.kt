@@ -49,6 +49,7 @@ import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -115,7 +116,7 @@ private fun StartLine(lr: LossRecovery) {
 /** "Recovered" and the share, over a bar that fills in when Today opens. */
 @Composable
 private fun RecoveredBar(progress: Double) {
-    val label = "%.1f%%".format(progress * PERCENT)
+    val label = "%.1f%%".format(Locale.ROOT, progress * PERCENT)
     Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "$label recovered" }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Recovered", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

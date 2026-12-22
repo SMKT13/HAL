@@ -6,6 +6,7 @@ import `in`.smkt.vimana.core.market.OptionChain
 import `in`.smkt.vimana.core.money.Paise
 import kotlin.math.abs
 import kotlin.math.ceil
+import java.util.Locale
 
 /**
  * Suggests up to three protective-option alternatives for the current directional exposure,
@@ -84,7 +85,7 @@ object HedgeFinder {
                 lossAtAdverse20After = after.at(adverse),
                 tradeOff = when (label) {
                     "Close protection" -> "Highest premium; protection starts closest to the current price."
-                    "Balanced" -> "Moderate premium; you absorb the first ~${"%.1f".format(abs(pick.third))}% of an adverse move."
+                    "Balanced" -> "Moderate premium; you absorb the first ~${"%.1f".format(Locale.ROOT, abs(pick.third))}% of an adverse move."
                     else -> "Cheapest; protects only against a large move, so the maximum loss is higher."
                 },
             )

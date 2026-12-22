@@ -35,11 +35,12 @@ import `in`.smkt.vimana.ui.analysis.AnalysisViewModel
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 
 internal val TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
 internal fun stamp(source: String, millis: Long) = "$source · ${TIME.format(Instant.ofEpochMilli(millis))}"
-internal fun f2(x: Double) = "%,.2f".format(x)
+internal fun f2(x: Double) = "%,.2f".format(Locale.ROOT, x)
 
 @Composable
 fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {

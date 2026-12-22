@@ -248,10 +248,14 @@ internal fun visibleTabs(extras: Boolean): List<Tab> = Tab.entries.filter { extr
 @Composable
 private fun showExtras(factory: ViewModelProvider.Factory, route: String?, goTo: (Tab) -> Unit): Boolean {
     val settingsVm: SettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = factory)
-    val extras = settingsVm.settings.collectAsStateWithLifecycle().value.showExtras
-    LaunchedEffect(extras, route) { if (!extras && route == Tab.SIGNALS.route) goTo(Tab.PLAN) }
-    return extras
+    val extras = settingsVm.showExtras.collectAsStateWithLifecycle().value
+    LaunchedEffect(extras, route) { if (leaveIdeas(extras, route)) goTo(Tab.PLAN) }
+    // Not read yet: keep Ideas only if the app is reopening on it.
+    return extras ?: (route == Tab.SIGNALS.route)
 }
+
+/** Leaves Ideas only once the switch is known to be off; while it is still loading (null) the app stays where it was. */
+internal fun leaveIdeas(extras: Boolean?, route: String?) = extras == false && route == Tab.SIGNALS.route
 
 /** Tabs whose title carries the small HAL price; Today and Market show the price themselves. */
 private val TICKER_TABS = setOf<Tab?>(Tab.PORTFOLIO, Tab.SIGNALS, Tab.ASK)

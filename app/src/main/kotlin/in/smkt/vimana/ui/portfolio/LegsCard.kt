@@ -36,6 +36,7 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import kotlin.math.abs
+import java.util.Locale
 
 /**
  * "How your legs are doing" (desk layout): the best leg if it is making money, the worst if it is losing, then every
@@ -76,8 +77,9 @@ private fun Highlight(title: String, leg: LegReturn, v: PositionValuation, color
     val shape = MaterialTheme.shapes.medium
     val pos = v.position
     val lots = abs(pos.netQty).toDouble() / pos.instrument.lotSize
-    val lotsText = "%.2f".format(lots).trimEnd('0').trimEnd('.') + if (lots == 1.0) " lot" else " lots"
-    val path = listOfNotNull(pos.avgPriceRupees?.let { "₹" + "%,.2f".format(it) }, v.price?.let { "₹" + IndianFormat.price(it) }).joinToString(" → ")
+    val lotsText = "%.2f".format(Locale.ROOT, lots).trimEnd('0').trimEnd('.') + if (lots == 1.0) " lot" else " lots"
+    val path = listOfNotNull(pos.avgPriceRupees?.let { "₹" + "%,.2f".format(Locale.ROOT, it) },
+        v.price?.let { "₹" + IndianFormat.price(it) }).joinToString(" → ")
     val pct = IndianFormat.percent(leg.returnPct)
     val money = IndianFormat.rupees(leg.pnl, showPaise = false, signed = true)
     Column(

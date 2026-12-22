@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.sun.net.httpserver.HttpServer
 import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.upstox.MarketDataRepository
 import `in`.smkt.vimana.data.upstox.UpstoxClient
@@ -92,6 +93,16 @@ class MarketDataRepositoryTest {
         assertTrue("spot daily bars stored", db.market().candles(MarketKeys.SPOT, "1d").isNotEmpty())
         assertTrue("intraday failure still reported: ${r.errors}", r.errors.any { it.startsWith("Signal candles") })
         assertTrue(r.errors.none { it.startsWith("Signal daily") })
+    }
+
+    @Test fun todaysDailyBarIsStoredOnlyAfterTheClose() = runTest {
+        // The fake server's daily bar is dated 10 Dec 2026.
+        fun at(h: Int, m: Int) = MarketDataRepository(db, UpstoxClient(token = { "test-token-abcdefghijklmnopqrstuvwxyz" },
+            baseUrl = "http://127.0.0.1:${server.address.port}"), clock = { LocalDate.of(2026, 12, 10).atTime(h, m).atZone(IST) })
+        at(11, 0).refresh(includeSlow = false)
+        assertTrue("a half-finished day is not a daily close", db.market().candles(MarketKeys.SPOT, "1d").isEmpty())
+        at(15, 30).refresh(includeSlow = false)
+        assertEquals(1, db.market().candles(MarketKeys.SPOT, "1d").size)
     }
 
     @Test fun holidaysAreFetchedAndPeersThatCannotBeFoundAreSkipped() = runTest {
