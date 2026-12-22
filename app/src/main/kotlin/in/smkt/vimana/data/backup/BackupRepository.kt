@@ -92,6 +92,7 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
                 put("slippageTicks", s.slippageTicks)
                 s.tradingCapitalPaise?.let { put("tradingCapitalPaise", it) }
                 put("riskPerTradeBps", s.riskPerTradeBps)
+                put("showExtras", s.showExtras)
             })
             put("tables", buildJsonObject { TABLES.forEach { t -> put(t, dumpTable(t)) } })
         }
@@ -212,5 +213,7 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         str("slippageTicks")?.toIntOrNull()?.let { settings.setSlippageTicks(it) }
         // Older backups have neither: the capital is cleared and risk goes back to 1%, as for any absent setting.
         settings.setSizing(str("tradingCapitalPaise")?.toLongOrNull(), str("riskPerTradeBps")?.toIntOrNull() ?: DEFAULT_RISK_BPS)
+        // Backups made before 1.13.1 don't have it: the switch stays as it is.
+        str("showExtras")?.toBooleanStrictOrNull()?.let { settings.setShowExtras(it) }
     }
 }

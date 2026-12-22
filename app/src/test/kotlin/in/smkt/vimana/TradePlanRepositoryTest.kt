@@ -81,4 +81,35 @@ class TradePlanRepositoryTest {
         val wa = TradePlanRepository(db, flowOf(CostMethod.WEIGHTED_AVERAGE))
         assertEquals(Paise.of("30000"), wa.state.first().plans.single().realised)
     }
+
+    private val plan = TradePlan(0, StrategyVersion.ORIGINAL_V1, "Breakout", Direction.LONG, Paise.of("4900"), Paise.of("4800"), Paise.of("5000"),
+        Paise.of("5100"), Instant.EPOCH)
+
+    private suspend fun sell(qty: Int, price: String, day: Long) = db.transactions().insertWithAudit(
+        Transaction(0, fut, `in`.smkt.vimana.core.accounting.Side.SELL, qty, Paise.of(price), start.plusDays(day)).toEntity("MANUAL", null, 0), 0)
+
+    @Test fun closingThePositionOutsideThePlanClosesThePlan() = runTest {
+        repo.create(plan, fut, start, 150, Paise.ZERO, "")
+        sell(150, "4950", 2) // "Close position" on the card: the sale has no plan link
+        val s = repo.state.first()
+        assertEquals(0, s.plans.single().openQty)
+        assertEquals(Paise.of("7500"), s.plans.single().realised)
+        assertEquals(1, s.report.overall.trades)
+    }
+
+    @Test fun reducingThePositionOutsideThePlansClosesTheOldestPlanFirst() = runTest {
+        val old = repo.create(plan, fut, start, 150, Paise.ZERO, "")
+        val new = repo.create(plan, fut, start.plusDays(1), 150, Paise.ZERO, "")
+        sell(200, "4950", 2)
+        val open = repo.state.first().plans.associate { it.entity.id to it.openQty }
+        assertEquals(mapOf(old to 0, new to 100), open)
+    }
+
+    @Test fun weightedAverageClosesThePlanWithoutGuessingItsPnl() = runTest {
+        val wa = TradePlanRepository(db, flowOf(CostMethod.WEIGHTED_AVERAGE))
+        wa.create(plan, fut, start, 150, Paise.ZERO, "")
+        sell(150, "4950", 2)
+        assertEquals(0, wa.state.first().plans.single().openQty)
+        assertEquals(null, wa.state.first().plans.single().realised)
+    }
 }

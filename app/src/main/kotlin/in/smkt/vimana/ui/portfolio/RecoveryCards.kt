@@ -37,6 +37,7 @@ import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 
 @Composable
 internal fun RecoveryCard(
@@ -99,7 +100,8 @@ private fun RecoveryHeadline(r: LossRecovery) {
             progress = { pr.toFloat() }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(MaterialTheme.shapes.small),
             color = colors.gain, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
         )
-        Text("${"%.1f".format(pr * 100)}% recovered", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${"%.1f".format(Locale.ROOT, pr * 100)}% recovered", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

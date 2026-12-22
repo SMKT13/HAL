@@ -40,6 +40,7 @@ import `in`.smkt.vimana.ui.common.ErrorText
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Modifier
 import java.time.Instant
+import java.util.Locale
 
 /** Form input for a new plan; validation reuses [TransactionDraft] for the instrument and entry. */
 data class PlanForm(
@@ -86,6 +87,13 @@ fun PlansCard(s: PlansState?, onNew: () -> Unit, onExit: (PlanView) -> Unit, onN
     }
 }
 
+/** Booked P&L, or what is still open. No P&L can be given when average cost was used and the position was closed elsewhere. */
+private fun planResult(v: PlanView): String = when {
+    v.realised != null -> IndianFormat.rupees(v.realised, showPaise = false, signed = true)
+    v.openQty > 0 -> "${v.openQty} open"
+    else -> "Closed outside the plan"
+}
+
 @Composable
 private fun PlanRow(v: PlanView, onExit: (PlanView) -> Unit, onNote: (PlanView) -> Unit) {
     val p = v.plan
@@ -99,7 +107,7 @@ private fun PlanRow(v: PlanView, onExit: (PlanView) -> Unit, onNote: (PlanView) 
         Compliance.INCOMPLETE -> "Incomplete information"
         Compliance.OPEN -> if (v.evaluation.expected != null) "Exit condition met" else "Open"
     }
-    ValueRow(label, v.realised?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: "${v.openQty} open", pnlColor(v.realised))
+    ValueRow(label, planResult(v), pnlColor(v.realised))
     Note(v.evaluation.explanation)
     v.journal.forEach { Note("📝 ${it.text}") }
     Row {
@@ -125,10 +133,11 @@ fun PerformanceCard(s: PlansState?) {
 
 @Composable
 private fun Stats(s: PerformanceStats) {
-    fun pct(x: Double?) = x?.let { "%.0f%%".format(it) }
+    fun pct(x: Double?) = x?.let { "%.0f%%".format(Locale.ROOT, it) }
     ValueRow("Win / loss rate", "${pct(s.winRatePct) ?: "–"} / ${pct(s.lossRatePct) ?: "–"}")
     ValueRow("Average profit / loss", "${s.averageProfit?.let { IndianFormat.rupees(it, false) } ?: "–"} / ${s.averageLoss?.let { IndianFormat.rupees(it, false) } ?: "–"}")
-    ValueRow("Risk/reward realised (planned)", "${s.realisedRiskReward?.let { "%.2f".format(it) } ?: "–"} (${s.plannedRiskReward?.let { "%.2f".format(it) } ?: "–"})")
+    fun ratio(x: Double?) = x?.let { "%.2f".format(Locale.ROOT, it) } ?: "–"
+    ValueRow("Risk/reward realised (planned)", "${ratio(s.realisedRiskReward)} (${ratio(s.plannedRiskReward)})")
     ValueRow("Reached T1 / T2", "${pct(s.t1ReachedPct) ?: "–"} / ${pct(s.t2ReachedPct) ?: "–"}")
     ValueRow("Stop-loss executed per rule", pct(s.stopLossExecutionPct))
     ValueRow("Strategy compliance", "${pct(s.compliancePct) ?: "–"} (${s.compliant} ok, ${s.violations} violations, ${s.incomplete} incomplete)")
@@ -136,7 +145,7 @@ private fun Stats(s: PerformanceStats) {
 }
 
 @Composable
-fun PlanDialog(onDismiss: () -> Unit, onSave: (PlanForm) -> List<String>) {
+fun PlanDialog(onDismiss: () -> Unit, held: String? = null, onSave: (PlanForm) -> List<String>) {
     // An immutable list, replaced on every edit, so Compose always sees the change (lint: MutableCollectionMutableState).
     var f by rememberSaveable(stateSaver = listSaver<List<String>, String>({ it }, { it })) {
         mutableStateOf(listOf(LocalDate.now(IST).toString(), "FUT", "", "", "LONG", "", "", "", "", "", "", "", "", ""))
@@ -148,6 +157,9 @@ fun PlanDialog(onDismiss: () -> Unit, onSave: (PlanForm) -> List<String>) {
         title = { Text("New trade plan") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Note("Saving also records the entry below as a new trade.")
+                // Opened from a position: a plan can't be attached to trades already entered, so say the quantity will grow.
+                held?.let { ErrorText("You already hold $it. Saving adds this quantity on top of it.") }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("FUT", "CE", "PE", "EQ").forEach { FilterChip(f[1] == it, { set(1, it) }, label = { Text(it) }) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("LONG", "SHORT").forEach { FilterChip(f[4] == it, { set(4, it) }, label = { Text(it) }) } }
                 PlanField("Setup (e.g. Breakout)", f[12]) { set(12, it) }

@@ -16,6 +16,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Turns already-computed app state into plain-text facts for Ask Vimana. It only formats values
@@ -25,7 +26,7 @@ object AskContext {
     private val TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'").withZone(ZoneId.of("Asia/Kolkata"))
     private fun at(ms: Long) = TIME.format(Instant.ofEpochMilli(ms))
     private fun rs(p: Paise, signed: Boolean = false) = IndianFormat.rupees(p, signed = signed)
-    private fun d2(x: Double) = "%,.2f".format(x)
+    private fun d2(x: Double) = "%,.2f".format(Locale.ROOT, x)
 
     fun build(a: AnalysisState?, p: PortfolioState?, plans: PlansState?): Map<Topic, Section> {
         val out = mutableMapOf<Topic, Section>()
@@ -74,12 +75,12 @@ object AskContext {
         }
         a.snapshot?.let { s ->
             val l = mutableListOf("Last daily close ${d2(s.close)} (${s.bars} daily bars)")
-            s.rsi14?.let { l += "RSI(14) ${"%.1f".format(it)}" + (s.rsi14Prev?.let { p -> ", previous ${"%.1f".format(p)}" } ?: "") }
+            s.rsi14?.let { l += "RSI(14) ${"%.1f".format(Locale.ROOT, it)}" + (s.rsi14Prev?.let { p -> ", previous ${"%.1f".format(Locale.ROOT, p)}" } ?: "") }
             if (s.macd != null && s.macdSignal != null) l += "MACD ${d2(s.macd!!)}, signal ${d2(s.macdSignal!!)}, histogram ${d2(s.macdHist ?: 0.0)}"
             s.ema20?.let { l += "EMA20 ${d2(it)}" }
             s.ema50?.let { l += "EMA50 ${d2(it)}" }
             s.sma200?.let { l += "SMA200 ${d2(it)}" }
-            s.relativeVolume?.let { l += "Volume ${"%.2f".format(it)}× its 20-day average" }
+            s.relativeVolume?.let { l += "Volume ${"%.2f".format(Locale.ROOT, it)}× its 20-day average" }
             s.roc10?.let { l += "10-day rate of change ${IndianFormat.percent(it)}" }
             s.trend?.let { l += "Trend: ${it.name.lowercase()}" }
             s.nearestSupport?.let { l += "Nearest support ${d2(it)}" }
@@ -97,9 +98,9 @@ object AskContext {
         a.derivatives?.let { d ->
             val l = mutableListOf("Expiry ${d.expiry}")
             d.basis?.let { l += "Futures basis ${rs(it, true)}" + (d.basisPct?.let { p -> " (${IndianFormat.percent(p)})" } ?: "") }
-            d.pcrOi?.let { l += "PCR (OI) ${"%.2f".format(it)}" }
-            d.pcrVolume?.let { l += "PCR (volume) ${"%.2f".format(it)}" }
-            d.atmIv?.let { l += "ATM implied volatility ${"%.1f".format(it * 100)}%" }
+            d.pcrOi?.let { l += "PCR (OI) ${"%.2f".format(Locale.ROOT, it)}" }
+            d.pcrVolume?.let { l += "PCR (volume) ${"%.2f".format(Locale.ROOT, it)}" }
+            d.atmIv?.let { l += "ATM implied volatility ${"%.1f".format(Locale.ROOT, it * 100)}%" }
             d.maxPain?.let { l += "Max pain ${IndianFormat.price(it)}" }
             d.putOiSupport?.let { l += "Highest put OI (support) at ${IndianFormat.price(it)}" }
             d.callOiResistance?.let { l += "Highest call OI (resistance) at ${IndianFormat.price(it)}" }
@@ -139,7 +140,8 @@ object AskContext {
         }
         p.hedge?.let { h ->
             val l = mutableListOf(
-                "Exposure ${h.exposureQty}, hedged ${h.hedgedQty}, unhedged ${h.unhedgedQty}" + (h.coveragePct?.let { ", coverage ${"%.0f".format(it)}%" } ?: ""),
+                "Exposure ${h.exposureQty}, hedged ${h.hedgedQty}, unhedged ${h.unhedgedQty}" +
+                    (h.coveragePct?.let { ", coverage ${"%.0f".format(Locale.ROOT, it)}%" } ?: ""),
                 "Hedge premium paid ${rs(h.hedgePremium)}" + (h.hedgeValue?.let { ", now worth ${rs(it)}" } ?: ""),
                 "Maximum loss at expiry: " + when (val b = h.maxExpiryLoss) { is Bound.Finite -> "${rs(b.amount, true)} at or below ${IndianFormat.price(b.atPrice)}"; Bound.Unbounded -> "unlimited" },
             )
@@ -171,8 +173,8 @@ object AskContext {
                 "${v.evaluation.compliance.name.lowercase()}" + (v.realised?.let { ", realised ${rs(it, true)}" } ?: "") + ". ${v.evaluation.explanation}"
         }.toMutableList()
         val r = ps.report.overall
-        l += "Closed plans ${r.trades}" + (r.winRatePct?.let { ", win rate ${"%.0f".format(it)}%" } ?: "") +
-            (r.compliancePct?.let { ", compliance ${"%.0f".format(it)}%" } ?: "") + ", violations ${r.violations}, net ${rs(r.netPnl, true)}"
+        l += "Closed plans ${r.trades}" + (r.winRatePct?.let { ", win rate ${"%.0f".format(Locale.ROOT, it)}%" } ?: "") +
+            (r.compliancePct?.let { ", compliance ${"%.0f".format(Locale.ROOT, it)}%" } ?: "") + ", violations ${r.violations}, net ${rs(r.netPnl, true)}"
         out[Topic.PLANS] = Section(Topic.PLANS, l)
     }
 }

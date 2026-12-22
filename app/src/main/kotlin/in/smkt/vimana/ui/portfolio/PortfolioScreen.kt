@@ -70,6 +70,7 @@ import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
+import java.util.Locale
 
 
 internal fun rs(p: Paise?) = p?.let { IndianFormat.rupees(it, showPaise = false) }
@@ -94,6 +95,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
     val lotSize by vm.lotSize.collectAsStateWithLifecycle()
     var sizingOpen by rememberSaveable { mutableStateOf(false) }
     var planning by rememberSaveable { mutableStateOf(false) }
+    var planHeld by rememberSaveable { mutableStateOf<String?>(null) }
     var exiting by remember { mutableStateOf<PlanView?>(null) }
     var noting by remember { mutableStateOf<PlanView?>(null) }
     val snackbar = remember { SnackbarHostState() }
@@ -130,7 +132,10 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                             item {
                                 PositionsCard(p, plans?.plans.orEmpty(), PositionActions(
                                     onManage = { acting = it }, onAlert = { alerting = it }, onRoll = { rolling = it },
-                                    onPlan = { planning = true },
+                                    onPlan = { pos ->
+                                        planHeld = "${if (pos.isLong) "long" else "short"} ${kotlin.math.abs(pos.netQty)} ${pos.instrument.label}"
+                                        planning = true
+                                    },
                                 ))
                             }
                             item { LegsCard(p) }
@@ -151,7 +156,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                             }
                         }
                         PortfolioSection.PLANS -> {
-                            item { PlansCard(plans, onNew = { planning = true }, onExit = { exiting = it }, onNote = { noting = it }) }
+                            item { PlansCard(plans, onNew = { planHeld = null; planning = true }, onExit = { exiting = it }, onNote = { noting = it }) }
                             item { PerformanceCard(plans) }
                         }
                         PortfolioSection.JOURNAL -> {
@@ -230,7 +235,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
     settling?.let { pos ->
         SettleDialog(pos, onDismiss = { settling = null }, onConfirm = { price, charges -> vm.settle(pos, price, charges); settling = null })
     }
-    if (planning) PlanDialog(onDismiss = { planning = false }, onSave = { f -> vm.createPlan(f).also { if (it.isEmpty()) planning = false } })
+    if (planning) PlanDialog(onDismiss = { planning = false }, held = planHeld, onSave = { f -> vm.createPlan(f).also { if (it.isEmpty()) planning = false } })
     exiting?.let { v -> ExitDialog(v, onDismiss = { exiting = null }, onSave = { d, p, q, c -> vm.recordExit(v, d, p, q, c); exiting = null }) }
     noting?.let { v -> NoteDialog(v, onDismiss = { noting = null }, onSave = { t -> vm.addNote(v.entity.id, t); noting = null }) }
     if (adjusting) AdjustmentDialog(onDismiss = { adjusting = false }, onSave = { d, a, n -> vm.addAdjustment(d, a, n); adjusting = false })
@@ -290,7 +295,7 @@ private fun SummaryTiles(p: PortfolioState) {
         add { m -> KpiTile("Lifetime realised", signedRs(s.lifetimeRealised), m, valueColor = pnlColor(s.lifetimeRealised)) }
         add { m -> KpiTile("Lifetime net", s.lifetimeNet?.let(signedRs), m, valueColor = s.lifetimeNet?.let { pnlColor(it) }) }
         p.hedge?.let { h ->
-            add { m -> KpiTile("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(it) } ?: "No exposure", m) }
+            add { m -> KpiTile("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(Locale.ROOT, it) } ?: "No exposure", m) }
             add { m -> KpiTile("Max expiry loss", bound(h.maxExpiryLoss), m) }
         }
     })
@@ -333,8 +338,8 @@ private fun PositionRow(p: PortfolioState, v: PositionValuation, isOpen: Boolean
                 Text(pos.instrument.label, style = MaterialTheme.typography.titleSmall, maxLines = 1)
             }
             Text(
-                "${kotlin.math.abs(pos.netQty)} qty · ${"%.2f".format(lots).trimEnd('0').trimEnd('.')} ${if (lots == 1.0) "lot" else "lots"}" +
-                    " · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
+                "${kotlin.math.abs(pos.netQty)} qty · ${"%.2f".format(Locale.ROOT, lots).trimEnd('0').trimEnd('.')} ${if (lots == 1.0) "lot" else "lots"}" +
+                    " · avg ${"%,.2f".format(Locale.ROOT, pos.avgPriceRupees ?: 0.0)}",
                 style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             LegLine(p, key)
@@ -391,7 +396,7 @@ private fun PositionSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(pos.instrument.label, style = MaterialTheme.typography.titleLarge)
-            Text("${if (pos.isLong) "Long" else "Short"} ${kotlin.math.abs(pos.netQty)} qty · avg ${"%,.2f".format(pos.avgPriceRupees ?: 0.0)}",
+            Text("${if (pos.isLong) "Long" else "Short"} ${kotlin.math.abs(pos.netQty)} qty · avg ${"%,.2f".format(Locale.ROOT, pos.avgPriceRupees ?: 0.0)}",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onAddMore, modifier = Modifier.weight(1f).height(48.dp), shape = MaterialTheme.shapes.medium) { Text("Add more") }

@@ -7,10 +7,12 @@ import `in`.smkt.vimana.AppContainer
 import `in`.smkt.vimana.data.settings.AppSettings
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import `in`.smkt.vimana.core.analysis.ChartRange
 import `in`.smkt.vimana.core.ask.AskMode
 import `in`.smkt.vimana.core.ask.Topic
@@ -83,6 +85,8 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
                 ready.await()
                 val cid = conversationId.value ?: System.currentTimeMillis().also { conversationId.value = it }
                 val sections = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    // A question sent as Ask opens used to be answered "no transactions recorded" before the data had loaded.
+                    withTimeoutOrNull(LOAD_MS) { combine(analysis, portfolio, plans) { a, p, pl -> a != null && p != null && pl != null }.first { it } }
                     AskContext.build(analysis.value, portfolio.value, plans.value)
                 }
                 when (val o = c.ask.ask(cid, q, m, settings.value, sections, choice)) {
@@ -102,5 +106,10 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
     fun newChat() = viewModelScope.launch {
         if (!settings.value.keepChatHistory) conversationId.value?.let { c.ask.delete(it) }
         conversationId.value = System.currentTimeMillis()
+    }
+
+    private companion object {
+        /** Longest wait for stored data before answering with what is there. */
+        const val LOAD_MS = 10_000L
     }
 }

@@ -51,6 +51,7 @@ import `in`.smkt.vimana.ui.common.signColor
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import java.time.Instant
 import java.time.LocalDate
+import java.util.Locale
 
 @Composable
 internal fun OverviewCard(
@@ -144,7 +145,7 @@ private fun Verdict(x: DailyAssessment) {
 @Composable
 private fun KeyTechnicals(t: TechnicalSnapshot) {
     ValueRow("Trend", when (t.trend) { Trend.UP -> "Up"; Trend.DOWN -> "Down"; Trend.SIDEWAYS -> "Sideways"; null -> null })
-    ValueRow("RSI (14)", t.rsi14?.let { "%.1f".format(it) + rsiNote(it) })
+    ValueRow("RSI (14)", t.rsi14?.let { "%.1f".format(Locale.ROOT, it) + rsiNote(it) })
     val macd = t.macd; val signal = t.macdSignal
     ValueRow("MACD / signal", if (macd != null && signal != null) "${f2(macd)} / ${f2(signal)}" else null)
     ValueRow("Support / resistance", "${t.nearestSupport?.let(::f2) ?: "–"} / ${t.nearestResistance?.let(::f2) ?: "–"}")
@@ -157,8 +158,8 @@ private fun MoreIndicators(t: TechnicalSnapshot) {
     ValueRow("SMA 200", t.sma200?.let(::f2))
     ValueRow("MACD histogram", t.macdHist?.let(::f2))
     ValueRow("Momentum (10-day ROC)", t.roc10?.let { IndianFormat.percent(it) })
-    ValueRow("Volume vs 20-day avg", t.relativeVolume?.let { "%.2f×".format(it) })
-    ValueRow("RSI previous session", t.rsi14Prev?.let { "%.1f".format(it) })
+    ValueRow("Volume vs 20-day avg", t.relativeVolume?.let { "%.2f×".format(Locale.ROOT, it) })
+    ValueRow("RSI previous session", t.rsi14Prev?.let { "%.1f".format(Locale.ROOT, it) })
 }
 
 @Composable
@@ -203,9 +204,9 @@ private fun FnoTiles(a: AnalysisState, d: DerivativesSummary) {
         { m -> StatTile("Future", fut?.let { IndianFormat.price(Paise(it.lastPaise)) }, m,
             d.basis?.let { "Basis ${IndianFormat.rupees(it, signed = true)} (${IndianFormat.percent(d.basisPct ?: 0.0)})" },
             signColor(d.basis?.value?.toDouble())) },
-        { m -> StatTile("PCR (OI)", d.pcrOi?.let { "%.2f".format(it) }, m, d.pcrVolume?.let { "Volume %.2f".format(it) }) },
+        { m -> StatTile("PCR (OI)", d.pcrOi?.let { "%.2f".format(Locale.ROOT, it) }, m, d.pcrVolume?.let { "Volume %.2f".format(Locale.ROOT, it) }) },
         { m -> StatTile("Max pain", d.maxPain?.let { IndianFormat.price(it) }, m) },
-        { m -> StatTile("ATM IV", d.atmIv?.let { "%.1f%%".format(it * 100) }, m, atm?.let { "Strike ${IndianFormat.price(it)}" }) },
+        { m -> StatTile("ATM IV", d.atmIv?.let { "%.1f%%".format(Locale.ROOT, it * 100) }, m, atm?.let { "Strike ${IndianFormat.price(it)}" }) },
     ))
 }
 
@@ -216,7 +217,7 @@ internal fun FundamentalsCard(a: AnalysisState) {
         // Key ratios only here; quarterly and annual results are charted in Financials.
         a.fundamentals.filter { it.period == "Latest" }.groupBy { it.metric }.forEach { (metric, rows) ->
             val latest = rows.first()
-            ValueRow("$metric (${latest.period})", "%,.2f".format(latest.value) + latest.unit)
+            ValueRow("$metric (${latest.period})", "%,.2f".format(Locale.ROOT, latest.value) + latest.unit)
         }
         val src = a.fundamentals.maxBy { it.asOfMillis }
         Note("Source: ${src.source}, updated ${TIME.format(Instant.ofEpochMilli(src.asOfMillis))}.")
@@ -261,7 +262,7 @@ internal fun PivotStrip(levels: Levels?, session: LocalDate?) {
             Triple("S2", levels.s2, v.gain), Triple("S1", levels.s1, v.gain), Triple("Pivot", levels.pivot, MaterialTheme.colorScheme.onSurface),
             Triple("R1", levels.r1, v.loss), Triple("R2", levels.r2, v.loss),
         ).forEach { (name, price, color) ->
-            val shown = "%,.0f".format(price)
+            val shown = "%,.0f".format(Locale.ROOT, price)
             Column(
                 Modifier.weight(1f)
                     .clip(MaterialTheme.shapes.small)

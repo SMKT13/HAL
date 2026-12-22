@@ -45,7 +45,7 @@ internal class PositionActions(
     val onManage: (Position) -> Unit,
     val onAlert: (Position) -> Unit,
     val onRoll: (Position) -> Unit,
-    val onPlan: () -> Unit,
+    val onPlan: (Position) -> Unit,
 )
 
 /**
@@ -80,7 +80,7 @@ internal fun PositionExpanded(
             val manage = { actions.onManage(pos) }
             val roll = { actions.onRoll(pos) }
             if (plan == null) {
-                FilledTonalButton(onClick = actions.onPlan, modifier = Modifier.weight(1f).heightIn(min = MIN_TAP),
+                FilledTonalButton(onClick = { actions.onPlan(pos) }, modifier = Modifier.weight(1f).heightIn(min = MIN_TAP),
                     contentPadding = TIGHT) { Label("Add plan") }
             } else {
                 FilledTonalButton(onClick = alert, modifier = Modifier.weight(1f).heightIn(min = MIN_TAP),

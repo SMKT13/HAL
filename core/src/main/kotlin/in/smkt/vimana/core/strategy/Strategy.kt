@@ -4,6 +4,7 @@ import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.money.Paise
 import java.time.Instant
 import kotlin.math.abs
+import java.util.Locale
 
 /**
  * Strategy rule sets are versioned. A plan is always evaluated with the version it was created
@@ -124,7 +125,7 @@ object StrategyEvaluator {
             !timely -> Evaluation(Compliance.VIOLATION, expected, reachedT1, reachedT2, hitStop,
                 "Exit was late: ${expected.reason.label()} triggered at ${expected.candleTime} but the position was held longer.")
             diffPct > tol -> Evaluation(Compliance.VIOLATION, expected, reachedT1, reachedT2, hitStop,
-                "Exit price ${exit.price} differs from the rule price ${expected.price} by ${"%.2f".format(diffPct)}%.")
+                "Exit price ${exit.price} differs from the rule price ${expected.price} by ${"%.2f".format(Locale.ROOT, diffPct)}%.")
             else -> Evaluation(Compliance.COMPLIANT, expected, reachedT1, reachedT2, hitStop,
                 "Exited at ${exit.price} per ${expected.reason.label()} rule.")
         }

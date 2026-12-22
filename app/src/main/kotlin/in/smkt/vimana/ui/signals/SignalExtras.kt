@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.signals.Briefing
+import `in`.smkt.vimana.core.signals.LiveRule
 import `in`.smkt.vimana.core.signals.Outcome
 import `in`.smkt.vimana.core.signals.RuleVersion
 import `in`.smkt.vimana.core.signals.ScoredSignal
@@ -158,7 +159,7 @@ internal fun LiveCard(l: LiveBriefing) {
             val at = it.time.atZone(IST).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
             Text("$at · crossed ${if (it.upward) "above" else "below"} ${it.name} ${rs(it.level)}", style = MaterialTheme.typography.bodySmall)
         }
-        Text("The live briefing manages the day's open trade. Live suggestions are paper only until 30 have been scored.",
+        Text("The live briefing manages the day's open trade. Live suggestions are paper only until ${LiveRule.PAPER_UNTIL} have been scored.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -175,7 +176,8 @@ internal fun PostCard(p: PostMarketBriefing) {
             ValueRow("Draft futures zone", "${IndianFormat.price(it.entryLow)} – ${IndianFormat.price(it.entryHigh)}, stop ${IndianFormat.price(it.stop)}")
         }
         p.draft.optionSignal?.let { ValueRow("Draft option", it.instrument.label) }
-        Text("A draft only. Tomorrow's pre-market briefing confirms or cancels it with the final data; it never becomes a trade by itself.",
+        Text("Saved as a Post-market idea on paper and scored from the next session. " +
+            "Tomorrow's pre-market briefing works out its own plan from the final data.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

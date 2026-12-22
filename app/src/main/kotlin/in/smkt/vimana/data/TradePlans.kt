@@ -62,16 +62,23 @@ class TradePlanRepository(
         val txns = allRows.filter { it.source != SAMPLE }.map { it.toCore() }
         val ledger = AccountingEngine(method).process(txns)
         val byKey = candles.groupBy { it.instrumentKey }
+        val open = openQuantities(plans, txns)
+        val planTrades = txns.filter { it.tradePlanId != null }.map { it.id }.toSet()
+        val byId = txns.associateBy { it.id }
         val views = plans.map { e ->
             val plan = e.toCore()
             val linked = txns.filter { it.tradePlanId == e.id }
             val ids = linked.map { it.id }.toSet()
             val inst = linked.firstOrNull()?.instrument ?: instrumentFromKey(e.instrumentKey)
             val entrySide = if (plan.direction == Direction.LONG) Side.BUY else Side.SELL
-            val openQty = linked.sumOf { if (it.side == entrySide) it.quantity else -it.quantity }
-            val closes = ledger.matches.filter { it.closeTxnId in ids }
+            val openQty = open.getValue(e.id)
+            // Closes recorded outside the plan (Close position, rollover, expiry settlement) belong to it by the lot they closed.
+            // Weighted average merges lots, so there the lot's plan is unknown and the P&L is left blank, not guessed.
+            val outside = if (method != CostMethod.FIFO || openQty == linkedOpen(plan.direction, linked)) emptyList()
+                else ledger.matches.filter { it.openTxnId in ids && it.closeTxnId !in planTrades }
+            val closes = ledger.matches.filter { it.closeTxnId in ids } + outside
             val realised = if (closes.isEmpty()) null else closes.fold(Paise.ZERO) { a, m -> a + m.netPnl }
-            val exitTxn = linked.filter { it.side != entrySide }.maxByOrNull { it.date }
+            val exitTxn = (linked.filter { it.side != entrySide } + outside.mapNotNull { byId[it.closeTxnId] }).maxByOrNull { it.date }
             val exit = if (openQty <= 0 && exitTxn != null) ActualExit(exitTxn.price, endOfDay(exitTxn.date)) else null
             val path = byKey[e.instrumentKey].orEmpty().map { it.toCore() }
             PlanView(e, plan, inst, openQty, realised, StrategyEvaluator.evaluate(plan, path, exit), notes.filter { it.tradePlanId == e.id })
@@ -112,6 +119,30 @@ class TradePlanRepository(
         db.journal().insert(JournalEntryEntity(tradePlanId = planId, atMillis = System.currentTimeMillis(), text = text))
 
     companion object {
+        private fun linkedOpen(d: Direction, linked: List<Transaction>): Int {
+            val entry = if (d == Direction.LONG) Side.BUY else Side.SELL
+            return linked.sumOf { if (it.side == entry) it.quantity else -it.quantity }
+        }
+
+        /**
+         * What is still open under each plan: its own entries less its own exits, but never more than the position really
+         * held. A position closed from its card, rolled over or settled at expiry has no exit linked to the plan, and the
+         * plan used to stay open and keep alerting. What is held goes to the newest plans first (the oldest closed first).
+         */
+        internal fun openQuantities(plans: List<TradePlanEntity>, txns: List<Transaction>): Map<Long, Int> {
+            val held = txns.groupBy { it.instrument.key }.mapValues { (_, t) -> t.sumOf { it.signedQty.toLong() } }.toMutableMap()
+            val linked = txns.groupBy { it.tradePlanId }
+            return plans.sortedByDescending { it.id }.associate { e ->
+                val direction = Direction.valueOf(e.direction)
+                val own = linkedOpen(direction, linked[e.id].orEmpty())
+                val net = held[e.instrumentKey] ?: 0L
+                val sign = if (direction == Direction.LONG) 1 else -1
+                val open = if (own <= 0) own else minOf(own.toLong(), (net * sign).coerceAtLeast(0)).toInt()
+                if (open > 0) held[e.instrumentKey] = net - open * sign
+                e.id to open
+            }
+        }
+
         /** Plans store dates only; entries are treated as at the open and exits at the close (IST). */
         fun startOfDay(d: LocalDate): Instant = d.atTime(LocalTime.of(9, 15)).atZone(IST).toInstant()
         fun endOfDay(d: LocalDate): Instant = d.atTime(LocalTime.of(15, 30)).atZone(IST).toInstant()
