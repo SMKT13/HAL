@@ -141,6 +141,19 @@ class FnoPositionsTest {
         assertEquals("75 x 300", Paise.of("22500"), r.cost)
     }
 
+    @Test fun rollPlannerSaysWhenItsPricesAreFromDifferentTimes() = runTest {
+        fun month(days: Long) = fut.copy(expiry = LocalDate.now(`in`.smkt.vimana.data.IST).plusDays(days))
+        db.transactions().insertWithAudit(
+            Transaction(0, month(7), Side.BUY, 300, Paise.of("5000"), LocalDate.now().minusDays(1)).toEntity("MANUAL", null, 1L), 1L)
+        val t = sessionMillis()
+        suspend fun at(days: Long, px: String, millis: Long) =
+            db.market().upsertQuotes(listOf(QuoteEntity(month(days).key, Paise.of(px).value, null, null, null, null, "test", millis)))
+        at(7, "5000", t); at(35, "5030", t); at(63, "5075", t - 15 * 60_000)
+        assertTrue(repo.state.first().rollovers.single().timesDiffer)
+        at(63, "5075", t - 30_000)
+        assertEquals(false, repo.state.first().rollovers.single().timesDiffer)
+    }
+
     /** A time in today's IST session, so the snapshot guard sees prices from today. */
     private fun sessionMillis() = LocalDate.now(`in`.smkt.vimana.data.IST).atTime(10, 0).atZone(`in`.smkt.vimana.data.IST).toInstant().toEpochMilli()
 

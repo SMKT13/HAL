@@ -193,7 +193,7 @@ fun ExitDialog(v: PlanView, onDismiss: () -> Unit, onSave: (LocalDate, Paise, In
     var price by rememberSaveable { mutableStateOf("") }
     var qty by rememberSaveable { mutableStateOf(v.openQty.toString()) }
     var charges by rememberSaveable { mutableStateOf("") }
-    val d = TransactionDraft.parseDate(date)
+    val d = TransactionDraft.pastDate(date)
     val p = runCatching { Paise.of(price) }.getOrNull()
     val q = qty.toIntOrNull()?.takeIf { it in 1..v.openQty }
     val c = if (charges.isBlank()) Paise.ZERO else runCatching { Paise.of(charges) }.getOrNull()
@@ -203,6 +203,7 @@ fun ExitDialog(v: PlanView, onDismiss: () -> Unit, onSave: (LocalDate, Paise, In
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PlanField("Exit date (YYYY-MM-DD)", date) { date = it }
+                if (TransactionDraft.isFuture(date)) ErrorText(TransactionDraft.FUTURE_DATE)
                 PlanField("Exit price", price) { price = it }
                 PlanField("Quantity (max ${v.openQty})", qty) { qty = it }
                 PlanField("Exit charges", charges) { charges = it }

@@ -6,6 +6,7 @@ import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.money.Paise
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
@@ -32,9 +33,11 @@ data class TransactionDraft(
         data class Invalid(val errors: List<String>) : Result
     }
 
-    fun validate(id: Long = 0): Result {
+    /** [today] is the date in India: a trade that has not happened yet is refused, since it would count in P&L at once. */
+    fun validate(id: Long = 0, today: LocalDate = LocalDate.now(IST)): Result {
         val errors = mutableListOf<String>()
         val d = parseDate(date).also { if (it == null) errors += "Date must be YYYY-MM-DD or DD-MM-YYYY" }
+        if (d != null && d.isAfter(today)) errors += FUTURE_DATE
         val t = when (type.trim().uppercase()) {
             "FUT", "FUTURE", "FUTURES" -> InstrumentType.FUTURE
             "CE", "CALL" -> InstrumentType.CALL
@@ -74,12 +77,20 @@ data class TransactionDraft(
     }
 
     companion object {
+        const val FUTURE_DATE = "Date is in the future. Check the year and month"
+        private val IST = ZoneId.of("Asia/Kolkata")
+
         // Strict, like ISO: a day that doesn't exist (31-04-2026) is refused, never moved to the month's last day.
         private val formats = listOf(
             DateTimeFormatter.ISO_LOCAL_DATE,
             DateTimeFormatter.ofPattern("dd-MM-uuuu").withResolverStyle(ResolverStyle.STRICT),
             DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT),
         )
+
+        /** The typed date when it is valid and not after [today]; null otherwise. */
+        fun pastDate(s: String, today: LocalDate = LocalDate.now(IST)): LocalDate? = parseDate(s)?.takeIf { !it.isAfter(today) }
+
+        fun isFuture(s: String, today: LocalDate = LocalDate.now(IST)): Boolean = parseDate(s)?.isAfter(today) == true
 
         fun parseDate(s: String): LocalDate? {
             val t = s.trim()

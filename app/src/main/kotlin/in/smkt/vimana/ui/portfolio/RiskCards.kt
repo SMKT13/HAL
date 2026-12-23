@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.accounting.Position
 import `in`.smkt.vimana.core.money.IndianFormat
+import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.PortfolioState
 import `in`.smkt.vimana.data.db.instrument
 import `in`.smkt.vimana.ui.common.MoneyRow
@@ -28,6 +29,7 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.NumberStyle
+import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -44,11 +46,19 @@ internal fun RolloverCard(p: PortfolioState) {
                 ValueRow("Far month (${month(r.farExpiry)})", px(r.farPrice))
                 ValueRow("Roll spread (far − near)", px(r.spread))
                 MoneyRow("Roll cost for ${kotlin.math.abs(r.position.netQty)} qty", r.cost?.let { -it })
+                if (r.timesDiffer) {
+                    Text("These prices are from different times (near ${clock(r.nearAtMillis!!)}, far ${clock(r.farAtMillis!!)}), so the roll cost " +
+                        "may be off. Refresh, or check both prices with your broker. The far month trades less often.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 Note("Excludes brokerage and charges for the two legs.")
             }
         }
     }
 }
+
+private fun clock(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(IST).format(DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH))
 
 private fun month(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
 
