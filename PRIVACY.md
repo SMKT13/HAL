@@ -19,6 +19,7 @@ Android cloud backup is disabled (`allowBackup=false`), so nothing is copied to 
 | Upstox (`api.upstox.com`) | Your Analytics token and requests for HAL, Nifty and VIX market data | Refresh, live feed |
 | NSE (`mcp.nseindia.in`) | Requests for HAL, Nifty and VIX prices; no personal data | Only when Upstox fails or no token is saved |
 | Google Gemini | Your question and the market data relevant to it | Only if you add a key and turn Gemini on |
+| Google Gemini (news sorting) | HAL news headlines only; never positions or your questions | Only if you turn on **Settings → Sort HAL news with Gemini** (off by default) |
 | Google Gemini (portfolio) | Positions, P&L, hedge and plan figures | Only if you allow it: per question ("Share this time") or with the Settings switch. Answers that used your portfolio are marked. |
 
 Tokens and keys are sent only in request headers to their own service and are never logged.

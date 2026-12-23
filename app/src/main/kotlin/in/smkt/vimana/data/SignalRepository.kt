@@ -17,6 +17,7 @@ import `in`.smkt.vimana.core.signals.BacktestLab
 import `in`.smkt.vimana.core.signals.Briefing
 import `in`.smkt.vimana.core.signals.BriefingInputs
 import `in`.smkt.vimana.core.signals.CostModel
+import `in`.smkt.vimana.core.news.NewsLabel
 import `in`.smkt.vimana.core.signals.EventDays
 import `in`.smkt.vimana.core.signals.LabInterval
 import `in`.smkt.vimana.core.signals.LabResult
@@ -92,6 +93,8 @@ class SignalRepository(
     private val nseCosts: suspend () -> CostModel = { CostModel.nse(FeeRates.DEFAULTS, DEFAULT_SLIPPAGE_TICKS, RuleVersion.V3_1.tick) },
     /** NSE F&O trading holidays; null until known (then only weekends are skipped). */
     private val holidays: Flow<Map<LocalDate, String>?> = flowOf(null),
+    /** Headline labels by news id; null while news sorting is off. */
+    newsLabels: Flow<Map<String, NewsLabel>?> = flowOf(null),
 ) {
     /** Rules for new signals. Signals already stored keep the rules they were issued under. */
     private val rules = RuleVersion.V3_1
@@ -140,8 +143,9 @@ class SignalRepository(
             }
         }
 
-    private val events = db.announcements().observeTop(EVENT_NEWS_LIMIT).map { items ->
-        EventDays.from(items.map { date(Instant.ofEpochMilli(it.publishedAtMillis)) to it.title })
+    private val events = combine(db.announcements().observeTop(EVENT_NEWS_LIMIT), newsLabels) { items, labels ->
+        items.filter { EventDays.isEvent(it.title, labels?.get(it.id)) }
+            .groupBy({ date(Instant.ofEpochMilli(it.publishedAtMillis)) }, { it.title })
     }
 
     private val inputsFlow: Flow<BriefingInputs> = combine(

@@ -63,6 +63,27 @@ class GeminiClient(
         @Suppress("UNREACHABLE_CODE") error("unreachable")
     }
 
+    /** Sends a ready request to the Decisions API (a separate endpoint from generateContent) and returns the reply body. */
+    suspend fun decide(body: String): String = withContext(Dispatchers.IO) {
+        val k = key() ?: throw GeminiException("No Gemini API key saved")
+        val req = Request.Builder().url("$baseUrl/v1beta/decisions")
+            .header("x-goog-api-key", k).post(body.toRequestBody("application/json".toMediaType())).build()
+        val (code, text) = try {
+            decisions.newCall(req).execute().use { r -> r.code to r.body.string() }
+        } catch (e: IOException) {
+            throw GeminiException("Network error: ${e.javaClass.simpleName}", e)
+        }
+        // No retries: this is optional and runs inside a refresh, and the next refresh asks again.
+        when (code) {
+            in 200..299 -> text
+            404 -> throw GeminiException("Gemini Decision 2 is not available for this key")
+            in RETRYABLE - RATE_LIMITED -> throw GeminiException("Gemini is busy ($code)")
+            else -> throw GeminiException(errorMessage(code, text))
+        }
+    }
+
+    private val decisions by lazy { http.newBuilder().readTimeout(DECISION_TIMEOUT_S, TimeUnit.SECONDS).build() }
+
     /**
      * Checks the key and model without using generation capacity (a metadata read), so a busy
      * model does not make a valid key look invalid. Returns null when both are fine.
@@ -93,6 +114,8 @@ class GeminiClient(
         fun isModelName(m: String) = MODEL_NAME.matches(m)
 
         private const val MAX_ATTEMPTS = 4
+        private const val RATE_LIMITED = 429
+        private const val DECISION_TIMEOUT_S = 20L
         private val RETRYABLE = setOf(429, 500, 502, 503, 504)
         private fun backoff(attempt: Int) = 1500L * (1L shl (attempt - 1)) // 1.5s, 3s, 6s
 

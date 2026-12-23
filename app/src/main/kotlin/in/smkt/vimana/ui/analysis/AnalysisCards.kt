@@ -39,6 +39,7 @@ import `in`.smkt.vimana.core.analysis.Trend
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.news.NewsLabel
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.ui.common.Pill
@@ -228,9 +229,11 @@ internal fun FundamentalsCard(a: AnalysisState) {
 internal fun NewsCard(a: AnalysisState, onSave: (String, Boolean) -> Unit) {
     SectionCard("Material developments") {
         if (a.news.isEmpty()) { Note("No announcements stored yet."); return@SectionCard }
+        if (a.newsLabels != null) Note("Sorted by Gemini from the headline only. Labels can be wrong and say nothing about the price.")
         a.news.forEach { n ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(n.title, style = MaterialTheme.typography.bodyMedium)
+                a.newsLabels?.get(n.id)?.let { NewsTag(it) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stamp(n.source, n.publishedAtMillis), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -239,6 +242,13 @@ internal fun NewsCard(a: AnalysisState, onSave: (String, Boolean) -> Unit) {
             }
         }
     }
+}
+
+/** What the headline is about, from Gemini Decision; coloured when it looks like real company news. */
+@Composable
+private fun NewsTag(l: NewsLabel) {
+    val color = if (l.important) LocalVimanaColors.current.info else LocalVimanaColors.current.neutral
+    Pill(if (l.important) "${l.type.label} · important" else l.type.label, color, color.copy(alpha = NEWS_TAG_ALPHA))
 }
 
 @Composable
@@ -282,3 +292,4 @@ internal fun PivotStrip(levels: Levels?, session: LocalDate?) {
 
 private val PIVOT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM")
 private const val PIVOT_TILE_ALPHA = 0.5f
+private const val NEWS_TAG_ALPHA = 0.12f

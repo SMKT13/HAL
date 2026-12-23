@@ -56,7 +56,7 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
         }
 
     val state: StateFlow<Loadable<AnalysisState>> =
-        analysisStateFlow(db, range, expiry)
+        analysisStateFlow(db, range, expiry, newsLabels = c.news.labels)
             .map<AnalysisState, Loadable<AnalysisState>> { Loadable.Ready(it) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
 

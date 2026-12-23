@@ -39,7 +39,7 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
     fun consumePrefill() { c.askPrefill.value = null }
     private val conversationId = MutableStateFlow<Long?>(null)
 
-    private val analysis = analysisStateFlow(c.database, kotlinx.coroutines.flow.flowOf(ChartRange.M3))
+    private val analysis = analysisStateFlow(c.database, kotlinx.coroutines.flow.flowOf(ChartRange.M3), newsLabels = c.news.labels)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val portfolio = c.portfolio.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val plans = c.plans.state.stateIn(viewModelScope, SharingStarted.Eagerly, null)

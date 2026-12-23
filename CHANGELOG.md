@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.0 (2026-12-23): sort HAL news with Gemini Decision 2 (optional)
+- New switch, Settings, AI and privacy, "Sort HAL news with Gemini", off by default. It needs a Gemini key and "Use Gemini for answers".
+- When on: each headline of the last week gets a label (Order, Results, Dividend, Company, Analyst view, Price move, Other) and whether it looks like real company news. Market shows important news first, routine headlines no longer create alerts, and possible event days use the labels.
+- Only headline text is sent, never your portfolio. If Gemini fails, news and alerts work as before.
+- Labels are not used in any price, P&L or signal calculation. No database change.
+
 ## 1.13.3 (2026-12-23): live far month in the roll planner, no future dates
 - Rollover planner: the far-month future is now in the live feed too. Before, in market hours a live near price was compared with a far price from the last refresh.
 - If the two prices are still more than 2 minutes apart (the far month trades less often), the card shows both times and says the roll cost may be off.

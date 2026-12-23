@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.smkt.vimana.AppContainer
 import `in`.smkt.vimana.core.accounting.CostMethod
+import `in`.smkt.vimana.data.attempt
 import `in`.smkt.vimana.data.settings.AppSettings
 import `in`.smkt.vimana.data.settings.ThemeMode
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +31,17 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setPortfolioConsent(v: Boolean) = viewModelScope.launch { c.settings.setAiPortfolioConsent(v) }
     fun setKeepHistory(v: Boolean) = viewModelScope.launch { c.settings.setKeepChatHistory(v) }
     fun setPhoneAlerts(v: Boolean) = viewModelScope.launch { c.settings.setPhoneAlerts(v) }
+    /** Result of the first sort after switching on, so a key without access shows at once. */
+    val newsMessage = MutableStateFlow<String?>(null)
+    fun setNewsSorting(v: Boolean) = viewModelScope.launch {
+        c.settings.setNewsSorting(v)
+        if (!v) { newsMessage.value = null; return@launch }
+        newsMessage.value = "Sorting stored headlines…"
+        var done = 0
+        val error = attempt("News sorting") { done = c.news.update() }
+        newsMessage.value = error?.let { "$it. Headlines are shown and alerted as before; it tries again on the next refresh." }
+            ?: if (done > 0) "$done headlines sorted. See Market, Company." else "On. New headlines are sorted when the app refreshes."
+    }
     fun setShowExtras(v: Boolean) = viewModelScope.launch { c.settings.setShowExtras(v) }
     fun setWidgetShowsMine(v: Boolean) = viewModelScope.launch {
         c.settings.setWidgetShowsMine(v)
