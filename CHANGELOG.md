@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.13.3 (2026-12-23): live far month in the roll planner, no future dates
+- Rollover planner: the far-month future is now in the live feed too. Before, in market hours a live near price was compared with a far price from the last refresh.
+- If the two prices are still more than 2 minutes apart (the far month trades less often), the card shows both times and says the roll cost may be off.
+- A trade, CSV row, plan entry or exit, lifetime loss or historical P&L dated in the future is refused with a message. Records already stored are not changed.
+- No change to calculations, stored data or database version.
+
+## 1.13.2 (2026-12-22): rollover planner prices near to far
+- Portfolio Risk: the rollover planner now prices the roll from the near month to the far month (December to February). It used to price near to next (December to January). The card also shows both months and their prices.
+- If the far month has no quote, the card says so instead of using another month.
+- No change to the Roll over dialog, stored data or database version.
+
 ## 1.13.1 (2026-12-22): fixes from the end-to-end code review
 - Trade plans: a plan now closes when its position is closed from the position card, rolled over or settled at expiry. It used to stay open, with stop and target alerts and "needs attention" items for a position you no longer held. Plans already stuck open are corrected too. With FIFO their result now counts in the plan report; with weighted average the P&L is left blank because the lots are merged. Portfolio P&L is unchanged.
 - "Add plan" on a position you already hold says that saving also records a new trade and adds to that position.

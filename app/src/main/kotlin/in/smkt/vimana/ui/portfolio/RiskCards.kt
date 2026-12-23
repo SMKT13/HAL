@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.accounting.Position
 import `in`.smkt.vimana.core.money.IndianFormat
+import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.PortfolioState
 import `in`.smkt.vimana.data.db.instrument
 import `in`.smkt.vimana.ui.common.MoneyRow
@@ -28,6 +29,9 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.NumberStyle
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -35,16 +39,28 @@ internal fun RolloverCard(p: PortfolioState) {
     SectionCard("Rollover planner") {
         p.rollovers.forEach { r ->
             Text("${r.position.instrument.label}: ${r.daysToExpiry} day(s) to expiry", style = MaterialTheme.typography.bodyMedium)
-            if (r.nextKey == null || r.spread == null) {
-                Note("Next-month futures price unavailable, so the roll cannot be priced.")
+            if (r.farExpiry == null || r.spread == null) {
+                Note("Near or far month futures price unavailable, so the roll cannot be priced.")
             } else {
-                ValueRow("Roll spread (next − current)", px(r.spread))
+                ValueRow("Near month (${month(r.position.instrument.expiry!!)})", px(r.nearPrice))
+                ValueRow("Far month (${month(r.farExpiry)})", px(r.farPrice))
+                ValueRow("Roll spread (far − near)", px(r.spread))
                 MoneyRow("Roll cost for ${kotlin.math.abs(r.position.netQty)} qty", r.cost?.let { -it })
+                if (r.timesDiffer) {
+                    Text("These prices are from different times (near ${clock(r.nearAtMillis!!)}, far ${clock(r.farAtMillis!!)}), so the roll cost " +
+                        "may be off. Refresh, or check both prices with your broker. The far month trades less often.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 Note("Excludes brokerage and charges for the two legs.")
             }
         }
     }
 }
+
+private fun clock(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(IST).format(DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH))
+
+private fun month(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))
 
 @Composable
 internal fun ExpiredCard(expired: List<Position>, onSettle: (Position) -> Unit) {

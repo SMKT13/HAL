@@ -4,6 +4,7 @@ import `in`.smkt.vimana.core.accounting.Position
 import `in`.smkt.vimana.core.accounting.Transaction
 import `in`.smkt.vimana.core.market.InstrumentType
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * A rollover: close the whole open position in its current expiry and open the same quantity, same
@@ -22,6 +23,7 @@ object Rollover {
         closeCharges: String = "0", openCharges: String = "0",
         /** Lot size of the later expiry when known (NSE revises lot sizes); null keeps the current one. */
         nextLotSize: Int? = null,
+        today: LocalDate = LocalDate.now(ZoneId.of("Asia/Kolkata")),
     ): Result {
         val i = p.instrument
         val errors = check(p, nextExpiry)
@@ -33,9 +35,9 @@ object Rollover {
         val openSide = if (p.isLong) "BUY" else "SELL"
         val base = TransactionDraft(date = date, type = type, underlying = i.underlying, expiry = i.expiry.toString(), strike = strike,
             side = closeSide, quantity = qty, price = closePrice, charges = closeCharges, lotSize = i.lotSize.toString(), notes = "Rollover: close")
-        val close = base.validate()
+        val close = base.validate(today = today)
         val open = base.copy(expiry = nextExpiry.toString(), side = openSide, price = openPrice, charges = openCharges, notes = "Rollover: open",
-            lotSize = (nextLotSize ?: i.lotSize).toString()).validate()
+            lotSize = (nextLotSize ?: i.lotSize).toString()).validate(today = today)
         val errs = listOf(close, open).filterIsInstance<TransactionDraft.Result.Invalid>().flatMap { it.errors }.distinct()
         return if (errs.isNotEmpty()) Result.Invalid(errs)
             else Result.Ok((close as TransactionDraft.Result.Ok).transaction, (open as TransactionDraft.Result.Ok).transaction)

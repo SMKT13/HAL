@@ -52,7 +52,9 @@ class LiveFeedTest {
                     path == "/v2/instruments/search" && "segments=EQ" in q -> MockResponse.Builder().body("""{"status":"success","data":[
                         {"isin":"INE066F01020","instrument_type":"EQ","instrument_key":"NSE_EQ|INE066F01020","lot_size":1,"trading_symbol":"HAL"}]}""").build()
                     path == "/v2/instruments/search" -> MockResponse.Builder().body("""{"status":"success","data":[
-                        {"instrument_key":"NSE_FO|12345","trading_symbol":"HAL FUT","lot_size":150,"instrument_type":"FUT","expiry":"$expiry","underlying_symbol":"HAL"}]}""").build()
+                        {"instrument_key":"NSE_FO|12345","trading_symbol":"HAL FUT","lot_size":150,"instrument_type":"FUT","expiry":"$expiry","underlying_symbol":"HAL"},
+                        {"instrument_key":"NSE_FO|22222","trading_symbol":"HAL FUT","lot_size":150,"instrument_type":"FUT","expiry":"${expiry.plusDays(28)}","underlying_symbol":"HAL"},
+                        {"instrument_key":"NSE_FO|33333","trading_symbol":"HAL FUT","lot_size":150,"instrument_type":"FUT","expiry":"${expiry.plusDays(56)}","underlying_symbol":"HAL"}]}""").build()
                     path == "/v3/feed/market-data-feed/authorize" -> if (authStatus != 200)
                         MockResponse.Builder().code(authStatus).body("""{"status":"error","errors":[{"message":"Invalid token"}]}""").build()
                     else MockResponse.Builder().body("""{"status":"success","data":{"authorized_redirect_uri":"ws://${server.hostName}:${server.port}/feed?code=one-time"}}""").build()
@@ -98,6 +100,7 @@ class LiveFeedTest {
             val sub = subscriptions.first()
             assertTrue(sub, sub.contains("\"method\":\"sub\"") && sub.contains("\"mode\":\"ltpc\""))
             assertTrue(sub.contains("NSE_EQ|INE066F01020") && sub.contains("NSE_FO|12345") && sub.contains("NSE_INDEX|India VIX"))
+            assertTrue("the far month is live too, for the roll planner", sub.contains("NSE_FO|33333"))
         } finally { f.stop(); Thread.sleep(500) }
     }
 

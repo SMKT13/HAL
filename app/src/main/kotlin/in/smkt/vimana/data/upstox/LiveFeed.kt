@@ -96,7 +96,7 @@ class LiveFeed(
             put(r.equityKey, MarketKeys.SPOT)
             put(MarketDataRepository.NIFTY, MarketKeys.NIFTY_50)
             put(MarketDataRepository.VIX, MarketKeys.INDIA_VIX)
-            r.futures.take(2).forEach { f ->
+            r.futures.take(FEED_MONTHS).forEach { f ->
                 put(f.instrumentKey, Instrument(MarketKeys.UNDERLYING, InstrumentType.FUTURE, f.expiry, lotSize = f.lotSize).key)
             }
         }
@@ -151,5 +151,10 @@ class LiveFeed(
         onTicks()
     }
 
-    companion object { const val SOURCE = "Upstox live" }
+    companion object {
+        const val SOURCE = "Upstox live"
+
+        /** Near, next and far: the roll planner compares near with far, so both must be live. */
+        private const val FEED_MONTHS = 3
+    }
 }

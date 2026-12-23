@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.13.1 (versionCode 68) |
+| Version | 1.13.3 (versionCode 70) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,8 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-23, 1.13.3 (review fixes on 1.13.2): `:core:test` 344 passed; `:app:testDebugUnitTest` 260 run, 52 skipped, 0 failures (new: future dates refused, roll planner time warning, far month in the live feed; the feed case fails with the old two-month setting); two GreeksRolloverTest cases with fixed later dates failed under the new date rule and now set their own "today"; `detekt` passes; `:app:lintRelease` 0 errors, 2 warnings; release APK versionCode 70 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK. Not checked on a phone.
+- 2026-12-22, 1.13.2 (rollover planner prices near to far month): `:core:test` 343 passed; `:app:testDebugUnitTest` 259 run, 52 skipped, 0 failures (new: near to far spread and cost, no price without a far quote); `detekt` passes; `:app:lintRelease` 0 errors, 2 warnings; release APK versionCode 69 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK. Not checked on a phone.
 - 2026-12-22, 1.13.1 (end-to-end review fixes): `:core:test` 343 passed; `:app:testDebugUnitTest` 258 run, 52 skipped, 0 failures (9 new; the plan, Ask and backup cases were run against the old code first and failed there); `detekt` passes after wrapping long lines and splitting one function; `:app:lintRelease` 0 errors, 2 warnings (targetSdk 36, SQLCipher 4.22.0); release APK versionCode 68 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK. Not checked on a phone.
 - 2026-12-21, 1.13.0 ("Show extra tools" switch, off by default, hides Ideas, Today's idea and Market peers/financials/shareholding; Hedge and Hedge finder merged; briefing times on Track record; display only): `:core:test` 343 passed; `:app:testDebugUnitTest` 249 run, 52 skipped, 0 failures (new ScreensTest case: switch off hides the Ideas tab, Today's idea and the company extras, on brings them back; Track record shows briefing times; Settings shows the switch); `detekt` failed on 1 finding (VimanaUi complexity 16), fixed by moving the switch handling into its own function, then ScreensTest and PolishTest re-run, 20 passed; `:app:lintRelease` 0 errors, 2 warnings (targetSdk 36, SQLCipher 4.22.0); release APK versionCode 67 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
 - 2026-12-21, 1.12.1 (review fixes, dependency updates): `:core:test` 343 passed on Gradle 9.9.4 and JUnit 6.1.3 (new: split-adjusted bars with no one-year minimum give a trend signal); `:app:testDebugUnitTest` 248 run, 52 skipped, 0 failures, run twice with --rerun-tasks (new: Ask trend wording with the portfolio not loaded, Indian share grouping); before the test teardown fix one run failed in ScreensTest with "Illegal connection pointer" from "mark all read" after the activity closed, and earlier PortfolioRepositoryTest failed on a closed database; `detekt` passes after splitting one function out of PriceHistory and wrapping a long line; `:app:lintRelease` 0 errors, 2 warnings (targetSdk 36, SQLCipher 4.22.0 available; both left for a device test); release APK versionCode 66 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK.
@@ -91,6 +93,9 @@ Single authoritative status. Updated after each increment.
 - Backup and restore on the phone (file picker on HyperOS).
 
 - No emulator on the build machine (no KVM); TalkBack, upgrade and other Android versions untested.
+
+## Code review (2026-12-23, 1.13.1 and the 1.13.2 roll planner), fixed in 1.13.3
+Medium: the live feed followed only the near and next futures, so the roll planner compared a live near price with an older far price and did not say so. Low: trade, plan exit and lifetime loss dates in the future were accepted. No defects found in accounting, charges, loss recovery or privacy.
 
 ## Code review (2026-12-22, 1.13.0), fixed in 1.13.1
 No high-severity defects; portfolio P&L, stored records and privacy had none. Medium: (1) a plan stayed open and kept alerting after its position was closed outside the plan; (2) "Add plan" on a held position recorded a second entry without saying so. Low: (3) Ideas could jump to Today at start before the switch was read; (4) Ask answered "no transactions recorded" before data had loaded; (5) nothing kept an unfinished daily bar out of the trend signal (a guard; not seen happening); (6) the switch was missing from backups; (7) decimals followed the phone's language; (8) two outdated Ideas notes. Open: attaching a plan to trades already entered.

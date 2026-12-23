@@ -7,6 +7,16 @@ import java.time.LocalDate
 import kotlin.test.*
 
 class ImportTest {
+    @Test fun aTradeDatedInTheFutureIsRefused() {
+        val today = LocalDate.of(2026, 12, 23)
+        fun draft(d: String) = TransactionDraft(d, "EQ", side = "BUY", quantity = "10", price = "5000").validate(today = today)
+        assertEquals(listOf(TransactionDraft.FUTURE_DATE), (draft("2027-12-22") as TransactionDraft.Result.Invalid).errors)
+        assertEquals(listOf(TransactionDraft.FUTURE_DATE), (draft("2026-12-24") as TransactionDraft.Result.Invalid).errors)
+        assertEquals(today, (draft("2026-12-23") as TransactionDraft.Result.Ok).transaction.date)
+        assertNull(TransactionDraft.pastDate("24-12-2026", today))
+        assertEquals(today, TransactionDraft.pastDate("23-12-2026", today))
+    }
+
     @Test fun validFuturesDraft() {
         val r = TransactionDraft("01-12-2026", "FUT", "hal", "2026-12-29", "", "buy", "300", "4927.35", "", "150").validate()
         val t = (r as TransactionDraft.Result.Ok).transaction

@@ -159,7 +159,7 @@ fun AdjustmentDialog(onDismiss: () -> Unit, onSave: (LocalDate, Paise, String) -
     var date by rememberSaveable { mutableStateOf(LocalDate.now(IST).toString()) }
     var amount by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
-    val d = TransactionDraft.parseDate(date)
+    val d = TransactionDraft.pastDate(date)
     val a = runCatching { Paise.of(amount) }.getOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -168,6 +168,7 @@ fun AdjustmentDialog(onDismiss: () -> Unit, onSave: (LocalDate, Paise, String) -
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("For results not entered trade by trade. Use a negative amount for a loss.", style = MaterialTheme.typography.bodySmall)
                 Field("Date (YYYY-MM-DD)", date, { date = it })
+                if (TransactionDraft.isFuture(date)) ErrorText(TransactionDraft.FUTURE_DATE)
                 Field("Net realised amount", amount, { amount = it }, number = true)
                 Field("Note (required)", note, { note = it })
             }
@@ -301,7 +302,7 @@ fun CarriedLossDialog(
     var date by rememberSaveable { mutableStateOf((currentDate ?: LocalDate.now(IST)).toString()) }
     var note by rememberSaveable { mutableStateOf("") }
     val a = runCatching { Paise.of(amount.removePrefix("-")) }.getOrNull()?.takeIf { it.value > 0 }
-    val d = TransactionDraft.parseDate(date)
+    val d = TransactionDraft.pastDate(date)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (current == null) "Set lifetime loss" else "Update lifetime loss") },
@@ -311,6 +312,7 @@ fun CarriedLossDialog(
                     style = MaterialTheme.typography.bodySmall)
                 Field("Loss so far (₹, positive)", amount, { amount = it }, number = true)
                 Field("As of date (YYYY-MM-DD)", date, { date = it })
+                if (TransactionDraft.isFuture(date)) ErrorText(TransactionDraft.FUTURE_DATE)
                 Field("Note (optional, e.g. broker P&L to Nov 2026)", note, { note = it })
                 d?.let(realisedBefore)?.takeIf { it.first > 0 }?.let { (n, total) ->
                     Text("Already recorded here before this date: $n realised entr${if (n == 1) "y" else "ies"} totalling ${IndianFormat.rupees(total, showPaise = false, signed = true)}. " +

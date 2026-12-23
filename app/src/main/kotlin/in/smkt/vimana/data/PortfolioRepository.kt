@@ -109,12 +109,19 @@ data class PortfolioState(
 )
 
 /**
- * Rolling an open futures position to the next expiry. [spread] is next minus current futures price
- * per unit; [cost] is what the roll adds for a long (spread × qty), negative when it earns.
- * Null prices mean the next-month quote is not available, so nothing is estimated.
+ * Rolling an open near-month futures position to the far month (December to February). [spread] is far minus
+ * near futures price per unit; [cost] is what the roll adds for a long (spread × qty), negative when it earns.
+ * Null prices mean the far-month quote is not available, so nothing is estimated.
  */
-data class Rollover(val position: Position, val daysToExpiry: Long, val nextKey: String?, val currentPrice: Paise?, val nextPrice: Paise?) {
-    val spread: Paise? get() = if (currentPrice != null && nextPrice != null) nextPrice - currentPrice else null
+data class Rollover(
+    val position: Position, val daysToExpiry: Long, val farExpiry: LocalDate?, val nearPrice: Paise?, val farPrice: Paise?,
+    val nearAtMillis: Long? = null, val farAtMillis: Long? = null,
+) {
+    /** The two prices are from clearly different times, so part of [spread] may only be HAL moving in between. */
+    val timesDiffer: Boolean
+        get() = nearAtMillis != null && farAtMillis != null && kotlin.math.abs(nearAtMillis - farAtMillis) > ROLL_TIME_GAP_MS
+
+    val spread: Paise? get() = if (nearPrice != null && farPrice != null) farPrice - nearPrice else null
     val cost: Paise? get() = spread?.let { if (position.isLong) it * kotlin.math.abs(position.netQty) else -(it * kotlin.math.abs(position.netQty)) }
 }
 
@@ -197,8 +204,11 @@ class PortfolioRepository(
                 val exp = pos.instrument.expiry!!
                 val days = java.time.temporal.ChronoUnit.DAYS.between(today, exp)
                 if (days > 10) return@mapNotNull null
-                val next = quotes.filter { it.instrumentKey.startsWith("${pos.instrument.underlying}:FUTURE:") && it.instrumentKey > pos.instrument.key }.minByOrNull { it.instrumentKey }
-                Rollover(pos, days, next?.instrumentKey, prices[pos.instrument.key], next?.let { Paise(it.lastPaise) })
+                // Within 10 days of expiry the held contract is the near month; the far month is the second one after it.
+                val far = quotes.filter { it.instrumentKey.startsWith("${pos.instrument.underlying}:FUTURE:") && it.instrumentKey > pos.instrument.key }
+                    .sortedBy { it.instrumentKey }.getOrNull(1)
+                Rollover(pos, days, far?.let { LocalDate.parse(it.instrumentKey.substringAfterLast(':')) }, prices[pos.instrument.key],
+                    far?.let { Paise(it.lastPaise) }, quotes.firstOrNull { it.instrumentKey == pos.instrument.key }?.asOfMillis, far?.asOfMillis)
             },
             today = today,
         ).withLegs(txnRows, prices, allChains, s.costMethod, today,
@@ -371,4 +381,5 @@ class PortfolioRepository(
 /** Transaction source for demo rows. */
 const val SAMPLE = "SAMPLE"
 private const val MTM_DAYS = 30L
+private const val ROLL_TIME_GAP_MS = 2 * 60_000L
 private const val SQL_IN_LIMIT = 500
