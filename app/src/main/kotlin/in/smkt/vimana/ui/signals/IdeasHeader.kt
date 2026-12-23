@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.market.BriefingWindow
 import `in`.smkt.vimana.core.market.CalendarView
 import `in`.smkt.vimana.core.market.DayStatus
+import `in`.smkt.vimana.core.signals.PaperTest
 import `in`.smkt.vimana.core.signals.RuleVersion
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.ui.common.Pill
@@ -41,7 +42,7 @@ import java.time.format.DateTimeFormatter
  */
 @Composable
 internal fun IdeasHeader(
-    calendar: CalendarView?, scored: Int, busy: Boolean, msg: String?, onUpdate: () -> Unit,
+    calendar: CalendarView?, paper: PaperTest, busy: Boolean, msg: String?, onUpdate: () -> Unit,
     clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) },
 ) {
     val colors = LocalVimanaColors.current
@@ -61,8 +62,7 @@ internal fun IdeasHeader(
                 }
             }
             Text("Daily and live briefings", style = MaterialTheme.typography.titleLarge)
-            Text("Paper only until $TO_JUDGE scored ideas are positive after charges. $scored scored so far.",
-                style = MaterialTheme.typography.bodyMedium)
+            Text(paperText(paper), style = MaterialTheme.typography.bodyMedium)
             Text(
                 "Experimental, rule ${RuleVersion.V3_1.id}. Suggestions only: you place any order yourself. 1 lot of the nearest monthly " +
                     "future (longs only) and a bought at-the-money monthly CE or PE. Exit at the stop or Target 2; " +
@@ -200,6 +200,20 @@ private fun purpose(w: BriefingWindow) = when (w) {
 
 /** Scored paper ideas the owner wants before judging the rule (SM, 2026-12-13). */
 internal const val TO_JUDGE = 60
+
+/** The paper-only rule, how far the test is, and what the average result so far can and cannot say. */
+internal fun paperText(p: PaperTest): String = buildString {
+    fun rs(x: `in`.smkt.vimana.core.money.Paise) = `in`.smkt.vimana.core.money.IndianFormat.rupees(x, showPaise = false, signed = true)
+    append("Paper only until $TO_JUDGE morning ideas are positive after charges. ${p.days} of $TO_JUDGE counted, one per trading day.")
+    val avg = p.average ?: return@buildString
+    append(" Average ${rs(avg)} each after charges")
+    val lo = p.averageLow; val hi = p.averageHigh
+    append(when {
+        lo == null || hi == null -> "; too few to say more."
+        lo.value > 0 -> "; the true average is likely between ${rs(lo)} and ${rs(hi)}."
+        else -> "; the true average could be anywhere from ${rs(lo)} to ${rs(hi)}, so a profit is not shown yet."
+    })
+}
 private val STAMP = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'")
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 private val NEXT = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")

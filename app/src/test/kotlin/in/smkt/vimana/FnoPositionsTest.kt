@@ -195,4 +195,17 @@ class FnoPositionsTest {
         assertNotNull(leg.gamma); assertNotNull(leg.delta)
         assertTrue(leg.theta!! < 0)
     }
+
+    private suspend fun boughtPut(expiry: LocalDate) {
+        val pe = Instrument("HAL", InstrumentType.PUT, expiry, Paise.of("4400"), 150)
+        db.transactions().insertWithAudit(Transaction(0, pe, Side.BUY, 300, Paise.of("29.45"), LocalDate.now().minusDays(10)).toEntity("MANUAL", null, 1L), 1L)
+    }
+
+    @Test fun anExpiredUnsettledOptionDoesNotHideTheBooksDelta() = runTest {
+        trade(Side.BUY, 300, "5760.75"); quote(fut.key, "5763")
+        boughtPut(LocalDate.now().minusDays(1))
+        val s = repo.state.first()
+        assertEquals(2, s.legs.size)
+        assertEquals(300.0, s.netDelta!!, 1e-9)
+    }
 }

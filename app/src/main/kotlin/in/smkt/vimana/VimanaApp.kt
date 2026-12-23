@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.data.db.toCore
 import `in`.smkt.vimana.ui.portfolio.TrendView
+import `in`.smkt.vimana.ui.portfolio.trendOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import `in`.smkt.vimana.core.market.MarketCalendar
@@ -96,7 +97,7 @@ class AppContainer(
             // Same bars as the card (split-adjusted, no one-year minimum): the rule needs 51 daily closes.
             val bars = `in`.smkt.vimana.core.analysis.splitAdjustedBars(
                 database.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").first().map { it.toCore() }, IST)
-            TrendSignal.of(bars, TrendView.exposure(portfolio.state.first()).first)
+            trendOf(bars, TrendView.exposure(portfolio.state.first()).first, LocalDate.now(IST), settings.settings.first().holidays)
         }, newsLabels = { news.labels.first() }) { settings.settings.first().phoneAlerts }
     }
     val live by lazy {
@@ -153,6 +154,12 @@ class AppContainer(
 
     private val nse by lazy { NseFallback(database, NseMcpClient()) }
 
+    /** True when HAL's stored daily prices miss a finished session, or there are none. */
+    private suspend fun halDailyIsStale(): Boolean {
+        val last = database.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").first().maxOfOrNull { it.timeMillis } ?: return true
+        return MarketCalendar.dailyIsStale(Instant.ofEpochMilli(last).atZone(IST).toLocalDate(), LocalDate.now(IST), settings.settings.first().holidays)
+    }
+
     /**
      * Upstox first. NSE's official MCP is used only for what Upstox could not provide
      * (no token, or the quotes / daily-history part failed).
@@ -161,8 +168,9 @@ class AppContainer(
         val up = if (hasUpstoxToken()) market.refresh(includeSlow)
             else RefreshResult(Instant.now(), emptyList(), setOf(RefreshResult.ALL))
         val needQuotes = up.failed(RefreshResult.QUOTES)
-        val needDaily = includeSlow && up.failed(RefreshResult.DAILY)
-        val nseErrors = if (needQuotes || needDaily) nse.refresh(needQuotes, needDaily) else emptyList()
+        val needDaily = up.needsDailyBackup(includeSlow, halDailyIsStale())
+        val pages = if (includeSlow) NseFallback.FULL_HISTORY else NseFallback.RECENT
+        val nseErrors = if (needQuotes || needDaily) nse.refresh(needQuotes, needDaily, pages) else emptyList()
         val errors = up.errors + nseErrors +
             if ((needQuotes || needDaily) && nseErrors.isEmpty()) listOf("Used NSE (delayed) as backup") else emptyList()
         val followUp = listOfNotNull(

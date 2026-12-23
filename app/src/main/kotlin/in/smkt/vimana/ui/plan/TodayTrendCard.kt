@@ -44,6 +44,9 @@ import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.ui.common.Pill
 import `in`.smkt.vimana.ui.common.VimanaCard
 import `in`.smkt.vimana.ui.common.signColor
+import `in`.smkt.vimana.ui.portfolio.TrendView
+import `in`.smkt.vimana.ui.portfolio.trendColor
+import `in`.smkt.vimana.ui.portfolio.trendTag
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
@@ -53,19 +56,17 @@ import java.time.format.DateTimeFormatter
 @Composable
 internal fun TodayTrendCard(s: `in`.smkt.vimana.core.strategy.TrendSignal, onOpen: () -> Unit) {
     val colors = LocalVimanaColors.current
-    val tone = when (s.action) {
-        `in`.smkt.vimana.core.strategy.TrendSignal.Action.HOLD, `in`.smkt.vimana.core.strategy.TrendSignal.Action.RE_ENTER -> colors.gain
-        `in`.smkt.vimana.core.strategy.TrendSignal.Action.EXIT -> colors.loss
-        `in`.smkt.vimana.core.strategy.TrendSignal.Action.WAIT -> colors.warning
-    }
+    val tone = trendColor(s)
     VimanaCard(onClick = onOpen) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Exit and re-entry", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Pill(s.action.label, tone, tone.copy(alpha = TREND_TAG_ALPHA))
+                Pill(trendTag(s), tone, tone.copy(alpha = TREND_TAG_ALPHA))
             }
-            Text(`in`.smkt.vimana.ui.portfolio.TrendView.headline(s), style = MaterialTheme.typography.bodyMedium, color = tone)
-            if (s.belowWarning) Text("Closed below the warning line: consider cutting futures size.",
+            Text(TrendView.headline(s), style = MaterialTheme.typography.bodyMedium, color = tone)
+            Text("Daily close of ${TrendView.date(s)}", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (s.belowWarning && !s.stale) Text("Closed below the warning line: consider cutting futures size.",
                 style = MaterialTheme.typography.bodySmall, color = colors.warning)
             Text("Open in Portfolio ›", style = MaterialTheme.typography.labelLarge, color = colors.info)
         }

@@ -38,7 +38,14 @@ data class RefreshResult(
 ) {
     val ok get() = errors.isEmpty()
     fun failed(part: String) = ALL in failed || part in failed
-    companion object { const val ALL = "*"; const val QUOTES = "Quotes"; const val DAILY = "Daily prices" }
+
+    /**
+     * Whether NSE's daily history should fill in: on a full refresh when Upstox's failed, and on a background one only
+     * when HAL's stored daily prices are also [stale], so the trend signal and its alerts keep working without a token.
+     */
+    fun needsDailyBackup(includeSlow: Boolean, stale: Boolean) = if (includeSlow) failed(DAILY) else failed(HAL_DAILY) && stale
+
+    companion object { const val ALL = "*"; const val QUOTES = "Quotes"; const val DAILY = "Daily prices"; const val HAL_DAILY = "HAL daily" }
 }
 
 private val SESSION_CLOSE: LocalTime = LocalTime.of(15, 30)
@@ -172,6 +179,12 @@ class MarketDataRepository(
             store(MarketKeys.SPOT, "5m", (hist + live).distinctBy { it.time }, now)
         }
 
+        // The trend signal and its alerts need these on every refresh; its own part, so a futures problem cannot stop it.
+        part(RefreshResult.HAL_DAILY) {
+            val today = LocalDate.now(IST)
+            store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
+        }
+
         // The pre-market rule needs the previous session's daily bars even on quick background refreshes.
         // Its own part, stored first: before 09:15 the intraday call below can fail, and that must not
         // stop the daily bars from being saved (it did, so no pre-market idea could be worked out).
@@ -180,7 +193,6 @@ class MarketDataRepository(
             val inst = futInstruments.getValue(near.instrumentKey)
             val today = LocalDate.now(IST)
             store(inst.key, "1d", candles(near.instrumentKey, "days", 1, today.minusDays(SIGNAL_DAILY_DAYS), today), now)
-            store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
         }
 
         part("Signal candles") {

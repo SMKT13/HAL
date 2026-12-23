@@ -4,6 +4,7 @@ import `in`.smkt.vimana.core.ask.Section
 import `in`.smkt.vimana.core.ask.Topic
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.ui.portfolio.TrendView
+import `in`.smkt.vimana.ui.portfolio.trendOf
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
@@ -33,17 +34,19 @@ object AskContext {
         a?.let { analysis(it, out) }
         p?.let { portfolio(it, out) }
         plans?.let { plans(it, out) }
-        trend(a?.trendBars, p)?.let { out[Topic.TREND] = it }
+        trend(a?.trendBars, p, LocalDate.now(ZoneId.of("Asia/Kolkata")))?.let { out[Topic.TREND] = it }
         return out
     }
 
     /** The Exit and re-entry card's words, from the same daily closes and the book's direction. */
-    internal fun trend(bars: List<`in`.smkt.vimana.core.analysis.DayBar>?, p: PortfolioState?): Section? {
+    internal fun trend(bars: List<`in`.smkt.vimana.core.analysis.DayBar>?, p: PortfolioState?, today: LocalDate? = null): Section? {
         val (exposure, partial) = p?.let { TrendView.exposure(it) } ?: (TrendSignal.Exposure.FLAT to false)
-        val s = bars?.let { TrendSignal.of(it, exposure) } ?: return null
+        // No holiday list here, so one missing weekday is allowed (see MarketCalendar.dailyIsStale).
+        val s = bars?.let { b -> if (today == null) TrendSignal.of(b, exposure) else trendOf(b, exposure, today, null) } ?: return null
         // Without the portfolio loaded the book's direction is unknown: say so rather than claim there is no position.
         val book = if (p == null) "not loaded yet; the signal below is for no position" else exposure.label
-        val l = mutableListOf("Your HAL book: $book${if (partial) " (futures and shares only; an option has no delta yet)" else ""}",
+        val note = if (partial && exposure != TrendSignal.Exposure.UNKNOWN) " (futures and shares only; an option has no delta yet)" else ""
+        val l = mutableListOf("Your HAL book: $book$note",
             "Signal: ${TrendView.headline(s)}", TrendView.reason(s), TrendView.next(s))
         TrendView.warning(s, p?.netDelta)?.let { l += it }
         s.history?.let { l += TrendView.history(it) }

@@ -82,4 +82,10 @@ class NseFallbackTest {
         assertEquals("NSE (delayed)", c[1].source)
         assertTrue("pages back using next_end_date", calls.any { "2026-11-10" in it })
     }
+
+    @Test fun aBackgroundRefreshReadsOnlyTheLatestPage() = runTest {
+        fallback().refresh(quotes = false, daily = true, dailyChunks = NseFallback.RECENT)
+        assertTrue(db.market().observeCandles(MarketKeys.SPOT, "1d").first().any { it.source == "NSE (delayed)" })
+        assertTrue("no older page is fetched", calls.none { "2026-11-10" in it })
+    }
 }

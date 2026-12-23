@@ -271,9 +271,10 @@ class PortfolioRepository(
             LegView.of(v.position, v.price, sources[i.key].orEmpty(), forward, iv, today)
                 .copy(markFromEarlierDay = v.price != null && i.key in earlier)
         }
-        val hal = legs.filter { it.position.instrument.underlying == MarketKeys.UNDERLYING }
+        val hal = legs.filter { it.position.instrument.underlying == MarketKeys.UNDERLYING && it.position.instrument.expiry?.isBefore(today) != true }
         return copy(
             legs = legs,
+            // Expired legs waiting for settlement have no volatility figure and move no more, so they must not blank the book's delta.
             netDelta = if (hal.isNotEmpty() && hal.all { it.delta != null }) hal.sumOf { it.delta!! } else null,
             netGamma = netOf(hal) { it.gamma },
             netTheta = netOf(hal) { it.theta },

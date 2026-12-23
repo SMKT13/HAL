@@ -31,6 +31,7 @@ class MarketDataRepositoryTest {
     private val expiry = LocalDate.now().plusDays(20)
     /** Before 09:15 Upstox has no intraday session yet; simulate the call failing. */
     @Volatile private var intradayFails = false
+    @Volatile private var futureDailyFails = false
 
     private fun route(path: String, query: String): Pair<Int, String> = when {
         path == "/v2/instruments/search" && "segments=EQ" in query -> 200 to """{"status":"success","data":[
@@ -51,6 +52,7 @@ class MarketDataRepositoryTest {
              "call_options":{"market_data":{"ltp":0,"volume":0,"oi":0,"prev_oi":0},"option_greeks":{"iv":0}},
              "put_options":{"market_data":{"ltp":10.0,"volume":500,"oi":90000,"prev_oi":75000},"option_greeks":{"iv":36.5}}}]}"""
         intradayFails && path.contains("historical-candle/intraday") -> 400 to """{"status":"error","errors":[{"message":"no intraday data"}]}"""
+        futureDailyFails && "NSE_FO" in path && "/days/" in path -> 400 to """{"status":"error","errors":[{"message":"no data"}]}"""
         path.contains("historical-candle") -> 200 to """{"status":"success","data":{"candles":[["2026-12-10T00:00:00+05:30",4790,4850,4770,4805.2,2000,0]]}}"""
         path.contains("key-ratios") -> 200 to """{"status":"success","data":[{"name":"P/E","company_value":38.2}]}"""
         path.contains("income-statement") -> 200 to """{"status":"success","data":{}}"""
@@ -93,6 +95,13 @@ class MarketDataRepositoryTest {
         assertTrue("spot daily bars stored", db.market().candles(MarketKeys.SPOT, "1d").isNotEmpty())
         assertTrue("intraday failure still reported: ${r.errors}", r.errors.any { it.startsWith("Signal candles") })
         assertTrue(r.errors.none { it.startsWith("Signal daily") })
+    }
+
+    @Test fun halDailyBarsAreStoredEvenWhenTheFuturesCallFails() = runTest {
+        futureDailyFails = true
+        val r = repo().refresh(includeSlow = false)
+        assertTrue("the trend signal needs these: ${r.errors}", db.market().candles(MarketKeys.SPOT, "1d").isNotEmpty())
+        assertTrue("the futures failure is still reported", r.errors.any { it.startsWith("Signal daily") })
     }
 
     @Test fun todaysDailyBarIsStoredOnlyAfterTheClose() = runTest {

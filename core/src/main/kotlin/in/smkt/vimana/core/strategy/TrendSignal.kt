@@ -31,14 +31,21 @@ data class TrendSignal(
     val exposure: Exposure,
     val action: Action,
     val history: RuleHistory?,
+    /** True when a finished session is missing from the daily prices, so nothing here should be acted on. */
+    val stale: Boolean = false,
 ) {
-    enum class Exposure(val label: String) { LONG("Long"), SHORT("Short"), FLAT("No HAL position") }
+    enum class Exposure(val label: String) {
+        LONG("Long"), SHORT("Short"), FLAT("No HAL position"),
+        /** There are open legs, but their direction cannot be worked out (options with no volatility figure). */
+        UNKNOWN("Direction unknown"),
+    }
 
     enum class Action(val label: String) {
         HOLD("Hold"),
         EXIT("Exit"),
         RE_ENTER("Re-entry allowed"),
         WAIT("Wait"),
+        CHECK("Check your book"),
     }
 
     /** The same rule replayed on the stored bars, long only, after charges, against simply holding. */
@@ -72,8 +79,15 @@ data class TrendSignal(
             else -> Exposure.FLAT
         }
 
+        private fun actionFor(exposure: Exposure, up: Boolean): Action = when (exposure) {
+            Exposure.LONG -> if (up) Action.HOLD else Action.EXIT
+            Exposure.SHORT -> if (up) Action.EXIT else Action.HOLD
+            Exposure.FLAT -> if (up) Action.RE_ENTER else Action.WAIT
+            Exposure.UNKNOWN -> Action.CHECK
+        }
+
         /** Null with too few bars for the slow average plus one cross check. */
-        fun of(bars: List<DayBar>, exposure: Exposure): TrendSignal? {
+        fun of(bars: List<DayBar>, exposure: Exposure, stale: Boolean = false): TrendSignal? {
             if (bars.size < SLOW + 1) return null
             val closes = bars.map { it.close }
             val fast = Indicators.ema(closes, FAST)
@@ -84,17 +98,12 @@ data class TrendSignal(
             val atr = MoveRanges.atr(bars, ATR_PERIOD)
             val trendStart = crossAt ?: (SLOW - 1)
             val line = if (up && atr != null) closes.subList(trendStart, last + 1).max() - ATR_MULT * atr else null
-            val action = when (exposure) {
-                Exposure.LONG -> if (up) Action.HOLD else Action.EXIT
-                Exposure.SHORT -> if (up) Action.EXIT else Action.HOLD
-                Exposure.FLAT -> if (up) Action.RE_ENTER else Action.WAIT
-            }
             return TrendSignal(
                 asOf = bars[last].date, close = closes[last], trendUp = up,
                 since = crossAt?.let { bars[it].date }, sinceClose = crossAt?.let { closes[it] },
                 emaFast = fast[last]!!, emaSlow = slow[last]!!, gapPct = (fast[last]!! / slow[last]!! - 1) * PCT,
                 atr = atr, warningLine = line, belowWarning = line != null && closes[last] < line,
-                exposure = exposure, action = action, history = replay(bars, fast, slow),
+                exposure = exposure, action = actionFor(exposure, up), history = replay(bars, fast, slow), stale = stale,
             )
         }
 
@@ -137,17 +146,20 @@ data class TrendSignal(
 }
 
 /**
- * How much HAL to hold so that a fall from the close to the warning line costs about [riskPct]% of [capital].
- * Only while the trend is up (there is no long entry otherwise). Shares are rounded down, so the risk never exceeds
- * the target; whole lots are rounded down too, and [oneLotPct] shows what a single lot would risk.
+ * How much HAL to hold so that a fall of 3 × ATR costs about [riskPct]% of [capital]. That distance is fixed: sizing on the
+ * gap to the warning line made the size explode as the close neared the line (review of 23 Dec 2026: 45 lots per ₹10 lakh).
+ * Only while the trend is up and HAL is above the line (there is no long entry otherwise). Shares and lots are rounded
+ * down, and the position is never worth more than the capital. The rule itself exits at the average cross, which can be
+ * further away than [distance], so the loss can be larger: see [WORST_MULTIPLE].
  */
 data class RiskSize(
     val capital: Double,
     val riskPct: Double,
     val budget: Double,
-    val stop: Double,
     val distance: Double,
     val shares: Long,
+    /** True when the capital limit, not the risk, set [shares]. */
+    val capped: Boolean,
     val lotSize: Int?,
     val lots: Long?,
     val perLot: Double?,
@@ -155,18 +167,21 @@ data class RiskSize(
 ) {
     companion object {
         const val DEFAULT_RISK_PCT = 1.0
-        const val MAX_RISK_PCT = 5.0
+        /** Largest loss at the average cross as a multiple of the planned risk, HAL 2019 to Dec 2026, any entry day. */
+        const val WORST_MULTIPLE = 2.6
         private const val PCT = 100.0
 
         fun of(s: TrendSignal, capital: Double, riskPct: Double, lotSize: Int?): RiskSize? {
-            val stop = s.warningLine?.takeIf { s.trendUp && it < s.close }
-            if (stop == null || capital <= 0 || riskPct <= 0) return null
-            val distance = s.close - stop
+            val entryOk = s.trendUp && !s.stale && s.warningLine != null && s.warningLine < s.close
+            val distance = s.atr?.let { it * TrendSignal.ATR_MULT } ?: 0.0
+            if (!entryOk || minOf(distance, capital, riskPct) <= 0) return null
             val budget = capital * riskPct / PCT
-            val shares = kotlin.math.floor(budget / distance).toLong()
+            val byRisk = kotlin.math.floor(budget / distance).toLong()
+            val byCapital = kotlin.math.floor(capital / s.close).toLong()
+            val shares = minOf(byRisk, byCapital)
             val lot = lotSize?.takeIf { it > 0 }
             val perLot = lot?.let { it * distance }
-            return RiskSize(capital, riskPct, budget, stop, distance, shares, lot, lot?.let { shares / it }, perLot,
+            return RiskSize(capital, riskPct, budget, distance, shares, byCapital < byRisk, lot, lot?.let { shares / it }, perLot,
                 perLot?.let { it / capital * PCT })
         }
     }
@@ -181,9 +196,12 @@ object TrendAlerts {
 
     /**
      * Exit when the open book is against the trend (once per cross and direction), re-entry when flat and the trend
-     * turned up in the last [FRESH_DAYS] days, and a warning when a long closes under the warning line (once per trend).
+     * turned up in the last [FRESH_DAYS] days, a warning when a long closes under the warning line (once per trend), and a
+     * request to check the book on a fresh cross when its direction is unknown. Nothing fires from out-of-date prices.
      */
+    @Suppress("CyclomaticComplexMethod") // one branch per alert
     fun of(s: TrendSignal, price: (Double) -> String): TrendAlert? {
+        if (s.stale) return null
         val since = s.since?.toString() ?: "start"
         val fresh = s.since != null && !s.since.isBefore(s.asOf.minusDays(FRESH_DAYS))
         val avgs = "20-day average ${price(s.emaFast)}, 50-day ${price(s.emaSlow)}; close ${price(s.close)} on ${s.asOf}."
@@ -197,6 +215,9 @@ object TrendAlerts {
             s.action == TrendSignal.Action.RE_ENTER && fresh ->
                 TrendAlert("trend:$since:RE_ENTER", "HAL re-entry allowed: trend turned up",
                     "You have no HAL position and the 20-day average closed above the 50-day. $avgs Size to your risk. Analysis only.")
+            s.action == TrendSignal.Action.CHECK && fresh ->
+                TrendAlert("trend:$since:CHECK", "HAL trend turned ${if (s.trendUp) "up" else "down"}: check your book",
+                    "You have open HAL options whose direction could not be worked out, so check them yourself. $avgs Analysis only.")
             s.exposure == TrendSignal.Exposure.LONG && s.belowWarning ->
                 TrendAlert("trend:$since:WARNING", "HAL closed below the warning line",
                     "Close ${price(s.close)} is under ${price(s.warningLine!!)} (3 × ATR under the highest close since the trend turned up). " +

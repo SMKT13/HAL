@@ -80,7 +80,8 @@ internal fun DashboardCard(ledger: List<ScoredSignal>, ui: DashboardUi, events: 
             }
         }
         DashboardTiles(sc)
-        Text("${items.size} ${if (items.size == 1) "idea" else "ideas"}, ${sc.trades} closed. Too few to judge before $TO_JUDGE scored.",
+        Text("${items.size} ${if (items.size == 1) "idea" else "ideas"}, ${sc.trades} closed. " +
+            "The paper test at the top counts one morning idea a day, not every idea here.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Dashboard.metrics(sc).forEach { MetricRow(it) }
         val onEvents = items.filter { it.outcome is Outcome.Closed && it.signal.issuedAt.atZone(IST).toLocalDate() in events }
@@ -105,7 +106,7 @@ private fun DashboardTiles(sc: Scorecard) {
         },
         { m -> KpiTile("Win rate", sc.winRate?.let { pct(it) }, m, sub = "${sc.wins} won · ${sc.losses} lost") },
         { m -> KpiTile("Entry triggered", sc.triggerRate?.let { pct(it) }, m, sub = if (offered > 0) "${sc.triggered} of $offered ideas" else null) },
-        { m -> KpiTile("Scored", "${sc.trades} / $TO_JUDGE", m, sub = "Paper until $TO_JUDGE") },
+        { m -> KpiTile("Scored", "${sc.trades}", m, sub = "All ideas in this view") },
     ))
 }
 
