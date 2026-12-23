@@ -68,6 +68,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
         item { GeminiSection(vm, s) }
         item { RulesSection(s, vm, planVm, portfolioVm) }
         item { PrivacySection(vm, s) }
+        item { AppLockSection(s.appLock, vm::setAppLock) }
         item { AlertsSection(vm, s) }
         item { BackupSection(vm) }
         // Sample rows moved here from Portfolio (1.12.0); the card shows only while there are some.
@@ -103,7 +104,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
 }
 
 @Composable
-private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+internal fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(
         Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,

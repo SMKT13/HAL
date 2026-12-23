@@ -28,9 +28,13 @@ Tokens and keys are sent only in request headers to their own service and are ne
 
 The widget shows the stored HAL price, its change and when it was stored. Your P&L and loss left appear on it only if you turn on **Settings → Show my P&L on the home screen widget** (off by default); anyone who can see your home screen can then read them. The widget never fetches data itself.
 
+## App lock
+
+**Settings → App lock** (off by default) asks for your fingerprint or phone PIN when Vimana opens and after 1 minute away. Android does the check; Vimana only learns whether it passed. It hides the screens. Alerts and the home screen widget still show. Stored data is encrypted whether or not the lock is on.
+
 ## Permissions
 
-`INTERNET` and `ACCESS_NETWORK_STATE` only. Cleartext (non-HTTPS) traffic is blocked.
+`INTERNET` and `ACCESS_NETWORK_STATE`; `POST_NOTIFICATIONS`, for alerts; and `USE_BIOMETRIC`, only for the optional app lock. Cleartext (non-HTTPS) traffic is blocked.
 
 ## Trading
 

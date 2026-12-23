@@ -14,10 +14,18 @@ import `in`.smkt.vimana.ui.theme.VimanaTheme
 import `in`.smkt.vimana.data.settings.ThemeMode
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import `in`.smkt.vimana.ui.lock.DeviceAuth
+import `in`.smkt.vimana.ui.lock.LocalDeviceAuth
+import `in`.smkt.vimana.ui.lock.LockGate
+import `in`.smkt.vimana.ui.lock.deviceHasScreenLock
+import `in`.smkt.vimana.ui.lock.hideFromRecents
 import `in`.smkt.vimana.ui.common.DatabaseProblemScreen
 
 class MainActivity : ComponentActivity() {
+    private val auth = DeviceAuth(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -44,14 +52,24 @@ class MainActivity : ComponentActivity() {
                     else SystemBarStyle.dark(Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            VimanaTheme(settings.theme) { VimanaUi(factory) }
+            val lockOn by settingsVm.appLock.collectAsStateWithLifecycle()
+            LaunchedEffect(lockOn) { lockOn?.let { hideFromRecents(this@MainActivity, it) } }
+            VimanaTheme(settings.theme) {
+                CompositionLocalProvider(LocalDeviceAuth provides auth) {
+                    LockGate(lockOn, container.lock, { deviceHasScreenLock(this) }, auth.error,
+                        onUnlock = { auth.confirm("Unlock Vimana") { container.lock.unlock() } }) { VimanaUi(factory) }
+                }
+            }
         }
     }
 
     // Live prices stream only while Vimana is on screen, to save battery and data.
-    override fun onStart() { super.onStart(); (application as VimanaApp).container.onForeground(true) }
+    override fun onStart() {
+        super.onStart()
+        (application as VimanaApp).container.run { lock.onReturn(); onForeground(true) }
+    }
     override fun onStop() {
-        (application as VimanaApp).container.onForeground(false)
+        (application as VimanaApp).container.run { lock.onLeave(); onForeground(false) }
         // Leaving the app: show the latest live price on the home screen widget.
         `in`.smkt.vimana.widget.VimanaWidget.requestUpdate(applicationContext)
         super.onStop()

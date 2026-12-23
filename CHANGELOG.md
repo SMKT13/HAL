@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.15.0 (2026-12-23): optional app lock
+- New switch, Settings, App lock, "Unlock with fingerprint", off by default. When on, Vimana asks for your fingerprint or your phone's PIN when it opens and after 1 minute or more in another app.
+- While locked, none of your data is drawn, and what you had open comes back after you unlock.
+- The recent-apps list no longer shows Vimana's screen while the lock is on. Before Android 13 this also blocks screenshots.
+- Turning the lock on or off needs your fingerprint or PIN. The phone must have a screen lock. If you later remove the phone's screen lock, Vimana opens without asking.
+- Alerts and the home screen widget still show while locked. The setting belongs to the phone, so backups do not include it.
+- One new permission, USE_BIOMETRIC. Android checks the fingerprint; Vimana never sees it. No change to stored data or the database version.
+
 ## 1.14.2 (2026-12-23): fixes from the screen review
 - Hedge gap: when your puts expire before your futures, Hedge coverage and Max expiry loss now say "Only until" that date, and the Payoff and Hedge cards say how much is unprotected and until when. They used to show 100% with no warning. Ask Vimana says it too.
 - The Exit and re-entry card no longer calls its rule "the steadiest of 7". It says the timing is not proven, after a test against random timing and against simply holding less.

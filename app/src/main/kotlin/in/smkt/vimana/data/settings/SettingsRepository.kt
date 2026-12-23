@@ -50,6 +50,8 @@ data class AppSettings(
     val showExtras: Boolean = false,
     /** Label HAL headlines with Gemini Decision and alert only for the important ones. Sends headline text only. Off by default. */
     val newsSorting: Boolean = false,
+    /** Ask for a fingerprint or the phone's PIN to open the app. Off by default; belongs to this phone, so not in backups. */
+    val appLock: Boolean = false,
     /** NSE F&O trading holidays from the broker; null until first fetched. */
     val holidays: Map<LocalDate, String>? = null,
 )
@@ -87,6 +89,7 @@ class SettingsRepository(private val context: Context) {
         val riskBps = androidx.datastore.preferences.core.intPreferencesKey("risk_per_trade_bps")
         val extras = booleanPreferencesKey("show_extras")
         val newsSorting = booleanPreferencesKey("news_sorting")
+        val appLock = booleanPreferencesKey("app_lock")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -112,6 +115,7 @@ class SettingsRepository(private val context: Context) {
             riskPerTradeBps = p[K.riskBps]?.coerceIn(1, MAX_RISK_BPS) ?: DEFAULT_RISK_BPS,
             showExtras = p[K.extras] ?: false,
             newsSorting = p[K.newsSorting] ?: false,
+            appLock = p[K.appLock] ?: false,
         )
     }
 
@@ -146,6 +150,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setPhoneAlerts(v: Boolean) = context.dataStore.edit { it[K.phoneAlerts] = v }
     suspend fun setWidgetShowsMine(v: Boolean) = context.dataStore.edit { it[K.widgetMine] = v }
     suspend fun setNewsSorting(v: Boolean) = context.dataStore.edit { it[K.newsSorting] = v }
+    suspend fun setAppLock(v: Boolean) = context.dataStore.edit { it[K.appLock] = v }
     suspend fun setShowExtras(v: Boolean) = context.dataStore.edit { it[K.extras] = v }
 
     suspend fun setGemini(connected: Boolean, model: String? = null) = context.dataStore.edit {

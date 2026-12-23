@@ -26,6 +26,7 @@ Look (since 1.7.0): the HAL Equity Desk style, in Dark (default), Light or AMOLE
 3. **Portfolio**: add trades by hand or import a CSV (format below). Add earlier realised P&L as a historical entry if you want lifetime figures.
 4. Optional: **Settings → Gemini**: paste an API key from Google AI Studio and turn on *Use Gemini for answers*.
 5. **Settings → Backup and restore**: create a backup after entering your history, and keep the password.
+6. Optional: **Settings → App lock**: ask for your fingerprint or phone PIN to open Vimana.
 
 ## Data sources
 
