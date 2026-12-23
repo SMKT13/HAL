@@ -28,6 +28,8 @@ import `in`.smkt.vimana.core.portfolio.LegAlert
 import `in`.smkt.vimana.core.portfolio.LegAlerts
 import `in`.smkt.vimana.data.db.PriceAlertEntity
 import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.data.db.AnnouncementEntity
+import `in`.smkt.vimana.core.news.NewsLabel
 
 /**
  * Creates alerts for trade-plan exit rules (from live prices and from daily candles) and for
@@ -40,6 +42,8 @@ class AlertRepository(
     private val plans: TradePlanRepository,
     /** Exit and re-entry signal for the open HAL book; null with too few daily prices. */
     private val trend: suspend () -> TrendSignal? = { null },
+    /** Headline labels by news id; null while news sorting is off. */
+    private val newsLabels: suspend () -> Map<String, NewsLabel>? = { null },
     private val phoneAlertsEnabled: suspend () -> Boolean,
 ) {
     private val lock = Mutex()
@@ -84,7 +88,8 @@ class AlertRepository(
         }
 
         // News published in the last 24 hours, once each, in the app only.
-        db.announcements().observeTop(10).first().filter { nowMillis - it.publishedAtMillis in 0..DAY }.forEach { n ->
+        val labels = newsLabels()
+        db.announcements().observeTop(10).first().filter { nowMillis - it.publishedAtMillis in 0..DAY && worthAlert(it, labels, nowMillis) }.forEach { n ->
             add(NotificationEntity(atMillis = n.publishedAtMillis, kind = "NEWS", title = n.title, body = n.source, dedupeKey = "news:${n.id}"))
         }
         // Old news alerts are pruned; plan alerts are kept, since their keys stop repeats while a plan is open.
@@ -92,6 +97,12 @@ class AlertRepository(
 
         if (phoneAlertsEnabled()) created.filter { it.kind == "PLAN_EXIT" || it.kind == PRICE_ALERT || it.kind == TREND_ALERT }.forEach(::post)
         created
+    }
+
+    /** Routine headlines stay out of the alerts; one just fetched gets a moment to be labelled; without a label it alerts as usual. */
+    private fun worthAlert(n: AnnouncementEntity, labels: Map<String, NewsLabel>?, nowMillis: Long): Boolean {
+        if (labels == null) return true
+        return labels[n.id]?.important ?: (nowMillis - n.fetchedAtMillis >= LABEL_WAIT_MS)
     }
 
     /**
@@ -149,5 +160,6 @@ class AlertRepository(
         const val PRICE_ALERT = "PRICE_ALERT"
         const val TREND_ALERT = "TREND_ALERT"
         private const val DAY = 24 * 3600 * 1000L
+        private const val LABEL_WAIT_MS = 120_000L
     }
 }

@@ -15,6 +15,8 @@ import `in`.smkt.vimana.core.analysis.SessionRanges
 import `in`.smkt.vimana.core.signals.Levels
 import java.time.Instant
 import `in`.smkt.vimana.core.market.OptionChain
+import `in`.smkt.vimana.core.news.NewsLabel
+import `in`.smkt.vimana.data.ask.materialFirst
 import `in`.smkt.vimana.data.db.AnnouncementEntity
 import `in`.smkt.vimana.data.db.CandleEntity
 import `in`.smkt.vimana.data.db.FundamentalEntity
@@ -63,6 +65,8 @@ data class AnalysisState(
     val pastDays: EventStudy? = null,
     /** Split-adjusted daily bars with no one-year minimum, for the trend signal in Ask (it needs 51). */
     val trendBars: List<`in`.smkt.vimana.core.analysis.DayBar> = emptyList(),
+    /** Headline labels by news id; null while news sorting is off. */
+    val newsLabels: Map<String, NewsLabel>? = null,
 )
 
 /**
@@ -76,7 +80,12 @@ fun analysisStateFlow(
     /** The expiry picked on screen; null (or one no longer stored) means the nearest. */
     selectedExpiry: Flow<LocalDate?> = kotlinx.coroutines.flow.flowOf(null),
     dates: Flow<LocalDate> = istDates(),
+    newsLabels: Flow<Map<String, NewsLabel>?> = kotlinx.coroutines.flow.flowOf(null),
 ): Flow<AnalysisState> = dates.flatMapLatest { day -> analysisFor(db, range, selectedExpiry, day) }
+    .combine(newsLabels) { a, l -> a.copy(news = materialFirst(a.news, l, NEWS_SHOWN), newsLabels = l) }
+
+private const val NEWS_SHOWN = 3
+private const val NEWS_READ = 10
 
 @OptIn(ExperimentalCoroutinesApi::class)
 private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExpiry: Flow<LocalDate?>, day: LocalDate): Flow<AnalysisState> {
@@ -101,7 +110,7 @@ private fun analysisFor(db: VimanaDatabase, range: Flow<ChartRange>, selectedExp
 
     val marketFlow = combine(db.market().observeQuotes(), chainFlow) { q, chain -> q to chain }
 
-    val infoFlow = combine(db.derivatives().observeFundamentals(), db.announcements().observeTop(3)) { f, n -> f to n }
+    val infoFlow = combine(db.derivatives().observeFundamentals(), db.announcements().observeTop(NEWS_READ)) { f, n -> f to n }
 
     return combine(chartFlow, dailyFlow, marketFlow, infoFlow, range) { chart, dailyData, market, info, r ->
             val (snap, daily, intraday, history, versus) = dailyData

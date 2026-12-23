@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.core.signals
 
+import `in`.smkt.vimana.core.news.NewsLabel
 import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
@@ -103,7 +104,12 @@ object LiveRule {
 object EventDays {
     private val WORDS = listOf("result", "quarter", "q1 ", "q2 ", "q3 ", "q4 ", "order", "contract", "board meeting", "dividend", "earnings")
 
+    /** A label from news sorting decides when there is one; otherwise the words in the title do. */
+    fun isEvent(title: String, label: NewsLabel?): Boolean = if (label != null) label.type.event && label.important else hasWord(title)
+
+    private fun hasWord(title: String): Boolean { val t = title.lowercase() + " "; return WORDS.any { it in t } }
+
     fun from(items: List<Pair<LocalDate, String>>): Map<LocalDate, List<String>> =
-        items.filter { (_, title) -> val t = title.lowercase() + " "; WORDS.any { it in t } }
+        items.filter { (_, title) -> hasWord(title) }
             .groupBy({ it.first }, { it.second })
 }

@@ -67,19 +67,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
         item { UpstoxSection(vm, s) }
         item { GeminiSection(vm, s) }
         item { RulesSection(s, vm, planVm, portfolioVm) }
-        item {
-            SectionCard("AI and privacy") {
-                ToggleRow("Use Gemini for answers",
-                    if (s.geminiConnected) "Off: Ask Vimana answers only from local calculations." else "Add a Gemini key above to enable.",
-                    s.externalAiEnabled, vm::setExternalAi, enabled = s.geminiConnected)
-                ToggleRow(
-                    "Share portfolio with Gemini",
-                    "Allows positions, P&L and trades to be sent to Google Gemini when you ask about them. Off by default.",
-                    s.aiPortfolioConsent, vm::setPortfolioConsent, enabled = s.externalAiEnabled,
-                )
-                ToggleRow("Keep conversation history", "Stored encrypted on this device only.", s.keepChatHistory, vm::setKeepHistory)
-            }
-        }
+        item { PrivacySection(vm, s) }
         item { AlertsSection(vm, s) }
         item { BackupSection(vm) }
         // Sample rows moved here from Portfolio (1.12.0); the card shows only while there are some.
@@ -171,6 +159,29 @@ private fun UpstoxSection(vm: SettingsViewModel, s: AppSettings) {
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
+@Composable
+private fun PrivacySection(vm: SettingsViewModel, s: AppSettings) {
+    val newsMessage by vm.newsMessage.collectAsStateWithLifecycle()
+    SectionCard("AI and privacy") {
+        ToggleRow("Use Gemini for answers",
+            if (s.geminiConnected) "Off: Ask Vimana answers only from local calculations." else "Add a Gemini key above to enable.",
+            s.externalAiEnabled, vm::setExternalAi, enabled = s.geminiConnected)
+        ToggleRow(
+            "Share portfolio with Gemini",
+            "Allows positions, P&L and trades to be sent to Google Gemini when you ask about them. Off by default.",
+            s.aiPortfolioConsent, vm::setPortfolioConsent, enabled = s.externalAiEnabled,
+        )
+        ToggleRow(
+            "Sort HAL news with Gemini",
+            "Labels each headline and alerts you only to the important ones. Sends headlines only, never your portfolio. " +
+                "Uses Gemini Decision 2, a Google preview. Off by default.",
+            s.newsSorting, vm::setNewsSorting, enabled = s.externalAiEnabled,
+        )
+        newsMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        ToggleRow("Keep conversation history", "Stored encrypted on this device only.", s.keepChatHistory, vm::setKeepHistory)
     }
 }
 

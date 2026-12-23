@@ -34,6 +34,7 @@ import `in`.smkt.vimana.data.SignalRepository
 import `in`.smkt.vimana.data.ask.AiBriefingRepository
 import `in`.smkt.vimana.data.ask.AskRepository
 import `in`.smkt.vimana.data.ask.GeminiClient
+import `in`.smkt.vimana.data.ask.NewsSorter
 import `in`.smkt.vimana.data.backup.BackupRepository
 import `in`.smkt.vimana.data.nse.NseFallback
 import `in`.smkt.vimana.data.nse.NseMcpClient
@@ -86,7 +87,7 @@ class AppContainer(
         SignalRepository(database, { settings.settings.first().signalCostPaise }, nseCosts = {
             CostModel.nse(charges.schedule(), settings.settings.first().slippageTicks,
                 RuleVersion.V3_1.tick)
-        }, holidays = settings.settings.map { it.holidays })
+        }, holidays = settings.settings.map { it.holidays }, newsLabels = news.labels)
     }
     private val refreshLock = Mutex()
     @Volatile private var lastLiveAlertCheck = 0L
@@ -96,7 +97,7 @@ class AppContainer(
             val bars = `in`.smkt.vimana.core.analysis.splitAdjustedBars(
                 database.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").first().map { it.toCore() }, IST)
             TrendSignal.of(bars, TrendView.exposure(portfolio.state.first()).first)
-        }) { settings.settings.first().phoneAlerts }
+        }, newsLabels = { news.labels.first() }) { settings.settings.first().phoneAlerts }
     }
     val live by lazy {
         LiveFeed(database, upstox, market,
@@ -118,6 +119,11 @@ class AppContainer(
     }
     private val gemini = GeminiClient(key = { secrets.get(SecretStore.GEMINI_KEY) })
     val ask by lazy { AskRepository(database, gemini) { secrets.get(SecretStore.GEMINI_KEY) != null } }
+    val news by lazy {
+        NewsSorter(app, database, gemini, settings.settings.map {
+            it.newsSorting && it.externalAiEnabled && secrets.get(SecretStore.GEMINI_KEY) != null
+        }.distinctUntilChanged())
+    }
     val aiBriefings by lazy { AiBriefingRepository(database, gemini, { secrets.get(SecretStore.GEMINI_KEY) != null }) }
 
     /** Verifies a Gemini key with a tiny request before saving it. Returns null on success or an error message. */
@@ -160,6 +166,7 @@ class AppContainer(
         val errors = up.errors + nseErrors +
             if ((needQuotes || needDaily) && nseErrors.isEmpty()) listOf("Used NSE (delayed) as backup") else emptyList()
         val followUp = listOfNotNull(
+            attempt("News sorting") { news.update() }, // before alerts, which skip routine headlines
             attempt("Alerts") { alerts.check() },
             attempt("Signals") { signals.update() },
             if (MarketCalendar.isTradingDay(LocalDate.now(IST), settings.settings.first().holidays)) {

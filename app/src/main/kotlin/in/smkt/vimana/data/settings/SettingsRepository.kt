@@ -48,6 +48,8 @@ data class AppSettings(
      * ideas are still issued and scored in the background, so the track record keeps building.
      */
     val showExtras: Boolean = false,
+    /** Label HAL headlines with Gemini Decision and alert only for the important ones. Sends headline text only. Off by default. */
+    val newsSorting: Boolean = false,
     /** NSE F&O trading holidays from the broker; null until first fetched. */
     val holidays: Map<LocalDate, String>? = null,
 )
@@ -84,6 +86,7 @@ class SettingsRepository(private val context: Context) {
         val capital = androidx.datastore.preferences.core.longPreferencesKey("trading_capital_paise")
         val riskBps = androidx.datastore.preferences.core.intPreferencesKey("risk_per_trade_bps")
         val extras = booleanPreferencesKey("show_extras")
+        val newsSorting = booleanPreferencesKey("news_sorting")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -108,6 +111,7 @@ class SettingsRepository(private val context: Context) {
             tradingCapitalPaise = p[K.capital]?.takeIf { it > 0 },
             riskPerTradeBps = p[K.riskBps]?.coerceIn(1, MAX_RISK_BPS) ?: DEFAULT_RISK_BPS,
             showExtras = p[K.extras] ?: false,
+            newsSorting = p[K.newsSorting] ?: false,
         )
     }
 
@@ -116,7 +120,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAiPortfolioConsent(v: Boolean) = context.dataStore.edit { it[K.consent] = v }
     suspend fun setExternalAiEnabled(v: Boolean) = context.dataStore.edit {
         it[K.externalAi] = v
-        if (!v) it[K.consent] = false
+        if (!v) { it[K.consent] = false; it[K.newsSorting] = false }
     }
     suspend fun recordRefresh(atMillis: Long, error: String?) = context.dataStore.edit {
         it[K.lastRefresh] = atMillis
@@ -141,12 +145,13 @@ class SettingsRepository(private val context: Context) {
     }
     suspend fun setPhoneAlerts(v: Boolean) = context.dataStore.edit { it[K.phoneAlerts] = v }
     suspend fun setWidgetShowsMine(v: Boolean) = context.dataStore.edit { it[K.widgetMine] = v }
+    suspend fun setNewsSorting(v: Boolean) = context.dataStore.edit { it[K.newsSorting] = v }
     suspend fun setShowExtras(v: Boolean) = context.dataStore.edit { it[K.extras] = v }
 
     suspend fun setGemini(connected: Boolean, model: String? = null) = context.dataStore.edit {
         it[K.gemini] = connected
         if (model != null) it[K.geminiModel] = model
-        if (!connected) { it[K.externalAi] = false; it[K.consent] = false }
+        if (!connected) { it[K.externalAi] = false; it[K.consent] = false; it[K.newsSorting] = false }
     }
 
     suspend fun setUpstoxConnected(v: Boolean) = context.dataStore.edit {

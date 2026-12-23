@@ -33,7 +33,7 @@ Look (since 1.7.0): the HAL Equity Desk style, in Dark (default), Light or AMOLE
 |---|---|---|
 | Upstox (Analytics token) | Quotes, live feed, candles, option chain, fundamentals, news | Primary. Read-only. Cannot read Upstox holdings or trades (Upstox requires a static IP for that). |
 | NSE official MCP (`mcp.nseindia.in`) | Delayed quotes and daily history | Backup only, when Upstox fails or no token is saved. Labelled "NSE (delayed)". Personal, informational use. |
-| Google Gemini | Ask Vimana answers | Optional. Off until you add a key and turn it on. |
+| Google Gemini | Ask Vimana answers; sorting HAL headlines (separate switch) | Optional. Off until you add a key and turn it on. |
 
 Every value shows its source and time. Missing data is shown as **Unavailable**, never estimated, and data older than 20 minutes is marked **stale**.
 
