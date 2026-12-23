@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.14.1 (versionCode 72) |
+| Version | 1.14.2 (versionCode 73) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-23, 1.14.2 (screen review: hedge gap shown when puts end before futures, trend rule called unproven, card actions in blue, top bar borders, dates): `:core:test` 356 passed; `:app:testDebugUnitTest` 277 run, 52 skipped, 0 failures; the hedge gap tests fail without the fix; `detekt` passes; `:app:lintRelease` 0 errors, 3 warnings; screens redrawn at 393dp and every tap target is at least 48dp; release APK versionCode 73 signed with the existing key, v2 and v3 verified, zipaligned. Not yet tried on the phone.
 - 2026-12-23, 1.14.1 (six fixes from the signal stress test: size on 3 × ATR with a capital limit, risk wording, shorts not endorsed, out-of-date prices flagged and backed up in the background, unknown direction, paper test counts one idea a day): `:core:test` 355 passed; `:app:testDebugUnitTest` 275 run, 52 skipped, 0 failures; the new tests fail when the old behaviour is put back; `detekt` passes; `:app:lintRelease` 0 errors, 3 warnings; release APK versionCode 72 signed with the existing key, v2 and v3 verified, zipaligned. Not yet tried on the phone.
 - 2026-12-23, 1.14.0 (optional HAL news sorting with Gemini Decision 2, off by default): `:core:test` 346 passed; `:app:testDebugUnitTest` 266 run, 52 skipped, 0 failures (new: only headline text is sent, nothing is sent when off, a 404/429/503 leaves alerts as before, routine headlines stay out of alerts); `detekt` passes after splitting out PrivacySection; `:app:lintRelease` 0 errors, 3 warnings (new: a UseKtx style hint); release APK versionCode 71 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK. Tests use a fake server built from Google's documented reply: the real Decisions API was not called. Not checked on a phone.
 - 2026-12-23, 1.13.3 (review fixes on 1.13.2): `:core:test` 344 passed; `:app:testDebugUnitTest` 260 run, 52 skipped, 0 failures (new: future dates refused, roll planner time warning, far month in the live feed; the feed case fails with the old two-month setting); two GreeksRolloverTest cases with fixed later dates failed under the new date rule and now set their own "today"; `detekt` passes; `:app:lintRelease` 0 errors, 2 warnings; release APK versionCode 70 signed with the existing key, v2+v3 verified, cert unchanged, zipalign OK. Not checked on a phone.

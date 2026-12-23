@@ -135,4 +135,11 @@ class TrendCardTest {
         assertTrue(!failed("Signal daily").needsDailyBackup(includeSlow = false, stale = true))
         assertTrue(failed("Daily prices").needsDailyBackup(includeSlow = true, stale = false))
     }
+
+    @Test fun theCardSaysTheRulesTimingIsNotProven() {
+        val s = TrendSignal.of(bars(up), Exposure.LONG)!!
+        rule.setContent { MaterialTheme { Column { TrendCard(s, 150.0, false) } } }
+        rule.onNodeWithText("Its timing is not proven", substring = true).assertExists()
+        assertTrue(rule.onAllNodesWithText("steadiest", substring = true).fetchSemanticsNodes().isEmpty())
+    }
 }

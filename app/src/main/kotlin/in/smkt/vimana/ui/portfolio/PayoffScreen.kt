@@ -247,12 +247,13 @@ private val STRIP = listOf(-5, -2, 2, 5)
 
 /** Small card on Positions and Risk that opens the payoff screen. */
 @Composable
-internal fun PayoffLinkCard(c: PayoffCurve, onOpen: () -> Unit) {
+internal fun PayoffLinkCard(c: PayoffCurve, gap: `in`.smkt.vimana.core.risk.HedgeGap?, onOpen: () -> Unit) {
     SectionCard("Payoff at expiry") {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile("Max loss", bound(c.maxLoss), Modifier.weight(1f))
             StatTile("Breakeven", c.breakEvens.firstOrNull()?.let { IndianFormat.price(it) } ?: "None", Modifier.weight(1f))
         }
+        gap?.let { Text(gapSentence(it), style = MaterialTheme.typography.bodySmall, color = LocalVimanaColors.current.warning) }
         `in`.smkt.vimana.ui.common.GradientButton("See payoff and what-if", onOpen, Modifier.fillMaxWidth())
     }
 }

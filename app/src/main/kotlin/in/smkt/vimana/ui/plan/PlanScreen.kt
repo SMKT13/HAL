@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.plan
 
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.common.LocalShowExtras
 import androidx.compose.material3.HorizontalDivider
 import android.content.Context
@@ -39,7 +40,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -243,7 +243,7 @@ private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit, lot: Int?, mov
     g.monthsToTarget?.let { ValueRow("Months to target", "$it") }
     Text("Pace is simple division of what is left; it is not a forecast.",
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    TextButton(onClick = onEditTarget) { Text(if (g.monthsToTarget == null) "Set a target month" else "Change target month") }
+    CardAction(onClick = onEditTarget) { Text(if (g.monthsToTarget == null) "Set a target month" else "Change target month") }
     if (g.neededPerMonth != null && !g.goalReached) PaceRealityRows(g.neededPerSession, g.neededPerMonth, lot, moves)
 }
 
@@ -256,7 +256,7 @@ private fun MonthRows(r: PlanningReport, onEditCap: () -> Unit) {
     ValueRow("Booked this month", IndianFormat.rupees(guard.realisedThisMonth, showPaise = false, signed = true), pnlColor(guard.realisedThisMonth))
     ValueRow("Monthly loss cap", guard.cap?.let(::rs) ?: "Off")
     guard.roomLeft?.let { ValueRow("Room left this month", rs(it), if (guard.status == GuardStatus.OK) null else colors.warning) }
-    TextButton(onClick = onEditCap) { Text(if (guard.cap == null) "Set a monthly loss cap" else "Change cap") }
+    CardAction(onClick = onEditCap) { Text(if (guard.cap == null) "Set a monthly loss cap" else "Change cap") }
     HorizontalDivider(color = colors.cardBorder)
 }
 

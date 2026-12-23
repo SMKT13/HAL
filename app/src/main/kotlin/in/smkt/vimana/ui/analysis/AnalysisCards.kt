@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.analysis
 
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.analysis.DerivativesSummary
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -24,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,11 +72,11 @@ internal fun OverviewCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (connected) "Upstox connected" else "Delayed NSE data · add Upstox token for live",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            TextButton(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
+            CardAction(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
         }
         if (quotes.isEmpty() && !connected) {
             Note("No market data yet. Tap Refresh for delayed NSE prices, or add your Upstox Analytics token in Settings for live data. Prices are never estimated.")
-            TextButton(onClick = onOpenSettings) { Text("Open settings") }
+            CardAction(onClick = onOpenSettings) { Text("Open settings") }
         }
     }
 }
@@ -102,7 +102,7 @@ internal fun NotLoadedCard(missing: List<String>, refreshing: Boolean, onRefresh
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Not loaded yet: " + missing.joinToString(", "), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            TextButton(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
+            CardAction(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
         }
     }
 }
@@ -122,8 +122,8 @@ internal fun AssessmentCard(a: AnalysisState) {
         if (more) MoreIndicators(t)
         if (why && x != null) Reasons(x)
         Row {
-            if (x != null) TextButton(onClick = { why = !why }) { Text(if (why) "Hide reasons" else "Why") }
-            TextButton(onClick = { more = !more }) { Text(if (more) "Fewer indicators" else "More indicators") }
+            if (x != null) CardAction(onClick = { why = !why }) { Text(if (why) "Hide reasons" else "Why") }
+            CardAction(onClick = { more = !more }) { Text(if (more) "Fewer indicators" else "More indicators") }
         }
         Note("Rule-based reading of current indicators, not a forecast.")
     }
@@ -177,11 +177,16 @@ private fun rsiNote(r: Double) = when {
     else -> ""
 }
 
+private val EXPIRY_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
+
 @Composable
 internal fun DerivativesCard(a: AnalysisState, onExpiry: (LocalDate) -> Unit = {}, onTrack: (Prefill) -> Unit = {}) {
     val d = a.derivatives
-    SectionCard("Futures & options", trailing = d?.let { "Expiry ${it.expiry} · ${stamp(it.stamp.source, it.stamp.asOf.toEpochMilli())}" }) {
+    SectionCard("Futures & options", trailing = d?.let { "${it.expiry.format(EXPIRY_DAY)} expiry" }) {
         if (d == null) return@SectionCard
+        // On its own line: beside the title a phone cut off the time.
+        Text(stamp(d.stamp.source, d.stamp.asOf.toEpochMilli()), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         ExpiryChips(a.expiries, a.expiry, onExpiry)
         FnoTiles(a, d)
         HorizontalDivider(color = LocalVimanaColors.current.cardBorder)
@@ -237,7 +242,7 @@ internal fun NewsCard(a: AnalysisState, onSave: (String, Boolean) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stamp(n.source, n.publishedAtMillis), style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onSave(n.id, !n.saved) }) { Text(if (n.saved) "Saved" else "Save") }
+                    CardAction(onClick = { onSave(n.id, !n.saved) }) { Text(if (n.saved) "Saved" else "Save") }
                 }
             }
         }

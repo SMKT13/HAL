@@ -116,6 +116,9 @@ internal object TrendView {
     )
 
     private const val PAISE = 100L
+
+    /** What the luck test of 23 Dec 2026 found: 1 in 5 random timings of the same rule did as well on HAL since 2019. */
+    const val EVIDENCE = "Its timing is not proven: on HAL since 2019 it did little better than always holding a smaller position."
 }
 
 internal fun pct(x: Double) = String.format(Locale.ROOT, "%.2f", x).trimEnd('0').trimEnd('.')

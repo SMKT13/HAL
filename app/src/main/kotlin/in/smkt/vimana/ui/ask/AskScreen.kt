@@ -1,6 +1,7 @@
 package `in`.smkt.vimana.ui.ask
 
 import androidx.compose.foundation.border
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.core.ask.AskFacts
 import `in`.smkt.vimana.core.ask.AskSuggestions
@@ -91,7 +92,7 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ModeMenu(mode, Modifier.weight(1f)) { vm.mode.value = it }
-            TextButton(onClick = { vm.newChat() }, enabled = !busy) { Text("New chat") }
+            CardAction(onClick = { vm.newChat() }, enabled = !busy) { Text("New chat") }
         }
         Text(
             if (settings.externalAiEnabled && settings.geminiConnected) "Answers by Gemini from app data" +
@@ -206,7 +207,7 @@ internal fun markdown(src: String, linkColor: Color): AnnotatedString = buildAnn
 private fun ModeMenu(mode: AskMode, modifier: Modifier, onMode: (AskMode) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
-        TextButton(onClick = { open = true }) {
+        CardAction(onClick = { open = true }) {
             Text("Mode: " + (if (mode == AskMode.DEEP_RESEARCH) "Deep research" else "Standard") + " ▾", maxLines = 1)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -229,7 +230,7 @@ private fun Welcome(
         Text("What would you like to know?", style = MaterialTheme.typography.headlineSmall)
         Text("Ask about HAL, your positions and your hedge. Numbers always come from data stored in the app; when something is missing, Vimana says so.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (!geminiConnected) TextButton(onClick = onOpenSettings) { Text("Add a Gemini key in Settings (optional)") }
+        if (!geminiConnected) CardAction(onClick = onOpenSettings) { Text("Add a Gemini key in Settings (optional)") }
         Text("Try asking", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

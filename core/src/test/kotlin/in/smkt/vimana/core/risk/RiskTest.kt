@@ -133,4 +133,21 @@ class RiskTest {
         assertTrue(r.alternatives.isEmpty())
         assertNotNull(r.reason)
     }
+
+    private fun on(leg: Leg, expiry: java.time.LocalDate) = leg.copy(instrument = leg.instrument.copy(expiry = expiry))
+
+    @Test fun aHedgeThatEndsBeforeTheFutureIsReportedAsAGap() {
+        // Screen review 2026-12-23: puts for December and January over a February future read as 100% covered, with no warning.
+        val (dec, jan, feb) = listOf("2026-12-29", "2027-01-25", "2027-02-23").map(java.time.LocalDate::parse)
+        val fut = on(futLeg, feb)
+        val half = { k: String -> on(Leg(put(k), 150, p("30") * 150), jan) }
+        val book = listOf(fut, half("5200"), half("5000"), on(putLeg, dec))
+        assertEquals(100.0, HedgeAnalysis.of(book, emptyMap()).coveragePct)
+        assertEquals(HedgeGap(jan, 300, feb), HedgeAnalysis.of(book, emptyMap()).gap)
+        assertEquals(HedgeGap(dec, 150, feb), HedgeAnalysis.of(listOf(fut, half("5200"), on(putLeg, dec)), emptyMap()).gap)
+        assertNull(HedgeAnalysis.of(listOf(fut, on(putLeg, feb)), emptyMap()).gap, "same expiry")
+        assertNull(HedgeAnalysis.of(listOf(fut), emptyMap()).gap, "never hedged")
+        val short = listOf(on(Leg(FUT, -300, p("5000") * 300), feb), on(Leg(call("5200"), 300, p("30") * 300), jan))
+        assertEquals(HedgeGap(jan, 300, feb), HedgeAnalysis.of(short, emptyMap()).gap)
+    }
 }

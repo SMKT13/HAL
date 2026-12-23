@@ -1,7 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
@@ -11,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.strategy.RiskSize
 import `in`.smkt.vimana.data.settings.MAX_RISK_BPS
@@ -70,7 +70,7 @@ internal fun TrendCard(
             Note("An option leg has no delta yet (no IV in the chain), so only futures and shares set the direction.")
         }
         Note("Rule: long while HAL's 20-day EMA is above its 50-day EMA, on daily closes. " +
-            "It was the steadiest of 7 rules tested on HAL 2019-2026. Analysis only, not advice.")
+            "${TrendView.EVIDENCE} Analysis only, not advice.")
     }
 }
 
@@ -80,7 +80,7 @@ internal fun TrendSizing(s: TrendSignal, sizing: Sizing, onEditSizing: () -> Uni
     val r = sizing.capital?.let { RiskSize.of(s, it, sizing.riskPct, sizing.lotSize) }
     val sizeText = TrendView.size(s, r, sizing.capital != null)
     if (sizeText != null) Text(sizeText, style = MaterialTheme.typography.bodyMedium)
-    TextButton(onClick = onEditSizing, contentPadding = PaddingValues(0.dp)) {
+    CardAction(onClick = onEditSizing) {
         Text(if (sizing.capital == null) "Set your capital to size a trade" else "Change capital or risk")
     }
 }

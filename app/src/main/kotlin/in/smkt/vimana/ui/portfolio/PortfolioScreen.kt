@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.common.KpiTile
 import `in`.smkt.vimana.ui.common.KpiGrid
 import `in`.smkt.vimana.ui.common.RollingText
@@ -145,7 +146,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
                             if (listOf(p.hedge, p.stress, p.finder, p.payoff).all { it == null } && p.rollovers.isEmpty()) {
                                 item { SectionCard("Risk") { Note("Hedge, stress test and rollover appear once you hold an open position.") } }
                             }
-                            if (p.payoff != null) item { PayoffLinkCard(p.payoff, onOpenPayoff) }
+                            if (p.payoff != null) item { PayoffLinkCard(p.payoff, p.hedge?.gap, onOpenPayoff) }
                             item { ExposureCard(p) }
                             if (p.hedge != null || p.finder != null) item { HedgeCard(p) }
                             if (p.stress != null) item { StressCard(p) }
@@ -295,8 +296,10 @@ private fun SummaryTiles(p: PortfolioState) {
         add { m -> KpiTile("Lifetime realised", signedRs(s.lifetimeRealised), m, valueColor = pnlColor(s.lifetimeRealised)) }
         add { m -> KpiTile("Lifetime net", s.lifetimeNet?.let(signedRs), m, valueColor = s.lifetimeNet?.let { pnlColor(it) }) }
         p.hedge?.let { h ->
-            add { m -> KpiTile("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(Locale.ROOT, it) } ?: "No exposure", m) }
-            add { m -> KpiTile("Max expiry loss", bound(h.maxExpiryLoss), m) }
+            add { m -> KpiTile("Hedge coverage", h.coveragePct?.let { "%.0f%%".format(Locale.ROOT, it) } ?: "No exposure", m,
+                h.gap?.let(::gapShort), LocalVimanaColors.current.warning) }
+            add { m -> KpiTile("Max expiry loss", bound(h.maxExpiryLoss), m,
+                h.gap?.let(::gapShort), LocalVimanaColors.current.warning) }
         }
     })
 }
@@ -361,8 +364,8 @@ private fun HistoryCard(txns: List<TransactionEntity>, onVoid: (TransactionEntit
     var open by rememberSaveable { mutableStateOf(false) }
     SectionCard("Trade history", trailing = "${txns.size} entries") {
         Row {
-            TextButton(onClick = { open = !open }) { Text(if (open) "Hide" else "Show") }
-            TextButton(onClick = onAdjust) { Text("Add historical P&L") }
+            CardAction(onClick = { open = !open }) { Text(if (open) "Hide" else "Show") }
+            CardAction(onClick = onAdjust) { Text("Add historical P&L") }
         }
         if (!open) return@SectionCard
         txns.take(200).forEach { t ->
@@ -373,7 +376,7 @@ private fun HistoryCard(txns: List<TransactionEntity>, onVoid: (TransactionEntit
                     Text("${LocalDate.ofEpochDay(t.tradeEpochDay)} · charges ${rs(Paise(t.chargesPaise))} · ${t.source.lowercase()}${if (t.kind != "TRADE") " · expiry settlement" else ""}${if (t.notes.isNotBlank()) " · ${t.notes}" else ""}",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (t.kind == "TRADE") TextButton(onClick = { onEdit(t) }) { Text("Edit") }
+                if (t.kind == "TRADE") CardAction(onClick = { onEdit(t) }) { Text("Edit") }
                 TextButton(onClick = { onVoid(t) }) { Text("Void") }
             }
         }
@@ -415,7 +418,7 @@ private fun PositionSheet(
                         Text("${LocalDate.ofEpochDay(t.tradeEpochDay)} · charges ${rs(Paise(t.chargesPaise))}", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (t.kind == "TRADE") TextButton(onClick = { onEdit(t) }) { Text("Edit") }
+                    if (t.kind == "TRADE") CardAction(onClick = { onEdit(t) }) { Text("Edit") }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

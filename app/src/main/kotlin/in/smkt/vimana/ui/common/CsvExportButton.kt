@@ -4,7 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
@@ -36,6 +35,6 @@ fun CsvExportButton(label: String, fileName: String, build: () -> String) {
             }
         }
     }
-    TextButton(onClick = { launcher.launch(fileName) }) { Text(label) }
+    CardAction(onClick = { launcher.launch(fileName) }) { Text(label) }
     result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 }
