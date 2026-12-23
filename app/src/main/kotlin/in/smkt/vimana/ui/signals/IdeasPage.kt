@@ -3,7 +3,7 @@ package `in`.smkt.vimana.ui.signals
 import androidx.compose.foundation.lazy.LazyListScope
 import `in`.smkt.vimana.core.analysis.EventStudy
 import `in`.smkt.vimana.core.market.DayStatus
-import `in`.smkt.vimana.core.signals.Scorecard
+import `in`.smkt.vimana.core.signals.PaperTest
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.SignalsState
 
@@ -15,7 +15,7 @@ internal fun LazyListScope.todayPage(
     s: SignalsState, costPaise: Long, busy: Boolean, msg: String?, onUpdate: () -> Unit, takes: TakeActions,
     briefing: BriefingUi, ai: AiBriefingUi?, pastDays: EventStudy?,
 ) {
-    item { IdeasHeader(briefing.calendar, Scorecard.of(s.ledger).trades, busy, msg, onUpdate) }
+    item { IdeasHeader(briefing.calendar, PaperTest.of(s.ledger), busy, msg, onUpdate) }
     s.post?.let { p -> item { PostCard(p) } } ?: s.live?.let { l -> item { LiveCard(l) } }
     item { BriefingCard(s.briefing, s.contract?.label, s.issueStatus) }
     val latestDay = s.ledger.firstOrNull()?.signal?.issuedAt?.atZone(IST)?.toLocalDate()

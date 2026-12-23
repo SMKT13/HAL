@@ -90,6 +90,22 @@ object MarketCalendar {
         return null
     }
 
+    /** The trading day before [d]. */
+    fun previousTradingDay(d: LocalDate, holidays: Map<LocalDate, String>?): LocalDate {
+        var x = d.minusDays(1)
+        while (!isTradingDay(x, holidays)) x = x.minusDays(1)
+        return x
+    }
+
+    /**
+     * True when daily prices ending [lastBar] miss a session finished before [today]. Without the holiday list one missing
+     * weekday is allowed, because it may have been a holiday.
+     */
+    fun dailyIsStale(lastBar: LocalDate, today: LocalDate, holidays: Map<LocalDate, String>?): Boolean {
+        val last = previousTradingDay(today, holidays)
+        return lastBar.isBefore(if (holidays == null) previousTradingDay(last, null) else last)
+    }
+
     /** The trading day after [d]. */
     fun nextTradingDay(d: LocalDate, holidays: Map<LocalDate, String>?): LocalDate {
         var x = d.plusDays(1)

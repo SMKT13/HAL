@@ -60,8 +60,8 @@ class NseMcpClient(
  */
 class NseFallback(private val db: VimanaDatabase, private val client: NseMcpClient) {
 
-    /** Returns error messages; empty on success. */
-    suspend fun refresh(quotes: Boolean, daily: Boolean): List<String> {
+    /** Returns error messages; empty on success. [dailyChunks] is how many 3-month pages of daily history to fetch. */
+    suspend fun refresh(quotes: Boolean, daily: Boolean, dailyChunks: Int = FULL_HISTORY): List<String> {
         val errors = mutableListOf<String>()
         val now = Instant.now()
         if (quotes) try {
@@ -84,10 +84,10 @@ class NseFallback(private val db: VimanaDatabase, private val client: NseMcpClie
         } catch (e: NseMcpException) { errors += "NSE backup prices: ${e.message}" }
 
         if (daily) try {
-            // About 13 months in 3-month chunks: enough for SMA200 and the 1Y chart.
+            // A full refresh takes about 13 months in 3-month chunks: enough for SMA200 and the 1Y chart.
             var end: LocalDate? = LocalDate.now(IST)
             val all = mutableListOf<Candle>()
-            repeat(5) {
+            repeat(dailyChunks) {
                 val e = end ?: return@repeat
                 val h = NseMcpParser.history(client.call(NseMcpClient.BHAVCOPY, "get_stock_history",
                     buildJsonObject { put("symbol", MarketKeys.UNDERLYING); put("months", 3); put("endDate", e.toString()) }))
@@ -102,5 +102,11 @@ class NseFallback(private val db: VimanaDatabase, private val client: NseMcpClie
             })
         } catch (e: NseMcpException) { errors += "NSE backup history: ${e.message}" }
         return errors
+    }
+
+    companion object {
+        const val FULL_HISTORY = 5
+        /** Background refreshes only need the days just missed. */
+        const val RECENT = 1
     }
 }

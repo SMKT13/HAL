@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.14.1 (2026-12-23): fixes from the signal stress test
+- Size a trade: the size no longer explodes when HAL is close to the warning line (it could suggest 45 lots per ₹10 lakh). It now always uses a fall of 3 × ATR, and the position is never worth more than your capital.
+- Size a trade also says that the loss can be larger than planned, because the rule exits when the averages cross, and that your hedge and the HAL you already hold are not counted.
+- A short position in a downtrend is no longer shown in green as "Hold the short". The card says the rule was never tested for shorts.
+- Out-of-date daily prices: the signal now says so, with the date, and gives no size and no trend alert until prices are refreshed. The Today card always shows the date of the daily close it uses.
+- HAL's daily prices are saved even when the futures request fails, and NSE's backup now also fills them during background refreshes.
+- An expired option that you have not settled yet no longer hides your position's direction. If the direction cannot be worked out, the card says "check your book" instead of treating you as having no position, and a fresh trend change sends an alert.
+- Ideas: the 60-idea paper test counts one morning idea a day, not every copy of the same setup, and shows how uncertain the average still is.
+- The trend rule itself is unchanged. No stored record or database version changes.
+
 ## 1.14.0 (2026-12-23): sort HAL news with Gemini Decision 2 (optional)
 - New switch, Settings, AI and privacy, "Sort HAL news with Gemini", off by default. It needs a Gemini key and "Use Gemini for answers".
 - When on: each headline of the last week gets a label (Order, Results, Dividend, Company, Analyst view, Price move, Other) and whether it looks like real company news. Market shows important news first, routine headlines no longer create alerts, and possible event days use the labels.

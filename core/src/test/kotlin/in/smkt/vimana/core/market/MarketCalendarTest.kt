@@ -51,4 +51,19 @@ class MarketCalendarTest {
         assertEquals(BriefingWindow.LIVE_MIDDAY, n.nextWindow); assertEquals(at(thu, 13, 30), n.nextWindowAt)
         assertEquals(LocalDate.of(2026, 12, 28), MarketCalendar.nextTradingDay(LocalDate.of(2026, 12, 24), holidays))
     }
+
+    @Test fun dailyPricesAreStaleOnceAFinishedSessionIsMissing() {
+        val fri = LocalDate.of(2026, 12, 11)
+        val mon = LocalDate.of(2026, 12, 14)
+        assertFalse(MarketCalendar.dailyIsStale(fri, mon, holidays), "Friday is the last finished session on Monday")
+        assertFalse(MarketCalendar.dailyIsStale(fri, LocalDate.of(2026, 12, 13), holidays))
+        assertFalse(MarketCalendar.dailyIsStale(mon, mon, holidays))
+        assertEquals(true, MarketCalendar.dailyIsStale(thu, mon, holidays))
+        // 25 December is a holiday, so Thursday's close is still current on Monday 28.
+        val eve = LocalDate.of(2026, 12, 24)
+        assertFalse(MarketCalendar.dailyIsStale(eve, LocalDate.of(2026, 12, 28), holidays))
+        // Without the holiday list one missing weekday may be a holiday; two are not excused.
+        assertFalse(MarketCalendar.dailyIsStale(eve, LocalDate.of(2026, 12, 28), null))
+        assertEquals(true, MarketCalendar.dailyIsStale(eve, LocalDate.of(2026, 12, 29), null))
+    }
 }

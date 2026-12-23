@@ -140,4 +140,49 @@ class TrendSignalTest {
         val dip = rising(150) + listOf(240.0, 235.0, 230.0)
         assertNull(RiskSize.of(TrendSignal.of(bars(dip), Exposure.LONG)!!, 100_000.0, 1.0, 150))
     }
+
+    /** A close just above the warning line: 249 at the top, then 243.2 against a line of about 242.5. */
+    private val nearLine = rising(150) + listOf(246.0, 243.2)
+
+    @Test fun sizeDoesNotGrowAsTheCloseNearsTheWarningLine() {
+        // Stress test 2026-12-23: on 4 Nov 2025 the gap was Rs 1.50 and the size came out at 45 lots per Rs 10 lakh.
+        val s = TrendSignal.of(bars(nearLine), Exposure.FLAT)!!
+        assertTrue(s.close - s.warningLine!! in 0.0..1.0, "close ${s.close}, line ${s.warningLine}")
+        val r = RiskSize.of(s, capital = 1_000_000.0, riskPct = 1.0, lotSize = 150)!!
+        assertEquals((10_000 / (3 * s.atr!!)).toLong(), r.shares)
+        assertEquals(3 * s.atr!! * 150, r.perLot!!, 1e-6)
+    }
+
+    @Test fun sizeIsNeverWorthMoreThanTheCapital() {
+        val s = TrendSignal.of(bars(nearLine), Exposure.FLAT)!!
+        val r = RiskSize.of(s, capital = 1_000_000.0, riskPct = 5.0, lotSize = 150)!!
+        assertEquals((1_000_000 / 243.2).toLong(), r.shares)
+    }
+
+    @Test fun outOfDatePricesGiveNoSizeAndNoAlert() {
+        val down = rising(100) + List(60) { 199.0 - 2 * it }
+        assertNotNull(TrendAlerts.of(TrendSignal.of(bars(down), Exposure.LONG)!!, px))
+        assertNull(TrendAlerts.of(TrendSignal.of(bars(down), Exposure.LONG, stale = true)!!, px))
+        assertNotNull(RiskSize.of(TrendSignal.of(bars(rising(120)), Exposure.FLAT)!!, 100_000.0, 1.0, 150))
+        assertNull(RiskSize.of(TrendSignal.of(bars(rising(120)), Exposure.FLAT, stale = true)!!, 100_000.0, 1.0, 150))
+    }
+
+    @Test fun anUnknownDirectionAsksForACheckOnAFreshCrossOnly() {
+        val closes = rising(100) + List(60) { 199.0 - 2 * it }
+        val f = Indicators.ema(closes, TrendSignal.FAST)
+        val sl = Indicators.ema(closes, TrendSignal.SLOW)
+        val cross = closes.indices.first { it >= TrendSignal.SLOW && f[it]!! < sl[it]!! }
+        val fresh = TrendSignal.of(bars(closes.take(cross + 1)), Exposure.UNKNOWN)!!
+        assertEquals(Action.CHECK, fresh.action)
+        val alert = TrendAlerts.of(fresh, px)!!
+        assertTrue(alert.key.endsWith(":CHECK"))
+        assertTrue(alert.title.contains("turned down"))
+        assertNull(TrendAlerts.of(TrendSignal.of(bars(closes.take(cross + 8)), Exposure.UNKNOWN)!!, px))
+    }
+
+    @Test fun sizeSaysWhenTheCapitalLimitDecidedIt() {
+        val s = TrendSignal.of(bars(nearLine), Exposure.FLAT)!!
+        assertFalse(RiskSize.of(s, 1_000_000.0, 1.0, 150)!!.capped)
+        assertTrue(RiskSize.of(s, 1_000_000.0, 5.0, 150)!!.capped)
+    }
 }

@@ -27,7 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.strategy.TrendSignal
-import `in`.smkt.vimana.core.strategy.TrendSignal.Action
+import `in`.smkt.vimana.core.strategy.TrendSignal.Exposure
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
@@ -45,11 +45,7 @@ internal fun TrendCard(
 ) {
     if (s == null) return
     val colors = LocalVimanaColors.current
-    val tone: Color = when (s.action) {
-        Action.HOLD, Action.RE_ENTER -> colors.gain
-        Action.EXIT -> colors.loss
-        Action.WAIT -> colors.warning
-    }
+    val tone: Color = trendColor(s)
     SectionCard("Exit and re-entry", trailing = s.exposure.label) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(TrendView.headline(s), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = tone,
@@ -70,13 +66,15 @@ internal fun TrendCard(
             Note("Position size for this rule: Risk, Size a trade.")
         }
         s.history?.let { Note(TrendView.history(it)) }
-        if (partial) Note("An option leg has no delta yet (no IV in the chain), so only futures and shares set the direction.")
+        if (partial && s.exposure != Exposure.UNKNOWN) {
+            Note("An option leg has no delta yet (no IV in the chain), so only futures and shares set the direction.")
+        }
         Note("Rule: long while HAL's 20-day EMA is above its 50-day EMA, on daily closes. " +
             "It was the steadiest of 7 rules tested on HAL 2019-2026. Analysis only, not advice.")
     }
 }
 
-/** Shares and lots that keep a fall to the warning line within the risk you set, and the button to set capital or risk. */
+/** Shares and lots that keep a fall of 3 × ATR within the risk you set, and the button to set capital or risk. */
 @Composable
 internal fun TrendSizing(s: TrendSignal, sizing: Sizing, onEditSizing: () -> Unit) {
     val r = sizing.capital?.let { RiskSize.of(s, it, sizing.riskPct, sizing.lotSize) }
@@ -102,7 +100,7 @@ internal fun SizingDialog(capital: Paise?, riskBps: Int, onDismiss: () -> Unit, 
         title = { Text("Position size") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("The card works out how many shares or lots keep a fall to the warning line within this share of your capital.")
+                Text("The card works out how many shares or lots keep a fall of 3 × ATR (three average days' range) within this share of your capital.")
                 Num("Trading capital ₹", cap, Modifier.fillMaxWidth()) { cap = it }
                 Num("Risk per trade %", risk, Modifier.fillMaxWidth()) { risk = it }
                 if (capP == null) Text("Enter your trading capital in rupees to save.", color = MaterialTheme.colorScheme.error)
