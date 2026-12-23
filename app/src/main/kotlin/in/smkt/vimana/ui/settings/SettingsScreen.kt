@@ -228,8 +228,9 @@ private fun BackupSection(vm: SettingsViewModel) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val msg by vm.backupMessage.collectAsStateWithLifecycle()
     val preview by vm.restorePreview.collectAsStateWithLifecycle()
-    var askExport by remember { androidx.compose.runtime.mutableStateOf(false) }
-    var restoreUri by remember { androidx.compose.runtime.mutableStateOf<Uri?>(null) }
+    // Both are kept while the app lock is closed: choosing a file can easily take over a minute. Typed passwords are not.
+    var askExport by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var restoreUri by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<Uri?>(null) }
     val version = BuildConfigInfo.versionName(ctx)
 
     val createDoc = androidx.activity.compose.rememberLauncherForActivityResult(

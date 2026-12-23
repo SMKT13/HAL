@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.1 (2026-12-23): the app lock keeps your open work
+- When the lock closed after a minute away, a chosen backup file was forgotten, a CSV file still being read was not imported, and open forms (edit, void, settle, price alert, roll over, plan exit, note, close or add to a position) closed and lost what you had typed. They now come back after you unlock.
+- Not kept, on purpose: passwords, the Upstox token and the Gemini key you were typing.
+
 ## 1.15.0 (2026-12-23): optional app lock
 - New switch, Settings, App lock, "Unlock with fingerprint", off by default. When on, Vimana asks for your fingerprint or your phone's PIN when it opens and after 1 minute or more in another app.
 - While locked, none of your data is drawn, and what you had open comes back after you unlock.

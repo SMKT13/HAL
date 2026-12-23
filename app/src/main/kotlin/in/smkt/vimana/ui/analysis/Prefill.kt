@@ -8,6 +8,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,10 +19,18 @@ import `in`.smkt.vimana.core.portfolio.TransactionDraft
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.ui.portfolio.TransactionDialog
+import `in`.smkt.vimana.ui.portfolio.draftFields
+import `in`.smkt.vimana.ui.portfolio.draftOf
 import java.time.LocalDate
 
 /** A trade to prefill, with the title and the current price shown in the dialog. */
 internal data class Prefill(val title: String, val draft: TransactionDraft, val ltp: Paise?)
+
+/** Keeps a picked leg while its form is open, so the form survives the app lock and a restart of the screen. */
+internal val PrefillSaver = listSaver<Prefill?, Any?>(
+    save = { p -> if (p == null) emptyList() else listOf(p.title, p.ltp?.value) + draftFields(p.draft) },
+    restore = { l -> if (l.isEmpty()) null else Prefill(l[0] as String, draftOf(l.drop(2)), (l[1] as Long?)?.let(::Paise)) },
+)
 
 /** Expiry chips: one per stored chain, nearest first. */
 @Composable

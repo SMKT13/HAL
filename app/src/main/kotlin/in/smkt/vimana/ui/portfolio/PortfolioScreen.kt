@@ -97,19 +97,25 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
     var sizingOpen by rememberSaveable { mutableStateOf(false) }
     var planning by rememberSaveable { mutableStateOf(false) }
     var planHeld by rememberSaveable { mutableStateOf<String?>(null) }
-    var exiting by remember { mutableStateOf<PlanView?>(null) }
-    var noting by remember { mutableStateOf<PlanView?>(null) }
+    // Open forms are kept by id, so they come back after the app lock closes and opens (LockGate).
+    val ready = (state as? Loadable.Ready)?.value
+    val positions = ready?.let { p -> (p.summary.valuations.map { it.position } + p.expiredOpen).distinct() }
+    val positionId = { p: Position -> p.instrument.key }
+    val planId = { v: PlanView -> v.entity.id.toString() }
+    val tradeId = { t: TransactionEntity -> t.id.toString() }
+    var exiting by rememberOpenForm(plans?.plans, planId)
+    var noting by rememberOpenForm(plans?.plans, planId)
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) { for (m in vm.messages) snackbar.showSnackbar(m) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var adjusting by rememberSaveable { mutableStateOf(false) }
-    var voiding by remember { mutableStateOf<TransactionEntity?>(null) }
-    var settling by remember { mutableStateOf<Position?>(null) }
-    var acting by remember { mutableStateOf<Position?>(null) }
-    var prefill by remember { mutableStateOf<Pair<String, TransactionDraft>?>(null) }
-    var editing by remember { mutableStateOf<TransactionEntity?>(null) }
-    var alerting by remember { mutableStateOf<Position?>(null) }
-    var rolling by remember { mutableStateOf<Position?>(null) }
+    var voiding by rememberOpenForm(ready?.transactions, tradeId)
+    var settling by rememberOpenForm(positions, positionId)
+    var acting by rememberOpenForm(positions, positionId)
+    var prefill by rememberSaveable(stateSaver = TitledDraftSaver) { mutableStateOf<Pair<String, TransactionDraft>?>(null) }
+    var editing by rememberOpenForm(ready?.transactions, tradeId)
+    var alerting by rememberOpenForm(positions, positionId)
+    var rolling by rememberOpenForm(positions, positionId)
     var section by rememberSaveable { mutableStateOf(PortfolioSection.POSITIONS) }
     val picker = `in`.smkt.vimana.ui.common.rememberCsvPicker(onError = { vm.say(it) }) { vm.import(it) }
 
@@ -206,7 +212,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenPayoff: () -> Unit
             title = "Edit trade", initial = draftFor(t), reasonRequired = true,
             intro = "The original is voided and kept in history; the corrected trade replaces it in all P&L.")
     }
-    val st = (state as? Loadable.Ready)?.value
+    val st = ready
     acting?.let { pos ->
         PositionSheet(
             pos, trades = st?.transactions?.filter { it.instrumentKey == pos.instrument.key }.orEmpty(),

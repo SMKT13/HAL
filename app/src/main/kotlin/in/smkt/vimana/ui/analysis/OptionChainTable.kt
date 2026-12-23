@@ -22,7 +22,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +47,7 @@ import `in`.smkt.vimana.ui.common.PillTabs
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.util.Locale
+import `in`.smkt.vimana.ui.portfolio.rememberOpenForm
 
 /*
  * Option chain in the HAL Equity Desk layout (1.7.1): calls on the left, the strike in the middle, puts on the right,
@@ -59,7 +59,7 @@ internal fun ChainTable(chain: OptionChain, onPick: (Prefill) -> Unit) {
     var show by rememberSaveable { mutableStateOf(false) }
     CardAction(onClick = { show = !show }) { Text(if (show) "Hide option chain" else "Show option chain (tap a strike to track)") }
     if (!show) return
-    var picked by remember { mutableStateOf<OptionChainRow?>(null) }
+    var picked by rememberOpenForm(chain.rows) { it.strike.value.toString() }
     var full by rememberSaveable { mutableStateOf(false) }
     var allStrikes by rememberSaveable { mutableStateOf(false) }
     val atm = chain.rows.minByOrNull { kotlin.math.abs(it.strike.value - chain.underlyingPrice.value) }?.strike
