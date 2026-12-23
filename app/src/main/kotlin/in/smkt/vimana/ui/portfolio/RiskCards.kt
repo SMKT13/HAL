@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.money.Paise
 import kotlin.math.roundToLong
 import kotlin.math.abs
@@ -12,7 +13,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import `in`.smkt.vimana.core.risk.HedgeFinder
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +28,7 @@ import `in`.smkt.vimana.ui.common.MoneyRow
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.Instant
 import java.time.LocalDate
@@ -68,7 +69,7 @@ internal fun ExpiredCard(expired: List<Position>, onSettle: (Position) -> Unit) 
         expired.forEach { pos ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${pos.netQty} × ${pos.instrument.label}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = { onSettle(pos) }) { Text("Settle") }
+                CardAction(onClick = { onSettle(pos) }) { Text("Settle") }
             }
         }
         Note("Enter the final settlement price of HAL to close these at expiry value.")
@@ -80,6 +81,9 @@ internal fun ExpiredCard(expired: List<Position>, onSettle: (Position) -> Unit) 
 internal fun HedgeCard(p: PortfolioState) {
     SectionCard("Hedge") {
         p.hedge?.let { h ->
+            h.gap?.let {
+                Text(gapSentence(it), style = MaterialTheme.typography.bodyMedium, color = LocalVimanaColors.current.warning)
+            }
             ValueRow("Exposure (futures/equity qty)", h.exposureQty.toString())
             ValueRow("Hedged / unhedged qty", "${h.hedgedQty} / ${h.unhedgedQty}")
             ValueRow("Coverage", h.coveragePct?.let { "%.0f%%".format(Locale.ROOT, it) })
@@ -105,7 +109,7 @@ private fun HedgeAlternatives(f: HedgeFinder.Result) {
     var open by rememberSaveable { mutableStateOf(false) }
     Text("Other ways to hedge", style = MaterialTheme.typography.titleSmall)
     if (f.alternatives.isEmpty()) { Note(f.reason ?: "No alternatives."); return }
-    TextButton(onClick = { open = !open }) { Text(if (open) "Hide alternatives" else "Show ${f.alternatives.size} alternatives") }
+    CardAction(onClick = { open = !open }) { Text(if (open) "Hide alternatives" else "Show ${f.alternatives.size} alternatives") }
     if (!open) return
     f.alternatives.forEach { a ->
         HorizontalDivider()
@@ -126,7 +130,7 @@ internal fun StressCard(p: PortfolioState) {
     val r = p.stress!!
     var open by rememberSaveable { mutableStateOf(false) }
     SectionCard("Stress test", trailing = p.underlyingLabel?.let { "$it ${px(p.underlyingPrice)}" }) {
-        TextButton(onClick = { open = !open }) { Text(if (open) "Hide scenarios" else "Show −20% to +20% scenarios") }
+        CardAction(onClick = { open = !open }) { Text(if (open) "Hide scenarios" else "Show −20% to +20% scenarios") }
         if (!open) return@SectionCard
         Row(Modifier.fillMaxWidth()) {
             listOf("Move", "Price", "Expiry", "Now*", "+7 days*").forEach {

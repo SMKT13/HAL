@@ -3,6 +3,10 @@ package `in`.smkt.vimana.core.risk
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.money.sumOfPaise
+import java.time.LocalDate
+
+/** From the day after [hedgeEnds], [unprotectedQty] units have no hedge, until [until] (null for shares, which do not expire). */
+data class HedgeGap(val hedgeEnds: LocalDate, val unprotectedQty: Int, val until: LocalDate?)
 
 /**
  * Hedge view of a portfolio on one underlying.
@@ -24,12 +28,30 @@ data class HedgeAnalysis(
     /** Extra loss from the current valuation to the worst expiry outcome; null if unpriced or unbounded. */
     val conditionalDownside: Paise?,
     val mixedExpiries: Boolean,
+    /** Set when some of the hedge expires before the position it protects. */
+    val gap: HedgeGap? = null,
 ) {
     companion object {
+        /**
+         * The first hedge expiry after which more futures or shares are unprotected than today. Without it a put that ends a
+         * month before the future still reads as full coverage.
+         */
+        private fun gapOf(linear: List<Leg>, hedge: List<Leg>, sign: Int, unhedgedNow: Int): HedgeGap? =
+            hedge.mapNotNull { it.instrument.expiry }.distinct().sorted().firstNotNullOfOrNull { end ->
+                fun outlasts(l: Leg) = l.instrument.expiry?.isAfter(end) != false
+                val left = linear.filter(::outlasts)
+                val open = left.sumOf { it.signedQty } * sign - hedge.filter(::outlasts).sumOf { it.qty }
+                if (open <= maxOf(unhedgedNow, 0)) null
+                else HedgeGap(end, open, left.map { it.instrument.expiry }.let { d -> if (null in d) null else d.filterNotNull().max() })
+            }
+
+        private fun linearOf(legs: List<Leg>) =
+            legs.filter { it.instrument.type == InstrumentType.FUTURE || it.instrument.type == InstrumentType.EQUITY }
+
         /** [prices] maps instrument key to current unit price. */
         fun of(legs: List<Leg>, prices: Map<String, Paise>): HedgeAnalysis {
-            val exposure = legs.filter { it.instrument.type == InstrumentType.FUTURE || it.instrument.type == InstrumentType.EQUITY }
-                .sumOf { it.signedQty }
+            val linear = linearOf(legs)
+            val exposure = linear.sumOf { it.signedQty }
             val hedgeType = if (exposure >= 0) InstrumentType.PUT else InstrumentType.CALL
             val hedgeLegs = if (exposure == 0) emptyList() else legs.filter { it.instrument.type == hedgeType && it.signedQty > 0 }
             val protection = hedgeLegs.sumOf { it.qty }
@@ -58,6 +80,7 @@ data class HedgeAnalysis(
                 breakEvens = payoff.breakEvens(),
                 conditionalDownside = downside,
                 mixedExpiries = payoff.mixedExpiries,
+                gap = if (exposure == 0) null else gapOf(linear, hedgeLegs, Integer.signum(exposure), absExp - hedged),
             )
         }
     }

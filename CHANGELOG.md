@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.14.2 (2026-12-23): fixes from the screen review
+- Hedge gap: when your puts expire before your futures, Hedge coverage and Max expiry loss now say "Only until" that date, and the Payoff and Hedge cards say how much is unprotected and until when. They used to show 100% with no warning. Ask Vimana says it too.
+- The Exit and re-entry card no longer calls its rule "the steadiest of 7". It says the timing is not proven, after a test against random timing and against simply holding less.
+- Tappable text inside cards ("Show option chain", "Refresh", "Tag this trade" and others) is now blue, so it no longer looks like ordinary text.
+- The bell and settings buttons have their full border again; the corners were cut off.
+- Futures and options shows its expiry as "25 Jan" and the time of its prices in full. The realised ledger shows dates as "8 Nov 2026".
+- No change to stored data, database version or any existing calculation.
+
 ## 1.14.1 (2026-12-23): fixes from the signal stress test
 - Size a trade: the size no longer explodes when HAL is close to the warning line (it could suggest 45 lots per ₹10 lakh). It now always uses a fall of 3 × ATR, and the position is never worth more than your capital.
 - Size a trade also says that the loss can be larger than planned, because the rule exits when the averages cross, and that your hedge and the HAL you already hold are not counted.

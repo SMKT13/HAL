@@ -328,7 +328,8 @@ private val SIDEBAR_WIDTH = 220.dp
 /** A square, hairline-bordered top bar button, as on the desk; the touch target stays 48dp. */
 @Composable
 private fun BarAction(onClick: () -> Unit, content: @Composable () -> Unit) {
-    IconButton(onClick = onClick) {
+    // The default round shape cut the corners off the square border.
+    IconButton(onClick = onClick, shape = MaterialTheme.shapes.small) {
         Box(
             Modifier.size(36.dp).border(1.dp, LocalVimanaColors.current.cardBorder, MaterialTheme.shapes.small),
             contentAlignment = Alignment.Center,

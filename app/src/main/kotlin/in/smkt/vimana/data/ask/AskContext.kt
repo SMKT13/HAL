@@ -4,6 +4,7 @@ import `in`.smkt.vimana.core.ask.Section
 import `in`.smkt.vimana.core.ask.Topic
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.ui.portfolio.TrendView
+import `in`.smkt.vimana.ui.portfolio.gapSentence
 import `in`.smkt.vimana.ui.portfolio.trendOf
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.IndianFormat
@@ -50,7 +51,7 @@ object AskContext {
             "Signal: ${TrendView.headline(s)}", TrendView.reason(s), TrendView.next(s))
         TrendView.warning(s, p?.netDelta)?.let { l += it }
         s.history?.let { l += TrendView.history(it) }
-        l += "Rule: long while the 20-day EMA is above the 50-day EMA on daily closes; the steadiest of 7 rules tested on HAL 2019-2026."
+        l += "Rule: long while the 20-day EMA is above the 50-day EMA on daily closes. ${TrendView.EVIDENCE}"
         return Section(Topic.TREND, l, "daily close ${TrendView.date(s)}")
     }
 
@@ -150,7 +151,8 @@ object AskContext {
             )
             if (h.breakEvens.isNotEmpty()) l += "Break-even at expiry: " + h.breakEvens.joinToString { IndianFormat.price(it) }
             h.conditionalDownside?.let { l += "Further loss from here to the worst expiry outcome ${rs(it)}" }
-            if (h.mixedExpiries) l += "Note: legs have different expiries; expiry figures assume the nearest expiry"
+            if (h.mixedExpiries) l += "Note: legs have different expiries; expiry figures assume one settlement price for all"
+            h.gap?.let { l += gapSentence(it) }
             out[Topic.HEDGE] = Section(Topic.HEDGE, l)
         }
         p.stress?.let { st ->

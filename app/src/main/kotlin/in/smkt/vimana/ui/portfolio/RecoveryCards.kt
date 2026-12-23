@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.accounting.LossRecovery
 import `in`.smkt.vimana.core.accounting.RealisedEvent
 import `in`.smkt.vimana.core.money.IndianFormat
@@ -75,7 +75,7 @@ internal fun RecoveryCard(
         PaceNotes(r)
         if (r.monthly.isNotEmpty()) MonthlyBars(r.monthly)
         extra()
-        TextButton(onClick = onSet) { Text(if (r.startingLoss.value > 0) "Update lifetime loss" else "Set lifetime loss") }
+        CardAction(onClick = onSet) { Text(if (r.startingLoss.value > 0) "Update lifetime loss" else "Set lifetime loss") }
         if (events.isNotEmpty()) {
             CsvExportButton("Export recovery entries (CSV)", "vimana-recovery-${LocalDate.now()}.csv") {
                 CsvExports.recovery(events)

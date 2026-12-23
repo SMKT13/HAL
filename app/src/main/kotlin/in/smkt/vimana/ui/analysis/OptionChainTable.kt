@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.market.OptionChain
 import `in`.smkt.vimana.core.market.OptionChainRow
 import `in`.smkt.vimana.core.money.IndianFormat
@@ -56,7 +57,7 @@ import java.util.Locale
 @Composable
 internal fun ChainTable(chain: OptionChain, onPick: (Prefill) -> Unit) {
     var show by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { show = !show }) { Text(if (show) "Hide option chain" else "Show option chain (tap a strike to track)") }
+    CardAction(onClick = { show = !show }) { Text(if (show) "Hide option chain" else "Show option chain (tap a strike to track)") }
     if (!show) return
     var picked by remember { mutableStateOf<OptionChainRow?>(null) }
     var full by rememberSaveable { mutableStateOf(false) }

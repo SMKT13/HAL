@@ -16,7 +16,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.journal.Journal
 import `in`.smkt.vimana.core.journal.MonthJournal
 import `in`.smkt.vimana.core.journal.TradeTag
@@ -79,9 +79,9 @@ internal fun JournalSection(rows: List<RealisedRow>, tags: Map<Long, Set<TradeTa
 private fun CalendarCard(m: MonthJournal, selected: LocalDate?, onMonth: (YearMonth) -> Unit, onDay: (LocalDate) -> Unit) {
     SectionCard("P&L calendar") {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onMonth(m.month.minusMonths(1)) }) { Text("‹ Prev") }
+            CardAction(onClick = { onMonth(m.month.minusMonths(1)) }) { Text("‹ Prev") }
             Text(m.month.format(MONTH), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onMonth(m.month.plusMonths(1)) }) { Text("Next ›") }
+            CardAction(onClick = { onMonth(m.month.plusMonths(1)) }) { Text("Next ›") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile("Month net", IndianFormat.rupees(m.net, showPaise = false, signed = true), Modifier.weight(1f))
@@ -207,7 +207,7 @@ private fun TagRow(txnId: Long, on: Set<TradeTag>, onTag: (Long, TradeTag, Boole
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
         val shown = if (editing) TradeTag.entries else TradeTag.entries.filter { it in on }
         shown.forEach { t -> FilterChip(selected = t in on, onClick = { onTag(txnId, t, t !in on) }, label = { Text(t.label) }) }
-        TextButton(onClick = { editing = !editing }) { Text(if (editing) "Done" else if (on.isEmpty()) "Tag this trade" else "Edit tags") }
+        CardAction(onClick = { editing = !editing }) { Text(if (editing) "Done" else if (on.isEmpty()) "Tag this trade" else "Edit tags") }
     }
 }
 

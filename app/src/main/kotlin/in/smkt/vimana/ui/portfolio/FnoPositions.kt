@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
@@ -106,7 +107,7 @@ internal fun AlertsCard(p: PortfolioState, onRemove: (Long) -> Unit) {
                         else -> Text("Active", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                TextButton(onClick = { onRemove(a.id) }) { Text("Remove") }
+                CardAction(onClick = { onRemove(a.id) }) { Text("Remove") }
             }
         }
     }
@@ -132,11 +133,13 @@ internal fun SamplesCard(p: PortfolioState, onClear: () -> Unit) {
     if (p.samples.isEmpty()) return
     SectionCard("Sample data", trailing = "${p.samples.size} rows") {
         Note("Sample rows are not real trades. They are excluded from positions, P&L, hedge and alerts.")
-        TextButton(onClick = onClear) { Text("Clear samples") }
+        CardAction(onClick = onClear) { Text("Clear samples") }
     }
 }
 
 /** Realised P&L: square-offs, partial exits, rollovers and expiry settlements, net of charges. */
+private val LEDGER_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)
+
 @Composable
 internal fun RealisedCard(p: PortfolioState) {
     if (p.realised.isEmpty()) return
@@ -147,7 +150,7 @@ internal fun RealisedCard(p: PortfolioState) {
         }
         p.realised.forEach { r ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${r.date} · ${r.kind.label} · ${r.instrumentLabel} · ${r.qty} qty", style = MaterialTheme.typography.bodyMedium)
+                Text("${r.date.format(LEDGER_DAY)} · ${r.kind.label} · ${r.instrumentLabel} · ${r.qty} qty", style = MaterialTheme.typography.bodyMedium)
                 Text("Gross ${IndianFormat.rupees(r.gross, signed = true)} − charges ${IndianFormat.rupees(r.charges)} = " +
                     IndianFormat.rupees(r.net, signed = true), style = MaterialTheme.typography.bodySmall, color = pnlColor(r.net))
             }

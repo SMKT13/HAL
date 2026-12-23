@@ -208,4 +208,16 @@ class FnoPositionsTest {
         assertEquals(2, s.legs.size)
         assertEquals(300.0, s.netDelta!!, 1e-9)
     }
+
+    @Test fun aPutEndingBeforeTheFutureShowsAsAHedgeGapEverywhere() = runTest {
+        trade(Side.BUY, 300, "5760.75"); quote(fut.key, "5763")
+        val end = LocalDate.now().plusDays(5)
+        boughtPut(end)
+        val s = repo.state.first()
+        val gap = s.hedge!!.gap!!
+        assertEquals(end, gap.hedgeEnds); assertEquals(300, gap.unprotectedQty); assertEquals(fut.expiry, gap.until)
+        val day = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH)
+        val text = `in`.smkt.vimana.ui.portfolio.gapSentence(gap)
+        assertTrue(text, text.startsWith("Hedge gap: after ${end.format(day)}, 300 qty has no protection until ${fut.expiry!!.format(day)}."))
+    }
 }
