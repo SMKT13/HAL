@@ -25,6 +25,9 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     /** The "Show extra tools" switch; null until it has been read, so nothing acts on the default by mistake. */
     val showExtras: StateFlow<Boolean?> = c.settings.settings.map { it.showExtras }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** The app lock switch; null until it has been read, so the app never opens on the default by mistake. */
+    val appLock: StateFlow<Boolean?> = c.settings.settings.map { it.appLock }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    fun setAppLock(v: Boolean) = viewModelScope.launch { c.settings.setAppLock(v) }
     fun setTheme(t: ThemeMode) = viewModelScope.launch { c.settings.setTheme(t) }
     fun setCostMethod(m: CostMethod) = viewModelScope.launch { c.settings.setCostMethod(m) }
     fun setExternalAi(v: Boolean) = viewModelScope.launch { c.settings.setExternalAiEnabled(v) }

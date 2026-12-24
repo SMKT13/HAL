@@ -74,6 +74,7 @@ class AppContainer(
     fun setAsideUnreadableDatabase(nowMillis: Long = System.currentTimeMillis()): String =
         DatabaseKeyManager.setAside(app, VimanaDatabase.NAME, nowMillis)
     val settings = SettingsRepository(app)
+    val lock = `in`.smkt.vimana.ui.lock.AppLock()
     val secrets = SecretStore(app)
     val portfolio by lazy { PortfolioRepository(database, settings) }
     val plans by lazy { TradePlanRepository(database, settings.settings.map { it.costMethod }.distinctUntilChanged()) }

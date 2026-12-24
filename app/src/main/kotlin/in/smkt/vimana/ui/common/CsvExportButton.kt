@@ -16,7 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 @Composable
 fun CsvExportButton(label: String, fileName: String, build: () -> String) {
     val resolver = LocalContext.current.contentResolver
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberFileScope()
     var result by remember { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult

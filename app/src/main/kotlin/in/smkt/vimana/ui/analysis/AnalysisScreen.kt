@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -56,7 +55,7 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val marketStatus by vm.marketStatus.collectAsStateWithLifecycle()
     val myPnl by vm.todayPnl.collectAsStateWithLifecycle()
     val peers by vm.peers.collectAsStateWithLifecycle()
-    var prefill by remember { mutableStateOf<Prefill?>(null) }
+    var prefill by rememberSaveable(stateSaver = PrefillSaver) { mutableStateOf<Prefill?>(null) }
     prefill?.let { p -> PrefillDialog(p, { prefill = null }, vm::addTrade) }
     val sections = rememberMarketSections()
     // Your price zones from Today's planning report sit with the pivots on Price (1.12.0).

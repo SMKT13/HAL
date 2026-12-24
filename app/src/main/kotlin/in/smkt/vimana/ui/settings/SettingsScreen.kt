@@ -68,6 +68,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
         item { GeminiSection(vm, s) }
         item { RulesSection(s, vm, planVm, portfolioVm) }
         item { PrivacySection(vm, s) }
+        item { AppLockSection(s.appLock, vm::setAppLock) }
         item { AlertsSection(vm, s) }
         item { BackupSection(vm) }
         // Sample rows moved here from Portfolio (1.12.0); the card shows only while there are some.
@@ -103,7 +104,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory) {
 }
 
 @Composable
-private fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+internal fun ToggleRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(
         Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
@@ -227,8 +228,9 @@ private fun BackupSection(vm: SettingsViewModel) {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val msg by vm.backupMessage.collectAsStateWithLifecycle()
     val preview by vm.restorePreview.collectAsStateWithLifecycle()
-    var askExport by remember { androidx.compose.runtime.mutableStateOf(false) }
-    var restoreUri by remember { androidx.compose.runtime.mutableStateOf<Uri?>(null) }
+    // Both are kept while the app lock is closed: choosing a file can easily take over a minute. Typed passwords are not.
+    var askExport by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var restoreUri by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<Uri?>(null) }
     val version = BuildConfigInfo.versionName(ctx)
 
     val createDoc = androidx.activity.compose.rememberLauncherForActivityResult(
