@@ -101,7 +101,14 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun writeBackup(uri: Uri?, resolver: ContentResolver, appVersion: String) = viewModelScope.launch {
         val pw = exportPassword; exportPassword = null
-        if (uri == null || pw == null) { pw?.fill(' '); return@launch }
+        if (uri == null || pw == null) {
+            pw?.fill(' ')
+            // A file was picked but the password is gone: Android closed the app meanwhile. The file is left alone, since
+            // it can be an older backup the owner chose to replace.
+            if (uri != null) backupMessage.value = "Backup not saved: Vimana was closed while you chose the file, so your password " +
+                "was lost. Create the backup again. If a new file was made, it is empty and you can delete it."
+            return@launch
+        }
         busy.value = true
         backupMessage.value = "Creating backup…"
         backupMessage.value = try {

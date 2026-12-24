@@ -127,7 +127,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
                 liveLot = liveLot,
                 moves = moves,
                 events = st?.summary?.realisedEvents.orEmpty(),
-                top = TodayTop(spot, idea, onOpen, benchmark, trend),
+                top = TodayTop(spot, idea, onOpen, benchmark, trend, settings.holidays),
                 target = settings.recoveryTargetEpochDay?.let(LocalDate::ofEpochDay),
                 details = details,
             )
@@ -174,7 +174,7 @@ fun PlanContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        top?.let { t -> item { TickerTiles(t.spot, t.benchmark) { t.onOpen(Tab.ANALYSIS) } } }
+        top?.let { t -> item { TickerTiles(t.spot, t.benchmark, t.holidays) { t.onOpen(Tab.ANALYSIS) } } }
         item { AskChip(onExplain) }
         item { RecoveryHero(r, recovery, target) }
         item { ActionsCard(r.actions) }
@@ -297,6 +297,7 @@ internal fun tagOf(kind: ActionKind) = when (kind) {
     ActionKind.NEAR_STOP -> "Near stop"
     ActionKind.NEAR_TARGET -> "Near target"
     ActionKind.EXPIRY_NEAR -> "Expiry"
+    ActionKind.EXPIRED_UNSETTLED -> "Settle"
     ActionKind.UNPRICED -> "No price"
     ActionKind.STALE_PRICE -> "Stale"
 }
@@ -310,12 +311,14 @@ internal fun ZonesCard(r: PlanningReport) {
         r.zonesUnavailable?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.stale) }
         r.zones.forEach { z ->
             VimanaCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(z.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f).semantics { heading() })
-                    if (z.current) Pill("Price is here", colors.gain, colors.gainSoft)
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(z.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f).semantics { heading() })
+                        if (z.current) Pill("Price is here", colors.gain, colors.gainSoft)
+                    }
+                    Text(z.scenario, style = MaterialTheme.typography.bodySmall)
                 }
-                Text(z.scenario, style = MaterialTheme.typography.bodySmall)
             }
         }
         if (r.zones.isNotEmpty()) Text(
@@ -328,4 +331,6 @@ internal fun ZonesCard(r: PlanningReport) {
 class TodayTop(
     val spot: QuoteEntity?, val idea: TodayIdea?, val onOpen: (Tab) -> Unit, val benchmark: QuoteEntity? = null,
     val trend: `in`.smkt.vimana.core.strategy.TrendSignal? = null,
+    /** NSE holidays, so a closed day's price is dated instead of called today's; null until loaded. */
+    val holidays: Map<LocalDate, String>? = null,
 )

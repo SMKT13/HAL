@@ -102,6 +102,7 @@ class VimanaWidget : AppWidgetProvider() {
                 showMine = s.widgetShowsMine,
                 todayPnl = p?.summary?.todayPnl?.takeIf { p.summary.valuations.isNotEmpty() },
                 lossLeft = p?.lossRecovery?.remainingRealised,
+                pnlDay = p?.pnlDay,
             )
         }
 

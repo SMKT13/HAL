@@ -220,4 +220,47 @@ class FnoPositionsTest {
         val text = `in`.smkt.vimana.ui.portfolio.gapSentence(gap)
         assertTrue(text, text.startsWith("Hedge gap: after ${end.format(day)}, 300 qty has no protection until ${fut.expiry!!.format(day)}."))
     }
+
+    /** Review 2026-12-24: the nearest expiry's puts were offered for a later future, as if both ended on the same day. */
+    @Test fun otherWaysToHedgeUsePutsThatLastAsLongAsTheFuture() = runTest {
+        trade(Side.BUY, 300, "5000")
+        quote(fut.key, "5000")
+        suspend fun chain(expiry: LocalDate) = db.derivatives().upsertChain((-6..0).map { k ->
+            `in`.smkt.vimana.data.db.OptionChainRowEntity("HAL", expiry.toEpochDay(), System.currentTimeMillis(), (5000L + k * 100) * 100, 500000, 150,
+                1000, 1000, 0, 10, 0.25, 1000, 1000, 0, 10, 0.25, "test")
+        })
+        chain(fut.expiry!!.minusDays(15))
+        assertTrue("only an earlier expiry is stored", repo.state.first().finder!!.alternatives.isEmpty())
+        chain(fut.expiry!!)
+        chain(fut.expiry!!.plusDays(28))
+        val found = repo.state.first().finder!!.alternatives
+        assertEquals(3, found.size)
+        assertEquals(setOf(fut.expiry), found.map { it.instrument.expiry }.toSet())
+    }
+
+    /** Review 2026-12-24: one expired, unsettled leg stopped the day's P&L from being saved for every later day. */
+    @Test fun dailyMtmIsSavedWhileAnExpiredLegWaitsForSettlement() = runTest {
+        trade(Side.BUY, 150, "5000")
+        val old = Instrument("HAL", InstrumentType.PUT, LocalDate.now(`in`.smkt.vimana.data.IST).minusDays(1), Paise.of("4400"), 150)
+        db.transactions().insertWithAudit(Transaction(0, old, Side.BUY, 150, Paise.of("20"), LocalDate.now().minusDays(9)).toEntity("MANUAL", null, 1L), 1L)
+        db.market().upsertQuotes(listOf(
+            QuoteEntity(fut.key, Paise.of("5100").value, Paise.of("5050").value, null, null, null, "test", sessionMillis()),
+            QuoteEntity(old.key, Paise.of("1").value, Paise.of("3").value, null, null, null, "test", sessionMillis() - 24L * 3600 * 1000)))
+        assertTrue(repo.recordDailyMtm())
+        assertEquals(Paise.of("7500"), repo.state.first().mtmHistory.single().dayPnl)
+    }
+
+    /** Review 2026-12-24: on closed days, and before the day's first prices, the last session's move was called today's. */
+    @Test fun pnlSaysWhichSessionItIsFrom() = runTest {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val thursday = LocalDate.of(2026, 12, 24)
+        db.transactions().insertWithAudit(Transaction(0, fut.copy(expiry = LocalDate.of(2027, 2, 23)), Side.BUY, 150, Paise.of("5000"),
+            thursday.minusDays(9)).toEntity("MANUAL", null, 1L), 1L)
+        val close = thursday.atTime(15, 29).atZone(`in`.smkt.vimana.data.IST).toInstant().toEpochMilli()
+        db.market().upsertQuotes(listOf(QuoteEntity("HAL:FUTURE:2027-02-23", 510000, 505000, null, null, null, "test", close)))
+        suspend fun on(d: LocalDate) = PortfolioRepository(db, SettingsRepository(ctx), kotlinx.coroutines.flow.flowOf(d)).state.first()
+        assertEquals(thursday, on(thursday).pnlDay)
+        assertEquals("the weekend after", thursday, on(thursday.plusDays(2)).pnlDay)
+        assertEquals(Paise.of("7500"), on(thursday.plusDays(2)).summary.todayPnl)
+    }
 }

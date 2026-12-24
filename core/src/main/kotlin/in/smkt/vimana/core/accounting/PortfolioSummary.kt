@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.core.accounting
 
+import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.money.sumOfPaise
 import java.time.LocalDate
@@ -61,11 +62,13 @@ data class PortfolioSummary(
             val premium = ledger.openPositions.filter { it.instrument.type.isOption && it.isLong }.sumOfPaise { it.openCost }
 
             val todayPnl = today?.let {
-                val now = totalPnl(ledger, prices)
+                // An expired contract waiting for settlement has no new price: its last day's move must not count again each day.
+                fun previous(i: Instrument) = if (i.expiry?.isBefore(today) == true) prices[i.key] else previousCloses[i.key]
+                val now = totalPnl(ledger) { i -> prices[i.key] }
                 // With nothing dated today the ledger before today is the same ledger: no second replay.
                 val before = if (transactions.all { t -> t.date.isBefore(today) }) ledger
                     else engine.process(transactions.filter { t -> t.date.isBefore(today) })
-                val prev = totalPnl(before, previousCloses)
+                val prev = totalPnl(before, ::previous)
                 if (now != null && prev != null) now - prev else null
             }
             val events = ledger.matches.map { RealisedEvent(it.date, it.netPnl, null) } +
@@ -75,10 +78,10 @@ data class PortfolioSummary(
         }
 
         /** Trade realised P&L (net) + unrealised net; null if a needed price is missing. */
-        private fun totalPnl(ledger: Ledger, prices: Map<String, Paise>): Paise? {
+        private fun totalPnl(ledger: Ledger, price: (Instrument) -> Paise?): Paise? {
             var total = ledger.tradeRealisedNet
             for (p in ledger.openPositions) {
-                val px = prices[p.instrument.key] ?: return null
+                val px = price(p.instrument) ?: return null
                 total += p.unrealisedNet(px)
             }
             return total

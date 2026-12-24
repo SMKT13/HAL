@@ -150,4 +150,25 @@ class RiskTest {
         val short = listOf(on(Leg(FUT, -300, p("5000") * 300), feb), on(Leg(call("5200"), 300, p("30") * 300), jan))
         assertEquals(HedgeGap(jan, 300, feb), HedgeAnalysis.of(short, emptyMap()).gap)
     }
+
+    /** Review 2026-12-24: far-month strikes often have no trade today; their old price must not read as current. */
+    @Test fun hedgeFinderSaysWhenAStrikeHasNotTradedToday() {
+        val c = chain("4400" to "10", "4500" to "18", "4700" to "52")
+        val quiet = c.copy(rows = c.rows.map { if (it.strike == p("4700")) it.copy(putVolume = 0) else it })
+        val by = HedgeFinder.suggest(listOf(futLeg), quiet).alternatives.associateBy { it.instrument.strike }
+        assertTrue("Not traded today" in by.getValue(p("4700")).tradeOff, by.getValue(p("4700")).tradeOff)
+        assertFalse("Not traded today" in by.getValue(p("4500")).tradeOff)
+    }
+
+    @Test fun hedgeFinderWithoutPricesNamesTheExpiryItNeeds() {
+        val reason = HedgeFinder.suggest(listOf(futLeg), null).reason!!
+        assertTrue(futLeg.instrument.expiry!!.year.toString() in reason, reason)
+    }
+
+    @Test fun hedgesAreLookedForInTheFirstExpiryThatLastsAsLongAsTheFuture() {
+        val jan = EXPIRY.minusDays(28); val mar = EXPIRY.plusDays(28)
+        assertEquals(EXPIRY, HedgeFinder.expiryFor(listOf(futLeg), listOf(mar, jan, EXPIRY)))
+        assertEquals(mar, HedgeFinder.expiryFor(listOf(futLeg), listOf(jan, mar)))
+        assertNull(HedgeFinder.expiryFor(listOf(futLeg), listOf(jan)))
+    }
 }

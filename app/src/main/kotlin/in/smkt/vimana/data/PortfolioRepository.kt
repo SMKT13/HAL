@@ -8,6 +8,7 @@ import `in`.smkt.vimana.core.accounting.PortfolioSummary
 import `in`.smkt.vimana.core.accounting.Position
 import `in`.smkt.vimana.core.accounting.Transaction
 import `in`.smkt.vimana.core.market.InstrumentType
+import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.CsvImport
@@ -18,6 +19,7 @@ import `in`.smkt.vimana.core.risk.StressTest
 import `in`.smkt.vimana.core.risk.recoveryPrices
 import `in`.smkt.vimana.data.db.AuditEntryEntity
 import `in`.smkt.vimana.data.db.RealisedAdjustmentEntity
+import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.data.db.TransactionEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.db.toChain
@@ -85,6 +87,8 @@ data class PortfolioState(
     val expiredOpen: List<Position>,
     val rollovers: List<Rollover>,
     val today: LocalDate,
+    /** The session [PortfolioSummary.todayPnl] is from: before [today] until its first prices arrive, and on closed days. Null when nothing is held. */
+    val pnlDay: LocalDate? = null,
     /** Open legs with mark, MTM, delta and source. */
     val legs: List<LegView> = emptyList(),
     /** Sum of leg deltas in HAL units; null if any leg's delta is unavailable. */
@@ -165,7 +169,6 @@ class PortfolioRepository(
         dated,
         settings.settings,
     ) { (allTxns, alerts), adjs, quotes, (today, allChains, mtmRows), s ->
-        val chainRows = allChains.filter { it.expiryEpochDay == allChains.minOfOrNull { r -> r.expiryEpochDay } }
         // Sample data never mixes with real positions or totals.
         val (samples, txnRows) = allTxns.partition { it.source == SAMPLE }
         val prices = quotes.associate { it.instrumentKey to Paise(it.lastPaise) }
@@ -184,7 +187,9 @@ class PortfolioRepository(
         val fut = MarketKeys.nearestFuture(quotes, today) { it.instrumentKey }
         val spot = quotes.firstOrNull { it.instrumentKey == MarketKeys.SPOT }
         val under = (fut ?: spot)?.let { Paise(it.lastPaise) }
-        val chain = chainRows.toChain()
+        // Hedges are looked for in the expiry that lasts as long as the futures, not simply the nearest one.
+        val exposure = halLegs.filter { it.instrument.type == InstrumentType.FUTURE || it.instrument.type == InstrumentType.EQUITY }
+        val hedgeExpiry = HedgeFinder.expiryFor(exposure, allChains.map { LocalDate.ofEpochDay(it.expiryEpochDay) }.toSet())
         PortfolioState(
             summary = summary,
             transactions = txnRows.sortedWith(compareByDescending<TransactionEntity> { it.tradeEpochDay }.thenByDescending { it.id }),
@@ -193,9 +198,8 @@ class PortfolioRepository(
             hedge = halLegs.takeIf { it.isNotEmpty() }?.let { HedgeAnalysis.of(it, prices) },
             stress = if (halLegs.isNotEmpty() && under != null) StressTest.run(halLegs, under, prices, today) else null,
             payoff = PayoffCurve.of(halLegs, under, prices, today, Paise(halOpen.sumOf { it.openCharges.value })),
-            finder = halLegs.takeIf { it.isNotEmpty() }?.let { legs ->
-                HedgeFinder.suggest(legs.filter { it.instrument.type == InstrumentType.FUTURE || it.instrument.type == InstrumentType.EQUITY }, chain)
-            },
+            finder = if (halLegs.isEmpty()) null
+                else HedgeFinder.suggest(exposure, allChains.filter { it.expiryEpochDay == hedgeExpiry?.toEpochDay() }.toChain()),
             recovery = if (halLegs.isNotEmpty() && summary.lifetimeRealised.value < 0) recoveryPrices(halLegs, summary.lifetimeRealised) else emptyList(),
             lossRecovery = LossRecovery.compute(summary, today),
             adjustments = adjs.sortedByDescending { it.epochDay },
@@ -211,6 +215,7 @@ class PortfolioRepository(
                     far?.let { Paise(it.lastPaise) }, quotes.firstOrNull { it.instrumentKey == pos.instrument.key }?.asOfMillis, far?.asOfMillis)
             },
             today = today,
+            pnlDay = pnlDay(txnRows, open - expired.toSet(), quotes, today, s.holidays),
         ).withLegs(txnRows, prices, allChains, s.costMethod, today,
             earlier = quotes.filter { java.time.Instant.ofEpochMilli(it.asOfMillis).isBefore(today.atStartOfDay(IST).toInstant()) }
                 .map { it.instrumentKey }.toSet()).copy(
@@ -224,6 +229,16 @@ class PortfolioRepository(
             }, today),
         )
     }.flowOn(Dispatchers.Default)
+
+    /** The latest session among the prices of [open] legs; [today] as soon as a trade is dated today. */
+    private fun pnlDay(
+        txns: List<TransactionEntity>, open: List<Position>, quotes: List<QuoteEntity>, today: LocalDate, holidays: Map<LocalDate, String>?,
+    ): LocalDate? {
+        if (txns.any { it.tradeEpochDay == today.toEpochDay() }) return today
+        val keys = open.map { it.instrument.key }.toSet()
+        return quotes.filter { it.instrumentKey in keys }.maxOfOrNull { it.asOfMillis }
+            ?.let { MarketCalendar.sessionOf(java.time.Instant.ofEpochMilli(it).atZone(IST), holidays) }
+    }
 
     private fun netOf(legs: List<LegView>, f: (LegView) -> Double?): Double? =
         if (legs.isNotEmpty() && legs.all { f(it) != null }) legs.sumOf { f(it)!! } else null
@@ -246,13 +261,13 @@ class PortfolioRepository(
 
     /**
      * Stores today's P&L snapshot (overwrites earlier snapshots of the same day). Skipped when today's P&L is unknown,
-     * or when any open position's price is not from today's session (before 09:15, or a failed refresh left old prices),
+     * or when the price of any open position still trading is not from today's session (before 09:15, or a failed refresh left old prices),
      * so yesterday's move is never saved under today's date. Returns true when a snapshot was saved.
      */
     suspend fun recordDailyMtm(nowMillis: Long = now()): Boolean {
         val s = state.first()
         val stamps = db.market().observeQuotes().first().associate { it.instrumentKey to java.time.Instant.ofEpochMilli(it.asOfMillis) }
-        val fresh = MtmHistory.canRecord(s.summary.valuations.map { stamps[it.position.instrument.key] }, s.today, IST)
+        val fresh = MtmHistory.canRecord((s.summary.valuations.map { it.position } - s.expiredOpen.toSet()).map { stamps[it.instrument.key] }, s.today, IST)
         val day = s.summary.todayPnl?.takeIf { fresh } ?: return false
         db.dailyMtm().upsert(DailyMtmEntity(s.today.toEpochDay(), day.value, s.summary.lifetimeNet?.value, nowMillis))
         return true

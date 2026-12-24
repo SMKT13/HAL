@@ -7,7 +7,7 @@ import kotlin.math.sqrt
 
 /**
  * Black-76 pricing for European options using the futures price as the forward.
- * NSE stock options are European and cash-settled, so this is the model used for all
+ * NSE stock options are European (settled in shares at expiry), so this is the model used for all
  * theoretical (non-expiry) valuations. Results are estimates, never market prices.
  */
 object Black76 {

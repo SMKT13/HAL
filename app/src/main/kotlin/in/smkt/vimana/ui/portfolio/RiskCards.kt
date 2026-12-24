@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.core.portfolio.Settlement
 import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.money.Paise
 import kotlin.math.roundToLong
@@ -40,6 +41,7 @@ internal fun RolloverCard(p: PortfolioState) {
     SectionCard("Rollover planner") {
         p.rollovers.forEach { r ->
             Text("${r.position.instrument.label}: ${r.daysToExpiry} day(s) to expiry", style = MaterialTheme.typography.bodyMedium)
+            Note(Settlement.note(r.position))
             if (r.farExpiry == null || r.spread == null) {
                 Note("Near or far month futures price unavailable, so the roll cannot be priced.")
             } else {

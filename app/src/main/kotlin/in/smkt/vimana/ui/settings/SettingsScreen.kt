@@ -193,7 +193,7 @@ private fun GeminiSection(vm: SettingsViewModel, s: AppSettings) {
     var key by remember { androidx.compose.runtime.mutableStateOf("") } // not saved state: it is a secret
     var model by androidx.compose.runtime.saveable.rememberSaveable(s.geminiModel) { androidx.compose.runtime.mutableStateOf(s.geminiModel) }
     SectionCard("Gemini (optional)") {
-        Text("Used only by Ask Vimana, and only when you turn it on below. The key is encrypted with the Android Keystore. " +
+        Text("Used by Ask Vimana, HAL news sorting and the AI briefing on Ideas, and only when you turn it on below. The key is encrypted with the Android Keystore. " +
             "Your portfolio is never sent unless you allow it.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (!s.geminiConnected) {
@@ -325,8 +325,8 @@ private fun AlertsSection(vm: SettingsViewModel, s: AppSettings) {
     ) { granted -> vm.setPhoneAlerts(granted) }
     SectionCard("Alerts and widget") {
         ToggleRow(
-            "Phone notifications for plan alerts",
-            "Stop-loss, T1 and T2 alerts for open trade plans. All alerts also appear under Notifications.",
+            "Phone notifications",
+            "Stop-loss, T1 and T2 alerts for open trade plans, your price alerts and trend signals. All alerts also appear under Notifications.",
             s.phoneAlerts,
             { on ->
                 val needsPermission = Build.VERSION.SDK_INT >= 33 &&
