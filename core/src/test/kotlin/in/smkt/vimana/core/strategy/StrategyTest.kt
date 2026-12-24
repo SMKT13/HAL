@@ -106,4 +106,37 @@ class StrategyTest {
         assertEquals(p("500"), r.netPnl)
         assertEquals(setOf("Breakout", "Pullback"), PerformanceReport.of(trades).bySetup.keys)
     }
+
+    // Review 2026-12-24: a price that jumps past the stop cannot be exited at the stop, so the open is a fair exit too.
+    private val gapDown = listOf(c(0, 100.0, 101.0, 98.0, 99.0), c(1, 90.0, 92.0, 88.0, 89.0))
+
+    @Test fun exitAtTheOpenAfterAGapPastTheStopFollowsThePlan() {
+        val e = StrategyEvaluator.evaluate(longPlan, gapDown, ActualExit(p("90"), at(1).plusSeconds(60)))
+        assertEquals(Compliance.COMPLIANT, e.compliance, e.explanation)
+        assertEquals(p("95"), e.expected!!.price)
+        assertTrue("opened at" in e.explanation, e.explanation)
+        val between = StrategyEvaluator.evaluate(longPlan, gapDown, ActualExit(p("91.5"), at(1).plusSeconds(60)))
+        assertEquals(Compliance.COMPLIANT, between.compliance, between.explanation)
+    }
+
+    @Test fun exitWellBelowTheOpenAfterAGapIsStillAViolation() {
+        val e = StrategyEvaluator.evaluate(longPlan, gapDown, ActualExit(p("88"), at(1).plusSeconds(60)))
+        assertEquals(Compliance.VIOLATION, e.compliance)
+    }
+
+    @Test fun aGapPastTheStopOnTheEntryCandleIsNotAGap() {
+        // The entry candle's open can be from before the entry, so it never widens the allowed price.
+        val e = StrategyEvaluator.evaluate(longPlan, listOf(c(0, 90.0, 101.0, 89.0, 92.0)), ActualExit(p("90"), at(0).plusSeconds(60)))
+        assertEquals(Compliance.VIOLATION, e.compliance)
+    }
+
+    @Test fun gapsPastATargetOrForAShortFollowThePlanToo() {
+        val up = listOf(c(0, 100.0, 103.0, 99.0, 102.0), c(1, 114.0, 115.0, 113.0, 114.0))
+        assertEquals(Compliance.COMPLIANT, StrategyEvaluator.evaluate(longPlan, up, ActualExit(p("114"), at(1).plusSeconds(60))).compliance)
+        val fallback = listOf(c(0, 100.0, 105.5, 99.5, 105.2), c(1, 101.0, 102.0, 100.0, 101.0))
+        assertEquals(Compliance.COMPLIANT, StrategyEvaluator.evaluate(longPlan, fallback, ActualExit(p("101"), at(1).plusSeconds(60))).compliance)
+        val short = longPlan.copy(direction = Direction.SHORT, stopLoss = p("105"), target1 = p("95"), target2 = p("90"))
+        val jump = listOf(c(0, 100.0, 101.0, 98.0, 99.0), c(1, 112.0, 113.0, 111.0, 112.0))
+        assertEquals(Compliance.COMPLIANT, StrategyEvaluator.evaluate(short, jump, ActualExit(p("112"), at(1).plusSeconds(60))).compliance)
+    }
 }

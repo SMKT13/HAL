@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.ui.saveOutcome
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.smkt.vimana.AppContainer
@@ -20,7 +21,6 @@ import `in`.smkt.vimana.data.PlansState
 import `in`.smkt.vimana.data.PortfolioState
 import `in`.smkt.vimana.data.RemovalPlan
 import java.time.LocalDate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Dispatchers
@@ -82,17 +82,10 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
     fun addNote(planId: Long, text: String) = write(null) { c.plans.addNote(planId, text) }
 
     /**
-     * Runs a database write and reports the outcome in the snackbar. A failure (for example a
-     * storage error) is shown to the owner instead of crashing the app; nothing is half-written
-     * because each write is a single database transaction.
+     * Runs a database write and reports the outcome in the snackbar (see [saveOutcome]); null [success] stays quiet.
      */
     private fun write(success: String?, block: suspend () -> Unit) = viewModelScope.launch {
-        runCatching { block() }
-            .onSuccess { success?.let { messages.send(it) } }
-            .onFailure { e ->
-                if (e is CancellationException) throw e
-                messages.send("Not saved: ${e.message ?: e.javaClass.simpleName}")
-            }
+        saveOutcome(success.orEmpty(), block).takeIf { it.isNotEmpty() }?.let { messages.send(it) }
     }
 
     /** One-off messages for a snackbar. */

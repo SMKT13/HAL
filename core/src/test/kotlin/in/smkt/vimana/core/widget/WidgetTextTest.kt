@@ -47,4 +47,11 @@ class WidgetTextTest {
         assertEquals("Today −₹12,500  ·  Loss left ₹1,59,740", w.mine)
         assertTrue(w.description.endsWith("Loss left ₹1,59,740"), w.description)
     }
+
+    @Test fun ownPnlFromAnEarlierSessionShowsItsDate() {
+        val w = WidgetTexts.build(p("4980"), p("4980"), now, now, true, p("-12500"), p("159740"), pnlDay = now.toLocalDate().minusDays(1))
+        assertEquals("14 Dec −₹12,500  ·  Loss left ₹1,59,740", w.mine)
+        val today = WidgetTexts.build(p("4980"), p("4980"), now, now, true, p("-12500"), p("159740"), pnlDay = now.toLocalDate())
+        assertTrue(today.mine!!.startsWith("Today "), today.mine)
+    }
 }

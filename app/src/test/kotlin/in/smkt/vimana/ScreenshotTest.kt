@@ -63,8 +63,7 @@ class ScreenshotTest {
         if (tab != null) { rule.onNodeWithText(tab).performClick(); rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle() }
         if (tab == "Market") rule.waitUntil(10_000) { rule.onAllNodesWithText("Hindustan Aeronautics").fetchSemanticsNodes().isNotEmpty() }
         if (scrollTo != null) {
-            rule.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText(scrollTo))
-            rule.waitForIdle()
+            scrollUntil(androidx.compose.ui.test.hasScrollAction(), androidx.compose.ui.test.hasText(scrollTo))
         }
         if (tap != null) {
             // Prefer a node that reacts to taps: the same words can also appear in a plain summary row above it.
@@ -73,14 +72,20 @@ class ScreenshotTest {
             target.performClick(); rule.waitForIdle()
         }
         if (thenScrollTo != null) {
-            rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasScrollToIndexAction())
-                .performScrollToNode(androidx.compose.ui.test.hasText(thenScrollTo, substring = true))
-            rule.waitForIdle()
+            scrollUntil(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasScrollToIndexAction(),
+                androidx.compose.ui.test.hasText(thenScrollTo, substring = true))
         }
         rule.mainClock.advanceTimeBy(1000)
         val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         val out = File("build/screenshots").apply { mkdirs() }
         File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Scrolls to a card that may still be loading: tries until it is there, then lets the last failure show. */
+    private fun scrollUntil(list: androidx.compose.ui.test.SemanticsMatcher, target: androidx.compose.ui.test.SemanticsMatcher) {
+        fun scroll() = rule.onNode(list).performScrollToNode(target)
+        runCatching { rule.waitUntil(10_000) { runCatching { scroll() }.isSuccess } }.onFailure { scroll() }
+        rule.waitForIdle()
     }
 
     private suspend fun seed(c: AppContainer) {
@@ -271,7 +276,7 @@ class ScreenshotTest {
     @Test fun ideasPastDaysNarrowDark() = render(ThemeMode.DARK, "ideas-past-days-320-dark", "Ideas", scrollTo = "What followed similar days",
         thenScrollTo = "Ideas stay paper-only")
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
-    @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", scrollTo = "Is this pace realistic?", thenScrollTo = "With 1 lot",
+    @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", scrollTo = "Recovery details", tap = "Recovery details", thenScrollTo = "With 1 lot",
         extra = { it.settings.setRecoveryTarget(LocalDate.now().plusMonths(6).toEpochDay()) })
     // 1.9.0: exit and re-entry signal on Portfolio.
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
@@ -382,7 +387,7 @@ class ScreenshotTest {
     }
 
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
-    @Test fun ideasIdeaNarrowDark() = render(ThemeMode.DARK, "ideas-idea-320-dark", "Ideas", extra = ::seedIdea, thenScrollTo = "Pre vs live vs post")
+    @Test fun ideasIdeaNarrowDark() = render(ThemeMode.DARK, "ideas-idea-320-dark", "Ideas", tap = "Track record", extra = ::seedIdea, thenScrollTo = "Pre vs live vs post")
 
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
     @Test fun ideasNarrowDark() = render(ThemeMode.DARK, "ideas-320-dark", "Ideas")
@@ -412,9 +417,9 @@ class ScreenshotTest {
         ))
     }
     @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
-    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Portfolio", scrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Portfolio", tap = "Journal", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
     @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
-    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Portfolio", scrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Portfolio", tap = "Journal", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
 
     /** Sample daily snapshots (clearly sample values) so the 30-day card has a line to draw. */
     private suspend fun seedMtm(c: AppContainer) {

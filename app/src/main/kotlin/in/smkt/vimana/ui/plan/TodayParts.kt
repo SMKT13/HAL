@@ -1,5 +1,7 @@
 package `in`.smkt.vimana.ui.plan
 
+import java.time.Instant
+import `in`.smkt.vimana.core.market.MarketCalendar
 import androidx.compose.runtime.getValue
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.LabelValue
@@ -204,15 +206,19 @@ private fun Meter(fraction: Float, color: Color) {
 
 /** HAL and NIFTY 50 side by side, as on the desk. Tapping either opens Market. */
 @Composable
-internal fun TickerTiles(spot: QuoteEntity?, benchmark: QuoteEntity?, onOpen: () -> Unit) {
+internal fun TickerTiles(spot: QuoteEntity?, benchmark: QuoteEntity?, holidays: Map<LocalDate, String>? = null, onOpen: () -> Unit) {
+    val today = LocalDate.now(IST)
+    fun day(q: QuoteEntity?) = q?.let {
+        MarketCalendar.dayWord(MarketCalendar.sessionOf(Instant.ofEpochMilli(it.asOfMillis).atZone(IST), holidays), today)
+    }.orEmpty()
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TickerTile("NSE · HAL", spot, rupees = true, Modifier.weight(1f).fillMaxHeight(), onOpen)
-        TickerTile("NIFTY 50", benchmark, rupees = false, Modifier.weight(1f).fillMaxHeight(), onOpen)
+        TickerTile("NSE · HAL", spot, day(spot), rupees = true, Modifier.weight(1f).fillMaxHeight(), onOpen)
+        TickerTile("NIFTY 50", benchmark, day(benchmark), rupees = false, Modifier.weight(1f).fillMaxHeight(), onOpen)
     }
 }
 
 @Composable
-private fun TickerTile(label: String, q: QuoteEntity?, rupees: Boolean, modifier: Modifier, onOpen: () -> Unit) {
+private fun TickerTile(label: String, q: QuoteEntity?, day: String, rupees: Boolean, modifier: Modifier, onOpen: () -> Unit) {
     VimanaCard(modifier, onClick = onOpen) {
         Column(
             Modifier.padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
@@ -231,7 +237,7 @@ private fun TickerTile(label: String, q: QuoteEntity?, rupees: Boolean, modifier
                 Text(
                     buildAnnotatedString {
                         withStyle(NumberStyle.toSpanStyle()) { append(IndianFormat.percent(pct)) }
-                        append(" today")
+                        append(" $day")
                     },
                     style = MaterialTheme.typography.labelMedium, color = signColor(pct), maxLines = 1,
                 )

@@ -55,6 +55,7 @@ import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZonedDateTime
 
 /**
@@ -63,7 +64,8 @@ import java.time.ZonedDateTime
  */
 @Composable
 internal fun PriceHero(
-    a: AnalysisState, live: LiveFeed.Status, connected: Boolean, feedMarketStatus: String?, myPnl: Paise? = null,
+    a: AnalysisState, live: LiveFeed.Status, connected: Boolean, feedMarketStatus: String?, myPnl: MyPnl? = null,
+    holidays: Map<LocalDate, String>? = null,
 ) {
     val colors = LocalVimanaColors.current
     val spot = a.quotes[MarketKeys.SPOT]
@@ -74,13 +76,14 @@ internal fun PriceHero(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f))
                 val session = feedMarketStatus?.let { MarketClock.fromFeed(it) }
-                    ?: MarketClock.session(ZonedDateTime.now(IST)).label
+                    ?: MarketClock.session(ZonedDateTime.now(IST), holidays).label
                 val open = session.startsWith("Open", ignoreCase = true)
+                val byClock = if (feedMarketStatus != null) "" else ", by the clock" + if (holidays == null) ", holidays not known" else ""
                 Pill(
                     (if (connected && live.state == LiveFeed.State.LIVE) "● Live · " else "") + session,
                     if (open) colors.gain else MaterialTheme.colorScheme.onSurfaceVariant,
                     if (open) colors.gainSoft else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    Modifier.semantics { contentDescription = "Market " + session + if (feedMarketStatus == null) ", estimated from clock, holidays not known" else "" },
+                    Modifier.semantics { contentDescription = "Market $session$byClock" },
                 )
             }
             Text("Hindustan Aeronautics", style = MaterialTheme.typography.titleLarge)
@@ -257,11 +260,11 @@ private fun SmallToggle(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** "Your P&L today" from the accounting engine; nothing when there are no positions or it is unknown. */
+/** "Your P&L today" (or the last session's, with its date) from the accounting engine; nothing when there are no positions or it is unknown. */
 @Composable
-private fun MyPnlChip(p: Paise?) {
-    if (p == null) return
+private fun MyPnlChip(my: MyPnl?) {
+    val p = my?.amount ?: return
     val colors = LocalVimanaColors.current
-    Pill("Your P&L today " + IndianFormat.rupees(p, showPaise = false, signed = true),
+    Pill("Your P&L ${my.day} " + IndianFormat.rupees(p, showPaise = false, signed = true),
         if (p.value >= 0) colors.gain else colors.loss, if (p.value >= 0) colors.gainSoft else colors.lossSoft)
 }

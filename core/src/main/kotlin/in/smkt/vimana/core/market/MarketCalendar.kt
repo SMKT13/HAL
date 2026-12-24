@@ -4,6 +4,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** The owner's briefing windows (IST). */
 enum class BriefingWindow(val label: String, val from: LocalTime, val to: LocalTime) {
@@ -50,6 +52,7 @@ object MarketCalendar {
     private val PRE_OPEN = LocalTime.parse("09:00")
     private val CLOSE = LocalTime.parse("15:30")
     private const val SEARCH_DAYS = 20L
+    private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
     fun isTradingDay(d: LocalDate, holidays: Map<LocalDate, String>?): Boolean =
         d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && (holidays == null || d !in holidays)
@@ -105,6 +108,18 @@ object MarketCalendar {
         val last = previousTradingDay(today, holidays)
         return lastBar.isBefore(if (holidays == null) previousTradingDay(last, null) else last)
     }
+
+    /**
+     * The trading day a price stamped [asOf] belongs to. A price fetched on a closed day, or before the 09:15 open, is
+     * still the last session's.
+     */
+    fun sessionOf(asOf: ZonedDateTime, holidays: Map<LocalDate, String>?): LocalDate {
+        val d = asOf.toLocalDate()
+        return if (isTradingDay(d, holidays) && !asOf.toLocalTime().isBefore(OPEN)) d else previousTradingDay(d, holidays)
+    }
+
+    /** "today", or "on 24 Dec" for an earlier [day], so the last session's move is never called today's. */
+    fun dayWord(day: LocalDate, today: LocalDate): String = if (day == today) "today" else "on " + DAY_MONTH.format(day)
 
     /** The trading day after [d]. */
     fun nextTradingDay(d: LocalDate, holidays: Map<LocalDate, String>?): LocalDate {

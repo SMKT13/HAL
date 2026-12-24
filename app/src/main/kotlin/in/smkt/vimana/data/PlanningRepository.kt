@@ -4,6 +4,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 
 import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
+import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
@@ -45,7 +46,7 @@ class PlanningRepository(
     val report: Flow<PlanningReport> = combine(portfolio, plans, settings, market, minuteTicks()) { p, pl, s, m, _ ->
         val now = clock()
         val (quotes, tech, high) = m
-        val session = MarketClock.session(now)
+        val session = MarketClock.session(now, s.holidays)
         PlanningEngine.build(
             PlanningInput(
                 today = now.toLocalDate(),
@@ -57,7 +58,7 @@ class PlanningRepository(
                         v.plan.stopLoss, v.plan.target1, v.plan.target2,
                         quotes[v.instrument.key]?.takeIf { it.asOfMillis >= v.plan.entryTime.toEpochMilli() }?.let { Paise(it.lastPaise) })
                 },
-                spot = quotes[MarketKeys.SPOT]?.let { SpotInput(Paise(it.lastPaise), it.source, isStale(it, session, now.toInstant())) },
+                spot = quotes[MarketKeys.SPOT]?.let { SpotInput(Paise(it.lastPaise), it.source, isStale(it, session, now, s.holidays)) },
                 technicals = tech,
                 storedHigh = high,
                 monthlyLossCap = s.monthlyLossCapPaise?.let(::Paise),
@@ -75,10 +76,15 @@ class PlanningRepository(
         private val STALE_OPEN: Duration = Duration.ofMinutes(20)
         private val STALE_CLOSED: Duration = Duration.ofDays(3)
 
-        /** Stale: older than 20 minutes while the market is open, otherwise older than 3 days. */
-        fun isStale(q: QuoteEntity, session: MarketClock.Session, now: Instant): Boolean {
-            val age = Duration.between(Instant.ofEpochMilli(q.asOfMillis), now)
-            return age > if (session == MarketClock.Session.OPEN) STALE_OPEN else STALE_CLOSED
+        /**
+         * Stale: older than 20 minutes while the market is open, otherwise older than 3 days. Over a long weekend the last
+         * session's price can be older than that and is still the latest there is.
+         */
+        fun isStale(q: QuoteEntity, session: MarketClock.Session, now: ZonedDateTime, holidays: Map<LocalDate, String>?): Boolean {
+            val at = Instant.ofEpochMilli(q.asOfMillis).atZone(now.zone)
+            val age = Duration.between(at, now)
+            if (session == MarketClock.Session.OPEN) return age > STALE_OPEN
+            return age > STALE_CLOSED && at.toLocalDate().isBefore(MarketCalendar.previousTradingDay(now.toLocalDate(), holidays))
         }
     }
 }

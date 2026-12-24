@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.15.2 (2026-12-24): fixes from the line-by-line review
+- Exchange holidays: Today and Market now show the market as closed on NSE holidays, and Today no longer calls the last close stale on a holiday or over a long weekend.
+- Expired contracts: from the day after expiry, Today asks you to settle the contract in Portfolio, Positions. Its last day's move is no longer added to "Today" P&L every day until you do, and the daily P&L history keeps recording.
+- Other ways to hedge: uses the options that last as long as your futures, not the nearest expiry, and says when a strike has not traded today.
+- Expiry reminders and the rollover planner say that stock futures and options held to expiry settle in shares.
+- "Today" P&L (Portfolio, Market, the widget, Ask) and the price tiles on Today show the date of the last session when it isn't today's.
+- Trade plans: if the price jumps past your stop or target, an exit between the opening price and your level now counts as following the plan. Closed plans are judged again with this rule; no trade or P&L changes.
+- Backup: if Android closes Vimana while you choose the file, it now says the backup was not saved.
+- Saving a trade from Market now says it was saved, or why not.
+- Settings: says that news sorting and the AI briefing also use your Gemini key, and lists all the alerts the phone switch covers. Price zones boxes have their spacing back.
+- No change to stored data or the database version.
+
 ## 1.15.1 (2026-12-23): the app lock keeps your open work
 - When the lock closed after a minute away, a chosen backup file was forgotten, a CSV file still being read was not imported, and open forms (edit, void, settle, price alert, roll over, plan exit, note, close or add to a position) closed and lost what you had typed. They now come back after you unlock.
 - Not kept, on purpose: passwords, the Upstox token and the Gemini key you were typing.

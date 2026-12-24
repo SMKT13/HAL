@@ -9,6 +9,7 @@ import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.portfolio.Settlement
 import `in`.smkt.vimana.core.strategy.Direction
 import java.time.LocalDate
 import java.time.YearMonth
@@ -50,7 +51,7 @@ enum class Severity { ALERT, WARN, INFO }
 
 enum class ActionKind {
     MONTHLY_CAP_HIT, MONTHLY_CAP_NEAR, NO_STOP_PLAN, NAKED_SHORT_OPTION, ADDED_TO_LOSER,
-    NEAR_STOP, NEAR_TARGET, EXPIRY_NEAR, UNPRICED, STALE_PRICE,
+    NEAR_STOP, NEAR_TARGET, EXPIRY_NEAR, EXPIRED_UNSETTLED, UNPRICED, STALE_PRICE,
 }
 
 data class ActionItem(val kind: ActionKind, val severity: Severity, val title: String, val detail: String, val instrumentKey: String? = null)
@@ -152,9 +153,12 @@ object PlanningEngine {
     }
 
     fun actions(input: PlanningInput, guard: MonthGuard = guard(input)): List<ActionItem> {
-        val open = input.summary.valuations.filter { it.position.isOpen }
+        // An expired contract can no longer be traded: it only needs settling, so no other rule applies to it.
+        val (expired, open) = input.summary.valuations.filter { it.position.isOpen }
+            .partition { it.position.instrument.expiry?.isBefore(input.today) == true }
         val withStop = input.openPlans.filter { it.stopLoss != null }.map { it.instrumentKey }.toSet()
         return guardActions(guard) +
+            expired.map(::expiredAction) +
             open.flatMap { positionActions(it, withStop, input.today) } +
             RuleChecks.nakedShorts(open) +
             input.openPlans.mapNotNull(::planAction) +
@@ -173,6 +177,11 @@ object PlanningEngine {
         else -> emptyList()
     }
 
+    private fun expiredAction(v: PositionValuation) = ActionItem(ActionKind.EXPIRED_UNSETTLED, Severity.WARN,
+        "${v.position.instrument.label} has expired",
+        "Settle it in Portfolio › Positions with HAL's final settlement price. Until then its result is missing from your " +
+            "realised P&L and from Still to recover.", v.position.instrument.key)
+
     private fun positionActions(v: PositionValuation, withStop: Set<String>, today: LocalDate): List<ActionItem> {
         val p = v.position
         val key = p.instrument.key
@@ -186,7 +195,7 @@ object PlanningEngine {
             "Open P&L and the recovery gap including open positions are unavailable until it is refreshed.", key)
         val days = p.instrument.expiry?.let { ChronoUnit.DAYS.between(today, it) }
         if (days != null && days in 0..EXPIRY_DAYS) out += ActionItem(ActionKind.EXPIRY_NEAR, Severity.WARN, "$label expires ${inDays(days)}",
-            "Decide whether to close or roll before expiry.", key)
+            "Close or roll it before expiry. " + Settlement.note(p), key)
         if (RuleChecks.addedToLoser(p.lots.map { it.openDate to it.avgPriceRupees }, p.isLong, v.price?.rupees, p.avgPriceRupees)) {
             out += ActionItem(ActionKind.ADDED_TO_LOSER, Severity.WARN, "$label: added at a worse price while losing",
                 "Your rule is never to average down. Review this position against its stop.", key)

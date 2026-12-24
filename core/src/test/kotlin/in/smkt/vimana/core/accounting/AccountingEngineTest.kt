@@ -1,5 +1,8 @@
 package `in`.smkt.vimana.core.accounting
 
+import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.market.InstrumentType
+import java.time.LocalDate
 import `in`.smkt.vimana.core.Fixtures.D1
 import `in`.smkt.vimana.core.Fixtures.EXPIRY
 import `in`.smkt.vimana.core.Fixtures.FUT
@@ -158,5 +161,22 @@ class AccountingEngineTest {
         assertEquals(null, s.openPnl)
         assertEquals(null, s.lifetimeNet)
         assertEquals(listOf(FUT.key), s.unpricedInstruments)
+    }
+
+    /** Review 2026-12-24: an expired contract kept adding its last day's move to Today's P&L until it was settled. */
+    @Test fun todayPnlLeavesOutTheLastMoveOfAnExpiredContract() {
+        val expiry = LocalDate.of(2026, 12, 29)
+        val old = Instrument("HAL", InstrumentType.PUT, expiry, p("4400"), 150)
+        val fut = Instrument("HAL", InstrumentType.FUTURE, LocalDate.of(2027, 2, 23), null, 150)
+        val txns = listOf(
+            Transaction(1, old, Side.BUY, 300, p("29.45"), LocalDate.of(2026, 12, 10)),
+            Transaction(2, fut, Side.BUY, 300, p("5760.75"), LocalDate.of(2026, 12, 10)),
+        )
+        val last = mapOf(old.key to p("0.05"), fut.key to p("5600"))
+        val previous = mapOf(old.key to p("1.05"), fut.key to p("5550"))
+        fun on(day: LocalDate) = PortfolioSummary.compute(txns, emptyList(), CostMethod.FIFO, last, previous, day)
+        assertEquals(p("14700"), on(expiry).todayPnl, "expiry day still counts the put")
+        assertEquals(p("15000"), on(expiry.plusDays(1)).todayPnl)
+        assertEquals(on(expiry).openPnl, on(expiry.plusDays(1)).openPnl)
     }
 }

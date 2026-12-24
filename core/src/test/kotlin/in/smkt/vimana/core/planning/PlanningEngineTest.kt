@@ -200,4 +200,24 @@ class PlanningEngineTest {
         val a = PlanningEngine.actions(input(plans = listOf(long))).single { it.kind == ActionKind.NEAR_TARGET }
         assertTrue("reached a target" in a.title, a.title)
     }
+
+    /** Review 2026-12-24: from the day after expiry Today said nothing, although the contract still had to be settled. */
+    @Test fun anExpiredContractAsksToBeSettledAndNothingElse() {
+        val short = Transaction(1, call, Side.SELL, 150, p("80"), today, p("20"))
+        val expired = PlanningEngine.build(input(listOf(short), day = exp.plusDays(1))).actions
+        assertEquals(listOf("${call.label} has expired"), expired.map { it.title })
+        assertTrue("Settle" in expired.single().detail, expired.single().detail)
+        assertEquals(Severity.WARN, expired.single().severity)
+        // On expiry day itself it is still an open contract.
+        assertTrue(ActionKind.EXPIRY_NEAR in kinds(input(listOf(short), day = exp)))
+    }
+
+    /** Review 2026-12-24: stock futures and options settle in shares, which the expiry reminder did not say. */
+    @Test fun expiryReminderSaysStockContractsSettleInShares() {
+        fun detail(i: Instrument, side: Side) = PlanningEngine.build(input(listOf(Transaction(1, i, side, 150, p("50"), today, p("20"))),
+            day = exp.minusDays(2))).actions.single { it.kind == ActionKind.EXPIRY_NEAR }.detail
+        assertTrue("full contract value" in detail(fut, Side.BUY), detail(fut, Side.BUY))
+        assertTrue("deliver" in detail(fut, Side.SELL), detail(fut, Side.SELL))
+        assertTrue("in the money" in detail(put, Side.BUY), detail(put, Side.BUY))
+    }
 }

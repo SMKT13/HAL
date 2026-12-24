@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui.portfolio
 
+import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.common.KpiTile
 import `in`.smkt.vimana.ui.common.KpiGrid
@@ -274,7 +275,8 @@ private fun SummaryCard(p: PortfolioState) {
                     )
                 }
                 s.todayPnl?.let { t ->
-                    Text("Today " + IndianFormat.rupees(t, showPaise = false, signed = true),
+                    val day = MarketCalendar.dayWord(p.pnlDay ?: p.today, p.today).replaceFirstChar(Char::uppercase)
+                    Text("$day " + IndianFormat.rupees(t, showPaise = false, signed = true),
                         style = MaterialTheme.typography.labelLarge.merge(NumberStyle), color = pnlColor(t))
                 }
             }

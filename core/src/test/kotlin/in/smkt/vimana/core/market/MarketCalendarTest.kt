@@ -66,4 +66,18 @@ class MarketCalendarTest {
         assertFalse(MarketCalendar.dailyIsStale(eve, LocalDate.of(2026, 12, 28), null))
         assertEquals(true, MarketCalendar.dailyIsStale(eve, LocalDate.of(2026, 12, 29), null))
     }
+
+    /** Review 2026-12-24: on closed days the last session's move was called today's. */
+    @Test fun aPriceBelongsToTheSessionItTradedIn() {
+        val ist = java.time.ZoneId.of("Asia/Kolkata")
+        val h = mapOf(LocalDate.parse("2026-12-25") to "Christmas")
+        fun of(t: String) = MarketCalendar.sessionOf(java.time.LocalDateTime.parse(t).atZone(ist), h).toString()
+        assertEquals("2026-12-24", of("2026-12-24T15:29"))
+        assertEquals("2026-12-24", of("2026-12-25T11:00"), "holiday")
+        assertEquals("2026-12-24", of("2026-12-27T11:00"), "Sunday after a holiday")
+        assertEquals("2026-12-24", of("2026-12-28T09:10"), "before the open")
+        assertEquals("2026-12-28", of("2026-12-28T09:15"))
+        assertEquals("on 24 Dec", MarketCalendar.dayWord(LocalDate.parse("2026-12-24"), LocalDate.parse("2026-12-27")))
+        assertEquals("today", MarketCalendar.dayWord(LocalDate.parse("2026-12-24"), LocalDate.parse("2026-12-24")))
+    }
 }

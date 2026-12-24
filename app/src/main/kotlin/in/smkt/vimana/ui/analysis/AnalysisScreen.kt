@@ -1,5 +1,12 @@
 package `in`.smkt.vimana.ui.analysis
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import java.time.LocalDate
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +61,9 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
     val live by vm.live.collectAsStateWithLifecycle()
     val marketStatus by vm.marketStatus.collectAsStateWithLifecycle()
     val myPnl by vm.todayPnl.collectAsStateWithLifecycle()
+    val holidays by vm.holidays.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm) { for (m in vm.messages) snackbar.showSnackbar(m) }
     val peers by vm.peers.collectAsStateWithLifecycle()
     var prefill by rememberSaveable(stateSaver = PrefillSaver) { mutableStateOf<Prefill?>(null) }
     prefill?.let { p -> PrefillDialog(p, { prefill = null }, vm::addTrade) }
@@ -70,23 +80,26 @@ fun AnalysisScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Uni
         "news".takeIf { a.news.isEmpty() && page == MarketPage.COMPANY },
     )
     androidx.compose.runtime.CompositionLocalProvider(`in`.smkt.vimana.ui.common.LocalSectionCollapse provides sections) {
-        Column(Modifier.fillMaxSize()) {
-            PillTabs(MarketPage.entries, page, { it.label }, { page = it }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val ui = MarketPageUi(live, connected, marketStatus, myPnl, style, refreshing, peers, plan, onOpenSettings, extras)
-                marketPage(page, a, ui, vm) { prefill = it }
-                if (missing.isNotEmpty()) item { NotLoadedCard(missing, refreshing, vm::refresh) }
-                item { Spacer(Modifier.height(8.dp)) }
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize()) {
+                PillTabs(MarketPage.entries, page, { it.label }, { page = it }, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val ui = MarketPageUi(live, connected, marketStatus, myPnl, style, refreshing, peers, plan, onOpenSettings, extras, holidays)
+                    marketPage(page, a, ui, vm) { prefill = it }
+                    if (missing.isNotEmpty()) item { NotLoadedCard(missing, refreshing, vm::refresh) }
+                    item { Spacer(Modifier.height(8.dp)) }
+                }
             }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
 
 /** What the Market pages need besides the analysis state, gathered so the page builder takes few parameters. */
 internal class MarketPageUi(
-    val live: LiveFeed.Status, val connected: Boolean, val marketStatus: String?, val myPnl: Paise?, val style: ChartStyle,
+    val live: LiveFeed.Status, val connected: Boolean, val marketStatus: String?, val myPnl: MyPnl?, val style: ChartStyle,
     val refreshing: Boolean, val peers: PeersView, val plan: Loadable<PlanningReport>, val onOpenSettings: () -> Unit,
-    val extras: Boolean = true,
+    val extras: Boolean = true, val holidays: Map<LocalDate, String>? = null,
 )
 
 private fun LazyListScope.marketPage(
@@ -94,7 +107,7 @@ private fun LazyListScope.marketPage(
 ) {
     when (page) {
         MarketPage.PRICE -> {
-            item { PriceHero(a, ui.live, ui.connected, ui.marketStatus, myPnl = ui.myPnl) }
+            item { PriceHero(a, ui.live, ui.connected, ui.marketStatus, myPnl = ui.myPnl, holidays = ui.holidays) }
             item { ChartCard(a, ui.style, onRange = { vm.range.value = it }, onStyle = { vm.style.value = it }) }
             item { OverviewCard(a.quotes, ui.onOpenSettings, ui.connected, ui.refreshing, vm::refresh) }
             item { AssessmentCard(a) }

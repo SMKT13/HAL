@@ -136,7 +136,8 @@ object AskContext {
                     (v.unrealisedGross?.let { ", open P&L ${rs(it, true)}" } ?: "")
             }
             l += "Total open P&L " + (s.openPnl?.let { rs(it, true) } ?: "not available (unpriced: ${s.unpricedInstruments.joinToString()})")
-            s.todayPnl?.let { l += "Today's P&L ${rs(it, true)}" }
+            val day = p.pnlDay?.takeIf { it != p.today }
+            s.todayPnl?.let { l += (if (day == null) "Today's P&L" else "P&L on $day, the last session") + " ${rs(it, true)}" }
             l += "Lifetime realised P&L (net of charges) ${rs(s.lifetimeRealised, true)}"
             s.lifetimeNet?.let { l += "Lifetime net including open ${rs(it, true)}" }
             if (s.investedPremium.value != 0L) l += "Premium paid for open long options ${rs(s.investedPremium)}"
