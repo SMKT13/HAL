@@ -136,13 +136,14 @@ class ScreensTest {
     }
 
     private fun openTool(title: String) {
+        rule.waitUntil(10_000) { rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasScrollAction()).performScrollToNode(hasText(title))
         rule.onNodeWithText(title).performClick()
         rule.waitForIdle()
     }
 
-    /** Back to Position, which keeps its place in the list; its page switch is always on screen. */
-    private fun back() { rule.onNodeWithContentDescription("Back").performClick(); waitForText("Open position") }
+    /** Back to Position, which keeps its place in the list; which it finds again by its scroll position. */
+    private fun back() { rule.onNodeWithContentDescription("Back").performClick(); rule.waitUntil(10_000) { rule.onAllNodesWithText("Journal").fetchSemanticsNodes().isNotEmpty() } }
 
     @Test fun positionLeadsWithThePriceLadder() {
         rule.onNodeWithText("Position").performClick()
@@ -167,11 +168,70 @@ class ScreensTest {
             back()
         }
         rule.onNodeWithText("Journal").performClick()
-        waitForText("P&L calendar")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("What cost you most"))
-        // The full records that used to be under History are at the bottom of Journal.
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Trade history"))
+        waitForText("Month by month")
         assertClickablesLabelled()
+        // Everything that was on the long Journal page is one tap under the new tab.
+        for ((page, card) in listOf("Day calendar" to "P&L calendar", "What cost you most" to "all closed trades",
+            "Open profit, last 30 days" to "30-day mark-to-market", "Every trade" to "Trade history", "Trade plans" to "New plan with entry")) {
+            openTool(page)
+            waitForText(card)
+            assertClickablesLabelled()
+            back()
+        }
+    }
+
+    @Test fun aClosedTradeCanBeTaggedFromJournal() {
+        runBlocking {
+            container.portfolio.import("""
+                date,type,expiry,strike,side,quantity,price,lot_size,charges
+                ${LocalDate.now()},CE,$expiry,5000,BUY,150,60,150,40
+                ${LocalDate.now()},CE,$expiry,5000,SELL,150,50,150,40
+            """.trimIndent())
+        }
+        rule.onNodeWithText("Journal").performClick()
+        waitForText("Month by month")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("What went wrong? Add a tag", substring = true))
+        rule.onNodeWithText("What went wrong? Add a tag", substring = true).performClick()
+        waitForText("Tag this trade")
+        rule.onNodeWithText("Tag this trade").performClick()
+        waitForText("Late exit")
+        rule.onNodeWithText("Late exit").performClick()
+        waitForText("· Late exit")
+        assertClickablesLabelled()
+    }
+
+    @Test fun askOpensFromEveryScreenAndKeepsWhatYouTyped() {
+        waitForText("Still to recover")
+        for (tab in listOf("Position", "Market", "Ideas", "Journal")) {
+            rule.onNodeWithText(tab).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText("Ask").assertIsDisplayed()
+        }
+        openTool("Every trade")
+        rule.onNodeWithContentDescription("Ask").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasSetTextAction()).performTextInput("half a question")
+        // Back returns to the page Ask was opened from, and the draft is still there next time.
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitForText("Trade history")
+        rule.onNodeWithContentDescription("Ask").performClick()
+        waitForText("half a question")
+    }
+
+    @Test fun anEarlierChatCanBeOpenedAgain() {
+        runBlocking {
+            fun m(chat: Long, role: String, text: String, at: Long) =
+                `in`.smkt.vimana.data.db.ChatMessageEntity(conversationId = chat, role = role, text = text, mode = "STANDARD", provider = "LOCAL", sharedPortfolio = false, atMillis = at)
+            listOf(m(1, "USER", "First old question", 1), m(1, "ASSISTANT", "First old answer", 2), m(1, "USER", "Second line", 3),
+                m(2, "USER", "Newer question", 4), m(2, "ASSISTANT", "Newer answer", 5)).forEach { db.chat().insert(it) }
+        }
+        rule.onNodeWithText("Ask").performClick()
+        waitForText("Newer answer")
+        rule.onNodeWithText("Past chats").performClick()
+        waitForText("First old question")
+        rule.onNodeWithText("First old question").performClick()
+        waitForText("First old answer")
+        assertTrue(rule.onAllNodesWithText("Newer answer").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun theFuturesExitLevelCanBeSetFromPosition() {
@@ -188,7 +248,8 @@ class ScreensTest {
 
     @Test fun lossRecoveryLivesOnTodayTab() {
         waitForText("Still to recover")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Recovery details"))
+        rule.onNodeWithText("Set your lifetime loss", substring = true).performClick()
+        waitForText("Recovery details")
         // The card is taller than what is left of a small test screen under the desk header, so bring its button into view too.
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Set lifetime loss"))
         rule.onNodeWithText("Set lifetime loss").assertIsDisplayed()
@@ -260,7 +321,7 @@ class ScreensTest {
         runBlocking { container.settings.setShowExtras(false) }
         waitForText("Still to recover")
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Ideas").fetchSemanticsNodes().isEmpty() }
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Needs your attention"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Do next", substring = true))
         assertTrue(rule.onAllNodesWithText("Today's idea").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText("Market").performClick()
         waitForText("Hindustan Aeronautics")
@@ -304,7 +365,9 @@ class ScreensTest {
         back()
         assertTrue(rule.onAllNodesWithText("30-day mark-to-market").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText("Journal").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("30-day mark-to-market"))
+        waitForText("Month by month")
+        openTool("Open profit, last 30 days")
+        waitForText("30-day mark-to-market")
     }
 
     @Test fun alertsScreenHasInboxAndPriceAlerts() {
@@ -330,15 +393,14 @@ class ScreensTest {
 
     @Test fun todayShowsRuleChecksAndHandsQuestionToAskWithoutSending() {
         waitForText("Still to recover")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Needs your attention"))
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Today's idea"))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Do next", substring = true))
         // The fixture has open positions and no trade plans, so each is flagged.
         assertClickablesLabelled()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Monthly loss cap"))
-        rule.onNodeWithText("Off").assertIsDisplayed() // monthly cap is off by default
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("has no stop-loss plan", substring = true))
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Ask about today"))
-        rule.onNodeWithText("Ask about today").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Today's idea"))
+        rule.onNodeWithText("Ask").performClick()
+        waitForText("Explain my Today page")
+        rule.onNodeWithText("Explain my Today page").performScrollTo().performClick()
         waitForText("Explain my Today tab")
         // Prefilled only: no answer appears until the owner presses Send.
         assertTrue(rule.onAllNodesWithText("Answered on this device", substring = true).fetchSemanticsNodes().isEmpty())

@@ -24,8 +24,16 @@ data class ChatMessageEntity(
     val atMillis: Long,
 )
 
+/** One earlier chat: its first question and when it was asked. */
+data class PastChat(val id: Long, val question: String, val startedAt: Long)
+
 @Dao
 interface ChatDao {
+    /** The latest 30 chats, newest first, each with its first question. */
+    @Query("SELECT conversationId AS id, text AS question, atMillis AS startedAt FROM chat_messages " +
+        "WHERE id IN (SELECT MIN(id) FROM chat_messages WHERE role = 'USER' GROUP BY conversationId) ORDER BY conversationId DESC LIMIT 30")
+    fun observePastChats(): Flow<List<PastChat>>
+
     @Query("SELECT * FROM chat_messages WHERE conversationId = :conversationId ORDER BY atMillis, id")
     fun observeConversation(conversationId: Long): Flow<List<ChatMessageEntity>>
 

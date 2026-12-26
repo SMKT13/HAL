@@ -1,5 +1,10 @@
 package `in`.smkt.vimana
 
+import `in`.smkt.vimana.core.ask.AskPage
+import `in`.smkt.vimana.ui.askPageOf
+import `in`.smkt.vimana.ui.plan.limitText
+import `in`.smkt.vimana.ui.portfolio.JournalPage
+import `in`.smkt.vimana.ui.portfolio.PositionTool
 import `in`.smkt.vimana.core.accounting.Lot
 import `in`.smkt.vimana.core.accounting.Position
 import `in`.smkt.vimana.core.market.Instrument
@@ -36,6 +41,23 @@ class PositionPageTest {
         assertEquals("1 lot", sizeText(fut, -150))
         assertEquals("1.5 lots", sizeText(fut, 225))
         assertEquals("40 shares", sizeText(Instrument("HAL", InstrumentType.EQUITY), 40))
+    }
+
+    @Test fun todayNamesALossLimitOnlyWhenThereIsOne() {
+        val long = Leg(fut, 300, Paise.of("5000") * 300)
+        val hedged = PriceLadder.of(listOf(long, Leg(put, 300, Paise.of("30") * 300)), Paise.of("4900"))!!
+        assertEquals("Your loss stops at ₹1,89,000 until 29 Dec, at expiry.", limitText(hedged, HedgeGap(expiry, 300, null)).text)
+        assertEquals("Your loss stops at ₹1,89,000, at expiry.", limitText(hedged, null).text)
+        val open = PriceLadder.of(listOf(long), Paise.of("4900"))!!
+        assertEquals("There is no floor: the loss keeps growing as HAL falls.", limitText(open, null).text)
+    }
+
+    @Test fun askKnowsWhichScreenItCameFrom() {
+        assertEquals(AskPage.TODAY, askPageOf("plan/recovery"))
+        assertEquals(AskPage.POSITION, askPageOf(PositionTool.HEDGE.route))
+        assertEquals(AskPage.MARKET, askPageOf("analysis"))
+        assertEquals(AskPage.JOURNAL, askPageOf(JournalPage.TRADES.route))
+        assertEquals(AskPage.OTHER, askPageOf("settings"))
     }
 
     @Test fun theFloorSaysHowLongItHoldsAndNeverPromisesOneThatIsNotThere() {

@@ -1,51 +1,48 @@
 package `in`.smkt.vimana.ui.plan
 
-import java.time.Instant
-import `in`.smkt.vimana.core.market.MarketCalendar
-import androidx.compose.runtime.getValue
-import `in`.smkt.vimana.ui.common.ValueRow
-import `in`.smkt.vimana.ui.common.LabelValue
-import `in`.smkt.vimana.core.planning.MonthGuard
-import `in`.smkt.vimana.core.planning.GuardStatus
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.IntrinsicSize
-import `in`.smkt.vimana.ui.common.RollingText
-import `in`.smkt.vimana.ui.common.fillIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import `in`.smkt.vimana.core.accounting.LossRecovery
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.planning.GuardStatus
+import `in`.smkt.vimana.core.planning.MonthGuard
 import `in`.smkt.vimana.core.planning.PlanningReport
 import `in`.smkt.vimana.core.signals.ScoredSignal
 import `in`.smkt.vimana.core.strategy.Direction
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.SignalsState
-import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.Pill
+import `in`.smkt.vimana.ui.common.RollingText
+import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.VimanaCard
+import `in`.smkt.vimana.ui.common.fillIn
 import `in`.smkt.vimana.ui.common.signColor
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
@@ -93,6 +90,7 @@ internal fun RecoveryHero(r: PlanningReport, recovery: LossRecovery?, target: Lo
             val progress = if (g.goalReached) 1.0 else recovery?.progress
             progress?.let { RecoveredBar(it) }
             HeroRows(r, target)
+            if (r.guard.cap != null) HorizontalDivider(color = colors.cardBorder)
             CapBar(r.guard)
         }
     }
@@ -159,7 +157,7 @@ private fun HeroRows(r: PlanningReport, target: LocalDate?) {
 
 /** This month's loss against the cap you set, as a bar; nothing when no cap is set. */
 @Composable
-private fun CapBar(guard: MonthGuard) {
+internal fun CapBar(guard: MonthGuard) {
     val cap = guard.cap ?: return
     val colors = LocalVimanaColors.current
     val lost = Paise(maxOf(0L, -guard.realisedThisMonth.value))
@@ -169,7 +167,6 @@ private fun CapBar(guard: MonthGuard) {
         GuardStatus.NEAR -> colors.warning
         else -> colors.warning.copy(alpha = CAP_ALPHA)
     }
-    HorizontalDivider(color = colors.cardBorder)
     Column(
         Modifier.semantics(mergeDescendants = true) { contentDescription = "Monthly loss cap: ${rs(lost)} lost of ${rs(cap)}" },
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -194,55 +191,13 @@ private fun CapBar(guard: MonthGuard) {
 
 /** A thin rounded bar filled to [fraction]. */
 @Composable
-private fun Meter(fraction: Float, color: Color) {
+internal fun Meter(fraction: Float, color: Color) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     Canvas(Modifier.fillMaxWidth().height(METER)) {
         val r = CornerRadius(size.height / 2)
         drawRoundRect(track, size = size, cornerRadius = r)
         val w = size.width * fraction.coerceIn(0f, 1f)
         if (w > 0f) drawRoundRect(color, size = Size(w, size.height), cornerRadius = r)
-    }
-}
-
-/** HAL and NIFTY 50 side by side, as on the desk. Tapping either opens Market. */
-@Composable
-internal fun TickerTiles(spot: QuoteEntity?, benchmark: QuoteEntity?, holidays: Map<LocalDate, String>? = null, onOpen: () -> Unit) {
-    val today = LocalDate.now(IST)
-    fun day(q: QuoteEntity?) = q?.let {
-        MarketCalendar.dayWord(MarketCalendar.sessionOf(Instant.ofEpochMilli(it.asOfMillis).atZone(IST), holidays), today)
-    }.orEmpty()
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TickerTile("NSE · HAL", spot, day(spot), rupees = true, Modifier.weight(1f).fillMaxHeight(), onOpen)
-        TickerTile("NIFTY 50", benchmark, day(benchmark), rupees = false, Modifier.weight(1f).fillMaxHeight(), onOpen)
-    }
-}
-
-@Composable
-private fun TickerTile(label: String, q: QuoteEntity?, day: String, rupees: Boolean, modifier: Modifier, onOpen: () -> Unit) {
-    VimanaCard(modifier, onClick = onOpen) {
-        Column(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            if (q == null) {
-                Text("No price yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                return@Column
-            }
-            Text((if (rupees) "₹" else "") + IndianFormat.price(Paise(q.lastPaise)), style = MaterialTheme.typography.titleLarge.merge(NumberStyle),
-                maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 20.sp))
-            val prev = q.previousClosePaise?.takeIf { it != 0L }
-            if (prev != null) {
-                val pct = (q.lastPaise - prev) * PERCENT / prev
-                Text(
-                    buildAnnotatedString {
-                        withStyle(NumberStyle.toSpanStyle()) { append(IndianFormat.percent(pct)) }
-                        append(" $day")
-                    },
-                    style = MaterialTheme.typography.labelMedium, color = signColor(pct), maxLines = 1,
-                )
-            }
-        }
     }
 }
 

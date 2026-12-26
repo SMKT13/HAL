@@ -9,6 +9,9 @@ data class AskFacts(
     val hasChain: Boolean = false,
 )
 
+/** The screen Ask was opened from, so the first suggestions are about what you were looking at. */
+enum class AskPage { TODAY, POSITION, MARKET, JOURNAL, OTHER }
+
 /**
  * Suggested questions for Ask. Every suggestion is worded so [AskEngine.topicsFor] finds the topic it is about,
  * so a tap is answered from the same data as a typed question. Questions about your own data are only offered
@@ -16,6 +19,10 @@ data class AskFacts(
  */
 object AskSuggestions {
     const val MAX = 6
+
+    /** Questions about [page] first, then the general ones. */
+    fun starters(f: AskFacts, page: AskPage): List<String> =
+        (about[page].orEmpty().filter { ownData(it, f) } + starters(f)).distinct().take(MAX)
 
     fun starters(f: AskFacts): List<String> = buildList {
         if (f.hasPositions) { add(OPEN_PNL); add(EXIT) }
@@ -67,6 +74,13 @@ object AskSuggestions {
     const val VALUATION = "Is the valuation stretched (P/E)?"
     const val FALLS = "What is HAL's deepest drawdown in its history?"
     const val BETA = "What is HAL's beta and correlation to Nifty?"
+
+    private val about: Map<AskPage, List<String>> = mapOf(
+        AskPage.TODAY to listOf(RECOVERY, OPEN_PNL, EXIT, NEWS),
+        AskPage.POSITION to listOf(OPEN_PNL, EXIT, BREAKEVEN, FALL_5, HEDGE, PLANS),
+        AskPage.MARKET to listOf(OUTLOOK, TECHNICALS, LEVELS, CHAIN, NEWS, BETA),
+        AskPage.JOURNAL to listOf(RECOVERY, PLANS, OPEN_PNL),
+    )
 
     private val next: Map<Topic, List<String>> = mapOf(
         Topic.PRICE to listOf(TECHNICALS, OUTLOOK, OPEN_PNL),

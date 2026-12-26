@@ -24,6 +24,7 @@ class AskRepository(
 ) {
     fun conversation(id: Long) = db.chat().observeConversation(id)
     fun conversationIds() = db.chat().observeConversationIds()
+    fun pastChats() = db.chat().observePastChats()
     suspend fun delete(id: Long) = db.chat().deleteConversation(id)
     suspend fun deleteAll() = db.chat().deleteAll()
 

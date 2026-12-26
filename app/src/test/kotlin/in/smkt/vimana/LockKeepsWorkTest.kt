@@ -42,6 +42,8 @@ import `in`.smkt.vimana.ui.common.rememberCsvPicker
 import `in`.smkt.vimana.ui.lock.AppLock
 import `in`.smkt.vimana.ui.lock.LockGate
 import `in`.smkt.vimana.ui.portfolio.PlanForm
+import `in`.smkt.vimana.ui.portfolio.JournalPage
+import `in`.smkt.vimana.ui.portfolio.JournalPageScreen
 import `in`.smkt.vimana.ui.portfolio.PortfolioScreen
 import `in`.smkt.vimana.ui.portfolio.PositionTool
 import `in`.smkt.vimana.ui.portfolio.PositionToolScreen
@@ -120,6 +122,18 @@ class LockKeepsWorkTest {
     private fun scrollTo(text: String) = rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true))
 
     private fun portfolio() {
+        seedTrades()
+        show { PortfolioScreen(vimanaViewModelFactory(container)) }
+        waitFor("Open P&L")
+    }
+
+    private fun everyTrade() {
+        seedTrades()
+        show { JournalPageScreen(vimanaViewModelFactory(container), JournalPage.TRADES) }
+        waitFor("Trade history")
+    }
+
+    private fun seedTrades() {
         runBlocking {
             val errors = container.portfolio.import("""
                 date,type,expiry,strike,side,quantity,price,lot_size
@@ -131,8 +145,6 @@ class LockKeepsWorkTest {
                 QuoteEntity("HAL:FUTURE:$it", 480520, null, null, null, null, "test", System.currentTimeMillis())
             })
         }
-        show { PortfolioScreen(vimanaViewModelFactory(container)) }
-        waitFor("Open P&L")
     }
 
     /** Types into the first field called [field], goes away, and expects the same form with the same text. */
@@ -149,8 +161,7 @@ class LockKeepsWorkTest {
     }
 
     @Test fun editTradeForm() {
-        portfolio()
-        tap("Journal"); scrollTo("Trade history")
+        everyTrade()
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Add historical P&L"))
         rule.onAllNodes(hasText("Show") and hasClickAction()).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         waitFor("Void")
@@ -159,8 +170,7 @@ class LockKeepsWorkTest {
     }
 
     @Test fun voidTradeForm() {
-        portfolio()
-        tap("Journal"); scrollTo("Add historical P&L")
+        everyTrade()
         rule.onAllNodes(hasText("Show") and hasClickAction()).let { it[it.fetchSemanticsNodes().size - 1] }.performClick()
         waitFor("Void")
         tap("Void")

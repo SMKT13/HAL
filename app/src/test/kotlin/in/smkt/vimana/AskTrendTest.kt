@@ -9,7 +9,7 @@ import `in`.smkt.vimana.core.analysis.DayBar
 import `in`.smkt.vimana.core.ask.Topic
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.data.ask.AskContext
-import `in`.smkt.vimana.ui.plan.TodayTrendCard
+import `in`.smkt.vimana.ui.plan.TrendRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -38,13 +38,12 @@ class AskTrendTest {
         assertNull("too few closes", AskContext.trend(down.take(50), null))
     }
 
-    @Test fun todayShowsTheSignalAndOpensPortfolio() {
+    @Test fun todayShowsTheSignalAndOpensIt() {
         var opened = false
         val s = TrendSignal.of(down, TrendSignal.Exposure.LONG)!!
-        rule.setContent { MaterialTheme { Column { TodayTrendCard(s) { opened = true } } } }
-        rule.onNodeWithText("Exit signal: HAL's trend turned down").assertExists()
-        rule.onNodeWithText("Exit").assertExists()
-        rule.onNodeWithText("Open in Position ›").performClick()
+        rule.setContent { MaterialTheme { Column { TrendRow(s) { opened = true } } } }
+        rule.onNodeWithText("The 20-day average closed below the 50-day.").assertExists()
+        rule.onNodeWithText("Trend rule: exit").performClick()
         assertTrue(opened)
     }
 }

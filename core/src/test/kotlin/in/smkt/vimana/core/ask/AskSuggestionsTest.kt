@@ -37,4 +37,17 @@ class AskSuggestionsTest {
         assertTrue(f.none { AskEngine.needsPrivateData(AskEngine.topicsFor(it, AskMode.STANDARD)) }, "$f")
         assertTrue(f.isNotEmpty())
     }
+
+    @Test fun `questions about the open screen come first and never about data you do not have`() {
+        assertEquals(AskSuggestions.OUTLOOK, AskSuggestions.starters(all, AskPage.MARKET).first())
+        assertEquals(OPEN_PNL, AskSuggestions.starters(all, AskPage.POSITION).first())
+        assertEquals(AskSuggestions.starters(all), AskSuggestions.starters(all, AskPage.OTHER))
+        val none = AskPage.entries.flatMap { AskSuggestions.starters(AskFacts(), it) }
+        assertTrue(none.none { it in listOf(OPEN_PNL, AskSuggestions.EXIT, AskSuggestions.HEDGE, AskSuggestions.RECOVERY, AskSuggestions.PLANS, AskSuggestions.CHAIN) })
+        AskPage.entries.forEach { p ->
+            val s = AskSuggestions.starters(all, p)
+            assertEquals(s.distinct(), s)
+            assertTrue(s.size <= AskSuggestions.MAX)
+        }
+    }
 }

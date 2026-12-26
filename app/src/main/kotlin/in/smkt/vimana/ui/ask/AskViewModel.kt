@@ -20,6 +20,7 @@ import `in`.smkt.vimana.data.ask.AskContext
 import `in`.smkt.vimana.data.ask.AskOutcome
 import `in`.smkt.vimana.data.ask.ShareChoice
 import `in`.smkt.vimana.data.db.ChatMessageEntity
+import `in`.smkt.vimana.data.db.PastChat
 import `in`.smkt.vimana.ui.analysis.analysisStateFlow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -31,13 +32,22 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
     data class Pending(val question: String, val mode: AskMode, val topics: List<Topic>)
 
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    private val conversationId = MutableStateFlow<Long?>(null)
     val mode = MutableStateFlow(AskMode.STANDARD)
     val busy = MutableStateFlow(false)
     val pending = MutableStateFlow<Pending?>(null)
-    /** Question handed over from the Plan tab, shown in the input box; take it once. */
+    /** What is typed but not sent, kept while you go back to another screen. */
+    val typed = MutableStateFlow("")
+    /** Earlier chats kept on the phone, newest first. */
+    val pastChats: StateFlow<List<PastChat>> = c.ask.pastChats().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val openChat: StateFlow<Long?> get() = conversationId
+    /** Shows an earlier chat again; the next question continues it. */
+    fun openPast(id: Long) { if (!busy.value) conversationId.value = id }
+
+    /** Question handed over from another screen, shown in the input box; take it once. */
     val prefill: StateFlow<String?> = c.askPrefill
+    fun prefill(question: String) { c.askPrefill.value = question }
     fun consumePrefill() { c.askPrefill.value = null }
-    private val conversationId = MutableStateFlow<Long?>(null)
 
     private val analysis = analysisStateFlow(c.database, kotlinx.coroutines.flow.flowOf(ChartRange.M3), newsLabels = c.news.labels)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)

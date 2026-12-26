@@ -122,9 +122,9 @@ class TrendCardTest {
         val old = `in`.smkt.vimana.ui.portfolio.trendOf(b, Exposure.LONG, LocalDate.of(2026, 5, 6), emptyMap())!!
         assertTrue(TrendView.headline(old), TrendView.headline(old).startsWith("Out of date: the last daily price is from 30 Apr"))
         assertEquals("No size: HAL's daily prices are out of date.", TrendView.size(old, null, capitalSet = true))
-        rule.setContent { MaterialTheme { Column { `in`.smkt.vimana.ui.plan.TodayTrendCard(old) {} } } }
-        rule.onNodeWithText("Out of date").assertExists()
-        rule.onNodeWithText("Daily close of 30 Apr", substring = true).assertExists()
+        rule.setContent { MaterialTheme { Column { `in`.smkt.vimana.ui.plan.TrendRow(old) {} } } }
+        rule.onNodeWithText("Trend rule: out of date").assertExists()
+        rule.onNodeWithText("the last daily price is from 30 Apr", substring = true).assertExists()
     }
 
     @Test fun theBackgroundBackupRunsOnlyWhenHalsDailyPricesAreMissing() {
