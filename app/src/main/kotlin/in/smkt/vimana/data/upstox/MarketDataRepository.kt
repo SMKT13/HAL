@@ -58,6 +58,8 @@ class MarketDataRepository(
     private val db: VimanaDatabase,
     private val client: UpstoxClient,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) },
+    /** True while this year's holidays are not stored: they are then loaded on a background refresh too. */
+    private val needsHolidays: suspend () -> Boolean = { false },
     /** Receives NSE F&O trading holidays when they are fetched. */
     private val onHolidays: suspend (Map<LocalDate, String>) -> Unit = {},
 ) {
@@ -189,20 +191,20 @@ class MarketDataRepository(
         // Its own part, stored first: before 09:15 the intraday call below can fail, and that must not
         // stop the daily bars from being saved (it did, so no pre-market idea could be worked out).
         part("Signal daily") {
-            val near = nearest(r)
-            val inst = futInstruments.getValue(near.instrumentKey)
             val today = LocalDate.now(IST)
-            store(inst.key, "1d", candles(near.instrumentKey, "days", 1, today.minusDays(SIGNAL_DAILY_DAYS), today), now)
+            for (f in signalFutures(r, today)) {
+                store(futInstruments.getValue(f.instrumentKey).key, "1d", candles(f.instrumentKey, "days", 1, today.minusDays(SIGNAL_DAILY_DAYS), today), now)
+            }
         }
 
         part("Signal candles") {
             // One-minute bars of the nearest future, used only to score v3 signals.
-            val near = nearest(r)
-            val inst = futInstruments.getValue(near.instrumentKey)
             val today = LocalDate.now(IST)
-            val hist = candles(near.instrumentKey, "minutes", 1, today.minusDays(5), today)
-            val live = UpstoxParser.candles(client.get("/v3/historical-candle/intraday/${enc(near.instrumentKey)}/minutes/1"))
-            store(inst.key, "1m", (hist + live).distinctBy { it.time }, now)
+            for (f in signalFutures(r, today)) {
+                val hist = candles(f.instrumentKey, "minutes", 1, today.minusDays(5), today)
+                val live = UpstoxParser.candles(client.get("/v3/historical-candle/intraday/${enc(f.instrumentKey)}/minutes/1"))
+                store(futInstruments.getValue(f.instrumentKey).key, "1m", (hist + live).distinctBy { it.time }, now)
+            }
             // Bought-option signals still open are valued on the option's own one-minute bars.
             val openOptions = db.signals().all().filter { it.lockedAtMillis == null && it.levelSide != null }
                 .map { Instrument(it.underlying, InstrumentType.valueOf(it.instrumentType), it.expiryEpochDay?.let(LocalDate::ofEpochDay),
@@ -218,6 +220,13 @@ class MarketDataRepository(
         part("NIFTY daily") {
             val today = LocalDate.now(IST)
             store(MarketKeys.NIFTY_50, "1d", candles(NIFTY, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
+        }
+
+        if (includeSlow || needsHolidays()) {
+            part("Holidays") {
+                val h = UpstoxParser.holidays(client.get("/v2/market/holidays"))
+                if (h.isNotEmpty()) onHolidays(h)
+            }
         }
 
         if (includeSlow) {
@@ -243,10 +252,6 @@ class MarketDataRepository(
                     if (k > 0 && db.market().countCandles(inst.key, "1m", fromMs, toMs) > MIN_STORED_BARS) continue
                     store(inst.key, "1m", candles(near.instrumentKey, "minutes", 1, from, to), now)
                 }
-            }
-            part("Holidays") {
-                val h = UpstoxParser.holidays(client.get("/v2/market/holidays"))
-                if (h.isNotEmpty()) onHolidays(h)
             }
             part("Fundamentals") {
                 val isin = r.isin ?: throw UpstoxException("No ISIN for HAL")
@@ -292,6 +297,10 @@ class MarketDataRepository(
     }
 
     private fun nearest(r: Resolved) = r.futures.firstOrNull() ?: throw UpstoxException("No HAL future found")
+
+    /** The nearest future; on its expiry day the next one too, because the post-market idea is for tomorrow. */
+    private fun signalFutures(r: Resolved, today: LocalDate) =
+        listOf(nearest(r)) + r.futures.drop(1).take(1).filter { nearest(r).expiry == today }
 
     /**
      * One-minute bars of HAL cash shares for the backtest lab's spot proxy (180D, 1Y), fetched a month

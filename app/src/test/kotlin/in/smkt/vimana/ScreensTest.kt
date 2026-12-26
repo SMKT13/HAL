@@ -212,6 +212,7 @@ class ScreensTest {
         list.performScrollToNode(hasText("Undo this import"))
         rule.onNodeWithText("Undo this import").performClick()
         waitForText("Undo this import?")
+        rule.onNodeWithText("closed one of these positions by hand", substring = true).assertExists()
         rule.onNodeWithText("Undo import").performClick()
         val left = runBlocking { withTimeout(5_000) { container.portfolio.state.first { it.transactions.size == 2 } } }
         assertEquals(2, left.transactions.size) // the setup's own positions stay

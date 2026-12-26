@@ -73,7 +73,6 @@ internal fun FuturesCards(quotes: Map<String, QuoteEntity>, lotSize: Int?, onTra
     }
 }
 
-/** Full chain for one expiry: calls left, strike centre (ATM highlighted), puts right. Tap a row to prefill a CE or PE leg. */
 /** The Track dialog for a prefill. */
 @Composable
 internal fun PrefillDialog(p: Prefill, onDismiss: () -> Unit, onSave: (TransactionDraft) -> List<String>) {

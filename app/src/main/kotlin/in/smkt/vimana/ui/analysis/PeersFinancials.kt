@@ -167,10 +167,6 @@ internal fun FinancialsCard(fundamentals: List<FundamentalEntity>) {
     }
 }
 
-/**
- * Desk table of every metric for the latest [FIN_COLUMNS] periods, newest on the right. Tap a row to chart that metric.
- * A value Upstox did not give shows a dash; EPS is annual only.
- */
 private fun note(m: FinMetric) = when (m) {
     FinMetric.MARGIN -> "Operating margin = operating profit ÷ revenue × 100, worked out by the app for each period."
     FinMetric.OPERATING -> "Operating profit as Upstox reports it. Upstox gives no separate EBITDA figure, so EBITDA is Unavailable."

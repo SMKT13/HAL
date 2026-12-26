@@ -157,7 +157,7 @@ object SignalScorer {
         barMinutes: Int = 1,
         /**
          * The time scoring happens. Once its date is after the contract's expiry, an open trade closes at the
-         * last bar on or before expiry: an expired contract never gets later bars to show that. Null in replays.
+         * last bar on or before expiry and one never entered expires: an expired contract never gets later bars to show that. Null in replays.
          */
         asOf: Instant? = null,
     ): Outcome {
@@ -236,7 +236,7 @@ object SignalScorer {
                 break
             }
         }
-        if (entryBar == null) return if (entryOver) Outcome.Expired else Outcome.Waiting
+        if (entryBar == null) return if (entryOver || expired) Outcome.Expired else Outcome.Waiting
         val tick = s.rules.tick.value
         fun beyond(c: Candle, level: Long) = if (long) rp(c.high) >= level + tick else rp(c.low) <= level - tick
         var stop = s.stop.value

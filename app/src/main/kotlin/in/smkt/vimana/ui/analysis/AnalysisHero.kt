@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.analysis.RangePosition
+import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.IndianFormat
@@ -52,10 +53,12 @@ internal fun PriceHero(a: AnalysisState, live: LiveFeed.Status, connected: Boole
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Hindustan Aeronautics", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            val now = ZonedDateTime.now(IST)
             val session = feedMarketStatus?.let { MarketClock.fromFeed(it) }
-                ?: MarketClock.session(ZonedDateTime.now(IST), holidays).label
+                ?: MarketClock.session(now, holidays).label
             val open = session.startsWith("Open", ignoreCase = true)
-            val byClock = if (feedMarketStatus != null) "" else ", by the clock" + if (holidays == null) ", holidays not known" else ""
+            val unsure = if (MarketCalendar.holidaysKnown(now.toLocalDate(), holidays)) "" else ", holidays not known"
+            val byClock = if (feedMarketStatus != null) "" else ", by the clock$unsure"
             Pill(
                 (if (connected && live.state == LiveFeed.State.LIVE) "● Live · " else "") + session,
                 if (open) colors.gain else MaterialTheme.colorScheme.onSurfaceVariant,
