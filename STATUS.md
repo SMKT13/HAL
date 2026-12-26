@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.20.0 (versionCode 82) |
+| Version | 1.20.1 (versionCode 83) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-26, 1.20.1 (fixes from the end-to-end review: Manage sheet scrolls, holidays load by themselves, phone alerts shown as they are stored, post-market idea on expiry day, live feed reconnects at once, four small ones): `:core:test` 401 passed; `:app:testDebugUnitTest` 373 run with `-Pscreenshots=true`, 0 skipped, 0 failures; the 10 new tests and the added undo-text check failed before the fixes; `detekt` passes; `:app:lintRelease` 0 errors, 7 warnings, the same as 1.20.0; release APK versionCode 83 signed with the existing key, v2 and v3 verified, zipaligned. Not checked on a phone.
 - 2026-12-26, 1.20.0 (CSV import checked before saving and undoable, Year by year, full trade list): `:core:test` 399 passed (new ImportCheckTest 11, financial years); `:app:testDebugUnitTest` 365 run with `-Pscreenshots=true`, 0 skipped, 0 failures (new ImportRepositoryTest 9: nothing saved by the preview, lifetime loss included or not, undo restores trades and loss, stale preview refused, undo after a backup restore; ImportPreviewPageTest 5; the check page survives the app lock; 262 entries over three financial years listed and undone from the screen); `detekt` passes; `:app:lintRelease` 0 errors, 7 warnings, none in new code; release APK versionCode 82 signed with the existing key, v2 and v3 verified, zipaligned. Import check, Year by year and Every trade checked by eye at 320dp or 393dp. Not checked on a phone.
 - 2026-12-26, 1.18.0 (your levels on Market's chart, short Settings list; layout step 3 of 3; display only): `:core:test` 381 passed; `:app:testDebugUnitTest` 342 run with `-Pscreenshots=true`, 0 skipped, 0 failures (new: which levels fit a chart, their names and label placing, every page under Market and Settings opens); `detekt` passes with two fewer baseline entries; `:app:lintRelease` 0 errors, 3 warnings; release APK versionCode 80 signed with the existing key, v2 and v3 verified, zipaligned. Market, its pages and Settings checked by eye at 320dp or 393dp. Not checked on a phone.
 - 2026-12-26, 1.17.0 (Today on one screen, Journal tab, Ask button; layout step 2 of 3; display only): `:core:test` 378 passed; `:app:testDebugUnitTest` 336 run with `-Pscreenshots=true`, 0 skipped, 0 failures (new: tagging from Journal, Ask from every screen keeping the draft, reopening a past chat, no loss limit named when there is none); `detekt` passes; `:app:lintRelease` 0 errors, 3 warnings; release APK versionCode 79 signed with the existing key, v2 and v3 verified, zipaligned. Today, Recovery, Journal and Ask checked by eye at 320dp or 393dp. Not checked on a phone.
@@ -78,6 +79,7 @@ Single authoritative status. Updated after each increment.
 - 2026-12-11: 0.2.1 release APK installed on Poco X4 Pro (HyperOS) via File Manager. Launches without crashing, all tabs and Settings open, AMOLED theme switches. Opening Portfolio opens the SQLCipher database, so encryption + Keystore key work on device (owner-reported).
 - 2026-12-11: 0.5.1 Gemini key saved and Ask Vimana answers with Gemini (owner-reported).
 - 2026-12-11: 0.4.0 connected to the real Upstox API with the owner's Analytics token; refresh works (owner-reported).
+- 2026-12-26: 1.20.0 imported a long trade history on the phone (owner-reported). 2026-12-24: the app lock opens with a fingerprint (owner-reported).
 - Install note: Xiaomi installer fails when the APK is opened straight from a chat app; save to Downloads first.
 
 ## Not yet verified
@@ -92,7 +94,8 @@ Single authoritative status. Updated after each increment.
 - 1.2.0 Journal (P&L calendar, trade tags) and the v11→v12 upgrade on the phone (covered by an automated migration test).
 - 1.3.0 Payoff screen and what-if sliders.
 - 1.4.0 Ask suggestions and follow-ups; folding Market cards.
-- 1.20.0 on the phone: importing a long trade history, its check page and undo.
+- 1.20.1 on the phone. The feed reconnect was tested against a mock server, and the change of year with controlled dates.
+- 1.20.0 on the phone: undoing an import.
 - 1.19.0 on the phone: the new logo, and the home screen widget (placing it, resizing, the day's line, updates on HyperOS). Pictures only so far, with sample prices.
 - 1.6.0 Motion (rolling figures, ring fill, detail screen slides).
 - 1.6.2 label rows on the phone (checked by layout tests at 320, 393 and 600dp and by screenshots).

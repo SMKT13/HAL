@@ -39,7 +39,7 @@ data class CalendarView(
     /** Start of the next briefing window on a trading day, after now. */
     val nextWindow: BriefingWindow?,
     val nextWindowAt: ZonedDateTime?,
-    /** False when the holiday list is not loaded: weekends are still known, holidays are not. */
+    /** False when this year's holiday list is not loaded: weekends are still known, holidays are not. */
     val holidaysKnown: Boolean,
 )
 
@@ -56,6 +56,13 @@ object MarketCalendar {
 
     fun isTradingDay(d: LocalDate, holidays: Map<LocalDate, String>?): Boolean =
         d.dayOfWeek != DayOfWeek.SATURDAY && d.dayOfWeek != DayOfWeek.SUNDAY && (holidays == null || d !in holidays)
+
+    /**
+     * Whether [holidays] says anything about [d]'s year. Upstox lists the current year only, so from 1 January until the
+     * new list is loaded a weekday may be a holiday the app does not know of.
+     */
+    fun holidaysKnown(d: LocalDate, holidays: Map<LocalDate, String>?): Boolean =
+        holidays != null && holidays.keys.any { it.year == d.year }
 
     fun view(now: ZonedDateTime, holidays: Map<LocalDate, String>?): CalendarView {
         val d = now.toLocalDate()
@@ -76,7 +83,7 @@ object MarketCalendar {
             caution = if (trading) Caution.entries.firstOrNull { it.contains(t) } else null,
             nextWindow = next?.first,
             nextWindowAt = next?.second,
-            holidaysKnown = holidays != null,
+            holidaysKnown = holidaysKnown(d, holidays),
         )
     }
 
@@ -101,12 +108,12 @@ object MarketCalendar {
     }
 
     /**
-     * True when daily prices ending [lastBar] miss a session finished before [today]. Without the holiday list one missing
-     * weekday is allowed, because it may have been a holiday.
+     * True when daily prices ending [lastBar] miss a session finished before [today]. Without that year's holiday list one
+     * missing weekday is allowed, because it may have been a holiday.
      */
     fun dailyIsStale(lastBar: LocalDate, today: LocalDate, holidays: Map<LocalDate, String>?): Boolean {
         val last = previousTradingDay(today, holidays)
-        return lastBar.isBefore(if (holidays == null) previousTradingDay(last, null) else last)
+        return lastBar.isBefore(if (holidaysKnown(last, holidays)) last else previousTradingDay(last, holidays))
     }
 
     /**

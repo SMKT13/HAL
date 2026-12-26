@@ -107,6 +107,8 @@ class LiveFeed(
                 webSocket.send(FeedDecoder.subscribe(UUID.randomUUID().toString(), keyMap.keys.toList()).toByteString())
             }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) { events.trySend(bytes.toByteArray()) }
+            // Upstox is ending the feed: reconnect now. OkHttp calls onClosed only after our own close, sent below.
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { events.trySend("closed ($code)") }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { events.trySend("closed ($code)") }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 events.trySend(if (response?.code == 401 || response?.code == 403) "rejected (${response.code})" else t.javaClass.simpleName)

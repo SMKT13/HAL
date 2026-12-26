@@ -67,6 +67,3 @@ internal fun SignalTakeEntity.toCore() = YourTrade(
     signalId, Instant.ofEpochMilli(entryTimeMillis), Paise(entryPaise), quantity,
     exitTimeMillis?.let(Instant::ofEpochMilli), exitPaise?.let(::Paise), Paise(chargesPaise),
 )
-
-
-/** Briefing inputs from stored data only. Sample trades are not counted as open positions. */

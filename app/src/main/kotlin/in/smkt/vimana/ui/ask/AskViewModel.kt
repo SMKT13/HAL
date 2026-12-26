@@ -111,7 +111,12 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
         val p = pending.value ?: return
         send(p.question, choice, p.mode)
     }
-    fun dismissConsent() { pending.value = null }
+
+    /** Closed without choosing: nothing is sent, and the question goes back into the input box unless something new is typed. */
+    fun dismissConsent() {
+        pending.value?.let { if (typed.value.isBlank()) prefill(it.question) }
+        pending.value = null
+    }
 
     fun newChat() = viewModelScope.launch {
         if (!settings.value.keepChatHistory) conversationId.value?.let { c.ask.delete(it) }

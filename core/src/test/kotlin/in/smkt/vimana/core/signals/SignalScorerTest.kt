@@ -81,6 +81,13 @@ class SignalScorerTest {
         assertEquals(at(exp, 15, 29), o.exitTime)
     }
 
+    /** Review 2026-12-26: an idea never entered before its contract ended waited for good and blocked every later one. */
+    @Test fun ideaStillWaitingWhenItsContractEndsExpires() {
+        val exp = LocalDate.of(2026, 12, 29)
+        assertIs<Outcome.Waiting>(SignalScorer.score(long(), emptyList(), asOf = at(exp, 16, 0)))
+        assertIs<Outcome.Expired>(SignalScorer.score(long(), emptyList(), asOf = at(exp.plusDays(1), 8, 0)))
+    }
+
     @Test fun touchingT1WithoutPassingDoesNotTrail() {
         val c = session(day, 5005.0, mapOf(bar(day, 20, 5005.0, 5060.0, 5005.0, 5050.0), bar(day, 50, 5050.0, 5050.0, 5040.0, 5045.0)))
         assertIs<Outcome.Live>(SignalScorer.score(long(), c))

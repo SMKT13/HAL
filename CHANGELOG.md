@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.20.1 (2026-12-26): fixes from the end-to-end review
+- The Manage sheet of a holding scrolls, so "Remove position" and every trade's Edit can be reached however many trades there are.
+- The holiday list loads by itself when this year's is missing. Before, only a manual refresh loaded it, so from 1 January the app would have used the old year's list: 26 January would have counted as a trading day, and the trend rule would have read as out of date the day after. Until the new list is there, Market says that holidays are not known and one missing day is allowed.
+- An alert appears on the phone as soon as it is stored. Before, leaving the app during a check could leave it in the app's list only.
+- After the close on expiry day, the post-market idea is for the next contract, and an idea never entered before its contract ends now expires. Before, it waited for good and blocked later ideas (extra tools only).
+- When Upstox closes the live price connection, the app reconnects within seconds instead of showing Live without new prices for about 40 seconds.
+- Closing "Share your portfolio with Gemini?" without choosing puts your question back in the box.
+- "Undo this import" says what happens if you closed an imported position by hand.
+- The widget leaves out the line from 09:00 to the open instead of ending the last session's line at a pre-open price.
+- No change to stored data or the database version.
+
 ## 1.20.0 (2026-12-26): check a trade history before importing it, and undo it
 - Importing a CSV now opens a check page first: how many trades, their dates, the result before and after charges, and any rows that can't be read. Nothing is saved until you tap Import.
 - If the file has a contract you already have trades on, the page asks what to do: keep yours, use the file's, or add both. It keeps yours when they look like the same trades, so nothing counts twice.

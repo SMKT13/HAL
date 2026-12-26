@@ -142,7 +142,8 @@ private fun UndoImportDialog(i: ImportBatch, onDismiss: () -> Unit, onConfirm: (
     title = { Text("Undo this import?") },
     text = {
         Text("This removes the ${i.trades} entries imported ${importedOn(i)}, with any corrections and tags you made to them. Trades of yours it " +
-            "replaced come back, and so does your earlier lifetime loss figure unless you changed it since. Other trades stay as they are.")
+            "replaced come back, and so does your earlier lifetime loss figure unless you changed it since. Other trades stay as they are, so if " +
+            "you closed one of these positions by hand, that closing trade is left on its own and shows as a new position until you remove it.")
     },
     confirmButton = { TextButton(onClick = onConfirm) { Text("Undo import", color = MaterialTheme.colorScheme.error) } },
     dismissButton = { TextButton(onClick = onDismiss) { Text("Keep it") } },
