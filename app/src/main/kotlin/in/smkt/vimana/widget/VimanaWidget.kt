@@ -6,17 +6,21 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
 import `in`.smkt.vimana.MainActivity
 import `in`.smkt.vimana.R
 import `in`.smkt.vimana.AppContainer
 import `in`.smkt.vimana.VimanaApp
+import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.widget.Move
+import `in`.smkt.vimana.core.widget.WidgetChart
 import `in`.smkt.vimana.core.widget.WidgetText
 import `in`.smkt.vimana.core.widget.WidgetTexts
+import `in`.smkt.vimana.data.db.toCore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,12 +33,19 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
- * Home screen widget: HAL price, the day's change and when it was stored. Your P&L and loss left are added
- * only when turned on in Settings. Read only; it shows what the app last stored and never fetches on its own.
+ * Home screen widget: HAL price, the day's change, when it was stored and the session's price line. Made narrow, the
+ * line moves under the price. Your P&L and loss left are added only when turned on in Settings.
+ * Read only; it shows what the app last stored and never fetches on its own.
  * The app updates it after each refresh.
  */
 class VimanaWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = redraw(context, manager, ids)
+
+    /** Resized: the line is drawn to fit, so it needs a redraw. */
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) =
+        redraw(context, manager, intArrayOf(id))
+
+    private fun redraw(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val pending = goAsync()
         scope.launch {
             try { push(context, manager, ids) } finally { pending.finish() }
@@ -72,8 +83,8 @@ class VimanaWidget : AppWidgetProvider() {
 
         private suspend fun push(context: Context, manager: AppWidgetManager, ids: IntArray, c: AppContainer = container(context)) =
             pushLock.withLock {
-                val views = render(context, safeText(c))
-                ids.forEach { manager.updateAppWidget(it, views) }
+                val text = safeText(c)
+                ids.forEach { manager.updateAppWidget(it, render(context, text, WidgetSize.of(manager.getAppWidgetOptions(it)))) }
             }
 
         /**
@@ -94,39 +105,56 @@ class VimanaWidget : AppWidgetProvider() {
             val s = c.settings.settings.first()
             val q = c.database.market().observeQuotes().first().firstOrNull { it.instrumentKey == MarketKeys.SPOT }
             val p = if (s.widgetShowsMine) c.portfolio.state.first() else null
+            val asOf = q?.let { Instant.ofEpochMilli(it.asOfMillis).atZone(IST) }
+            val chart = if (q == null || asOf == null) null else {
+                val session = MarketCalendar.sessionOf(asOf, s.holidays)
+                val bars = c.database.market().candles(MarketKeys.SPOT, "5m")
+                WidgetChart.of(bars.map { it.toCore() }, session, Paise(q.lastPaise).rupees, asOf, q.previousClosePaise?.let { Paise(it).rupees })
+            }
             return WidgetTexts.build(
                 last = q?.let { Paise(it.lastPaise) },
                 previousClose = q?.previousClosePaise?.let { Paise(it) },
-                asOf = q?.let { Instant.ofEpochMilli(it.asOfMillis).atZone(IST) },
+                asOf = asOf,
                 now = now,
                 showMine = s.widgetShowsMine,
                 todayPnl = p?.summary?.todayPnl?.takeIf { p.summary.valuations.isNotEmpty() },
                 lossLeft = p?.lossRecovery?.remainingRealised,
                 pnlDay = p?.pnlDay,
+                chart = chart,
             )
         }
 
-        fun render(context: Context, t: WidgetText): RemoteViews = RemoteViews(context.packageName, R.layout.widget_vimana).apply {
-            setTextViewText(R.id.widget_price, t.price)
-            setTextViewText(R.id.widget_change, t.change)
-            setTextColor(R.id.widget_change, context.getColor(
+        fun render(context: Context, t: WidgetText, size: WidgetSize = WidgetSize.DEFAULT): RemoteViews = RemoteViews(
+            context.packageName, if (size.narrow) R.layout.widget_vimana_small else R.layout.widget_vimana,
+        ).apply {
+            val color = context.getColor(
                 when (t.move) {
                     Move.UP -> R.color.widget_gain
                     Move.DOWN -> R.color.widget_loss
                     Move.FLAT, Move.UNKNOWN -> R.color.widget_muted
                 },
-            ))
+            )
+            setTextViewText(R.id.widget_price, t.price)
+            setTextViewText(R.id.widget_change, t.change)
+            setTextColor(R.id.widget_change, color)
             setTextViewText(R.id.widget_time, t.asOf)
-            if (t.mine != null) {
-                setTextViewText(R.id.widget_mine, t.mine)
-                setViewVisibility(R.id.widget_mine, View.VISIBLE)
-            } else {
-                setViewVisibility(R.id.widget_mine, View.GONE)
-            }
+            // Your figures take the place of the day's range, or of the line when the widget is narrow.
+            val font = context.resources.configuration.fontScale
+            val mine = t.mine?.takeIf { size.fits(lines = 2, font) }
+            showText(R.id.widget_mine, mine)
+            if (!size.narrow) showText(R.id.widget_day, t.day?.takeIf { mine == null && size.fits(lines = 1, font) })
+            val image = t.chart?.takeIf { !size.narrow || mine == null }?.let { WidgetChartImage.draw(context, it, size, color) }
+            image?.let { setImageViewBitmap(R.id.widget_chart, it) }
+            setViewVisibility(R.id.widget_chart, if (image == null) View.GONE else View.VISIBLE)
             setContentDescription(R.id.widget_root, t.description)
             val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             setOnClickPendingIntent(R.id.widget_root,
                 PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        }
+
+        private fun RemoteViews.showText(id: Int, text: String?) {
+            text?.let { setTextViewText(id, it) }
+            setViewVisibility(id, if (text == null) View.GONE else View.VISIBLE)
         }
     }
 }

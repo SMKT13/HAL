@@ -241,27 +241,53 @@ class ScreenshotTest {
     @Test fun widget() {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
-        val ist = ZoneId.of("Asia/Kolkata")
-        val now = java.time.ZonedDateTime.now(ist)
-        val texts = listOf(
-            `in`.smkt.vimana.core.widget.WidgetTexts.build(Paise.of("4980.35"), Paise.of("4900"), now, now, false, null, null),
-            `in`.smkt.vimana.core.widget.WidgetTexts.build(Paise.of("4812.10"), Paise.of("4900"), now, now, true,
-                Paise.of("-12500"), Paise.of("159740")),
-        )
+        val at = java.time.LocalDate.of(2026, 12, 24).atTime(13, 40).atZone(ZoneId.of("Asia/Kolkata"))
+        fun text(last: Double, previous: Double, mine: Boolean, open: Double): `in`.smkt.vimana.core.widget.WidgetText {
+            var p = open
+            val wobble = kotlin.random.Random(7) // sample prices, the same on every run
+            val bars = (0 until 53).map { i ->
+                val from = p
+                p += (last - p) / (53 - i) + (wobble.nextDouble() - 0.5) * 14
+                `in`.smkt.vimana.core.market.Candle(at.toLocalDate().atTime(9, 15).plusMinutes(i * 5L).atZone(at.zone).toInstant(),
+                    from, maxOf(from, p) + 1, minOf(from, p) - 1, p, 10)
+            }
+            val chart = `in`.smkt.vimana.core.widget.WidgetChart.of(bars, at.toLocalDate(), last, at, previous)
+            return `in`.smkt.vimana.core.widget.WidgetTexts.build(Paise.ofRupees(last), Paise.ofRupees(previous), at, at, mine,
+                Paise.of("-12500"), Paise.of("159740"), chart = chart)
+        }
         val dm = app.resources.displayMetrics
-        val w = (340 * dm.density).toInt(); val h = (150 * dm.density).toInt(); val gap = (16 * dm.density).toInt()
-        val out = Bitmap.createBitmap(w + 2 * gap, texts.size * (h + gap) + gap, Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(out)
-        canvas.drawColor(android.graphics.Color.rgb(0x2B, 0x3A, 0x55)) // stands in for a wallpaper
-        texts.forEachIndexed { i, t ->
-            val v = `in`.smkt.vimana.widget.VimanaWidget.render(app, t).apply(app, android.widget.FrameLayout(app))
+        fun picture(t: `in`.smkt.vimana.core.widget.WidgetText, width: Int, height: Int): Bitmap {
+            val size = `in`.smkt.vimana.widget.WidgetSize(width, height)
+            val w = (width * dm.density).toInt(); val h = (height * dm.density).toInt()
+            val v = `in`.smkt.vimana.widget.VimanaWidget.render(app, t, size).apply(app, android.widget.FrameLayout(app))
             v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
             v.layout(0, 0, w, h)
-            canvas.save(); canvas.translate(gap.toFloat(), (gap + i * (h + gap)).toFloat()); v.draw(canvas); canvas.restore()
+            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
         }
         val dir = File("build/screenshots").apply { mkdirs() }
-        File(dir, "widget.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        fun save(b: Bitmap, name: String) = File(dir, name).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val up = text(4980.35, 4900.0, false, 4912.0)
+        val down = text(5678.0, 5727.25, false, 5720.0)
+        save(picture(up, 330, 160), "widget_preview.png") // res/drawable-xxhdpi/widget_preview.png is this picture
+
+        val gap = (16 * dm.density).toInt()
+        val shots = listOf(
+            listOf(picture(up, 340, 160)), listOf(picture(down, 340, 160)), listOf(picture(text(5678.0, 5727.25, true, 5720.0), 340, 160)),
+            listOf(picture(down, 162, 170), picture(text(5678.0, 5727.25, true, 5720.0), 162, 170)),
+            listOf(picture(down, 250, 110)), listOf(picture(down, 162, 100)),
+        )
+        val out = Bitmap.createBitmap((340 * dm.density).toInt() + 2 * gap, shots.sumOf { it[0].height + gap } + gap, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        canvas.drawColor(android.graphics.Color.rgb(0x2B, 0x3A, 0x55)) // stands in for a wallpaper
+        var y = gap
+        shots.forEach { row ->
+            row.fold(gap) { x, b -> canvas.drawBitmap(b, x.toFloat(), y.toFloat(), null); x + b.width + gap }
+            y += row[0].height + gap
+        }
+        save(out, "widget.png")
+        val icon = app.getDrawable(R.mipmap.ic_launcher)!!
+        save(Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888).also { icon.setBounds(0, 0, 432, 432); icon.draw(android.graphics.Canvas(it)) }, "icon.png")
     }
 
     @Test fun askDark() = render(ThemeMode.DARK, "ask-dark", "Ask")

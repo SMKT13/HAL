@@ -1,10 +1,6 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Vimana: a delta-wing aircraft climbing, leaving a rising price trail. -->
-    <path android:strokeColor="#FF4FC3F7" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M23,85 L29,79 L33,82 L39,73" />
-    <group android:pivotX="54" android:pivotY="54" android:rotation="45">
-        <path android:fillColor="#FFE8EEF6"
-            android:pathData="M54,28 L58,44 L76,66 L58,61 L58,72 L63,78 L54,76 L45,78 L50,72 L50,61 L32,66 L50,44 Z" />
-    </group>
+    <!-- Vimana: a V made of two wings, the right one climbing. Kept inside the 66dp circle that no icon shape cuts. -->
+    <path android:fillColor="#FFF1F5F9" android:pathData="M32.00,40.80 L43.20,40.80 L52.80,58.40 L52.80,76.00 Z" />
+    <path android:fillColor="#FF34D399" android:pathData="M54.80,76.00 L54.80,58.40 L76.80,31.20 Z" />
 </vector>

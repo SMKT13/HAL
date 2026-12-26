@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.19.0 (2026-12-26): new logo, and a widget with the day's chart
+- New logo: a V made of two wings, the right one climbing, in the app's own colours. A round icon no longer cuts part of it off.
+- The home screen widget shows HAL's price, the day's change, the day's range and a line of the day's prices against yesterday's close (the dashed line). Made narrow, the line moves under the price. It uses the app's current colours.
+- The line is left out when the stored prices have a gap of more than 30 minutes before the latest price, so it never draws a guess.
+- "Show my P&L on the home screen widget" works as before and is still off by default. When on, your figures take the place of the day's range, or of the line on a narrow widget. A widget too short for them leaves them out.
+- The widget list on the phone shows a picture of the widget with sample figures.
+- No change to stored data or the database version.
+
 ## 1.18.0 (2026-12-26): your levels on the chart, short Settings list (new layout, step 3 of 3)
 - Market's chart draws your own prices across it: your entry, the trend rule's warning line, the options you hold and the floor where the loss stops. They are the same prices as "Where you stand" on Position. A level too far away to fit is named under the chart instead. "Your levels" turns them off.
 - The chart's title now says what the trend rule says, and Refresh sits beside it.
