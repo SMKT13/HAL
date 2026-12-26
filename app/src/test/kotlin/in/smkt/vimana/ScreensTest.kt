@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -30,8 +31,11 @@ import `in`.smkt.vimana.data.settings.ThemeMode
 import `in`.smkt.vimana.ui.VimanaUi
 import `in`.smkt.vimana.ui.theme.VimanaTheme
 import `in`.smkt.vimana.ui.vimanaViewModelFactory
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -173,13 +177,45 @@ class ScreensTest {
         waitForText("Month by month")
         assertClickablesLabelled()
         // Everything that was on the long Journal page is one tap under the new tab.
-        for ((page, card) in listOf("Day calendar" to "P&L calendar", "What cost you most" to "all closed trades",
+        for ((page, card) in listOf("Year by year" to "No closed trades yet", "Day calendar" to "P&L calendar", "What cost you most" to "all closed trades",
             "Open profit, last 30 days" to "30-day mark-to-market", "Every trade" to "Trade history", "Trade plans" to "New plan with entry")) {
             openTool(page)
             waitForText(card)
             assertClickablesLabelled()
             back()
         }
+    }
+
+    /** A long history: every entry can be reached, one financial year at a time, and the import can be undone from the same page. */
+    @Test fun aLongHistoryIsShownByYearAndCanBeUndone() {
+        val rows = (0 until 130).flatMap { i ->
+            val day = LocalDate.of(2024, 4, 1).plusDays(i.toLong()) // 2024-25
+            listOf("$day,FUT,2024-10-31,BUY,150,${1000 + i},10,150", "$day,FUT,2024-10-31,SELL,150,${1001 + i},10,150")
+        } + listOf("2025-04-01,PE,2025-04-24,BUY,150,20,10,150", "2025-04-02,PE,2025-04-24,SELL,150,10,10,150")
+        val csv = "date,type,expiry,strike,side,quantity,price,charges,lot_size\n" +
+            rows.joinToString("\n") { it.split(",").let { c -> (c.take(3) + (if (c[1] == "PE") "4000" else "") + c.drop(3)).joinToString(",") } }
+        runBlocking { container.portfolio.import(csv) }
+        rule.onNodeWithText("Journal").performClick()
+        openTool("Year by year")
+        waitForText("131 closed trades") // all years together
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("2024-25"))
+        waitForText("+₹16,900") // 130 × (₹150 − ₹20)
+        back()
+        openTool("Every trade")
+        waitForText("Latest import")
+        // The setup's open positions are the newest year; the older ones are one tap away.
+        rule.onNodeWithText("2024-25").performClick()
+        waitForText("260 entries")
+        rule.onNodeWithText("Show").performClick()
+        val list = rule.onNode(hasScrollToIndexAction())
+        list.performScrollToNode(hasText("BUY 150 HAL FUT 31 OCT @ 1,000.00", substring = true)) // the very first entry
+        list.performScrollToNode(hasText("Undo this import"))
+        rule.onNodeWithText("Undo this import").performClick()
+        waitForText("Undo this import?")
+        rule.onNodeWithText("Undo import").performClick()
+        val left = runBlocking { withTimeout(5_000) { container.portfolio.state.first { it.transactions.size == 2 } } }
+        assertEquals(2, left.transactions.size) // the setup's own positions stay
+        waitForText("Import undone")
     }
 
     @Test fun aClosedTradeCanBeTaggedFromJournal() {

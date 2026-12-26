@@ -73,4 +73,19 @@ class JournalTest {
         assertEquals(TradeTag.FOMO, TradeTag.of("FOMO"))
         assertEquals(null, TradeTag.of("UNKNOWN"))
     }
+
+    @Test fun yearsRunFromAprilToMarchAndAddUp() {
+        fun r(d: String, type: InstrumentType, gross: String, charges: String) =
+            RealisedRow(LocalDate.parse(d), "X", 150, true, Paise.of(gross), Paise.of(charges), RealisedKind.SQUARE_OFF, 1, type)
+        val years = Journal.years(listOf(
+            r("2025-03-31", InstrumentType.FUTURE, "1000", "10"), r("2025-04-01", InstrumentType.FUTURE, "-500", "10"),
+            r("2026-03-31", InstrumentType.PUT, "200", "5"), r("2026-01-02", InstrumentType.CALL, "-50", "5"),
+            r("2025-12-01", InstrumentType.EQUITY, "70", "1"),
+        ))
+        assertEquals(listOf("2025-26", "2024-25"), years.map { it.year.label })
+        val y = years.first()
+        assertEquals(listOf("-500", "150", "70", "21", "-301").map { Paise.of(it) }, listOf(y.futures, y.options, y.shares, y.charges, y.net))
+        assertEquals(4, y.trades)
+        assertEquals("1999-00", FinancialYear.of(LocalDate.of(2000, 2, 1)).label)
+    }
 }

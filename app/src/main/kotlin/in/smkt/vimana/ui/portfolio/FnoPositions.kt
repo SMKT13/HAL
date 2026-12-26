@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.journal.FinancialYear
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.LegView
@@ -141,14 +142,15 @@ internal fun SamplesCard(p: PortfolioState, onClear: () -> Unit) {
 private val LEDGER_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)
 
 @Composable
-internal fun RealisedCard(p: PortfolioState) {
-    if (p.realised.isEmpty()) return
-    SectionCard("Realised ledger", trailing = IndianFormat.rupees(Paise(p.realised.sumOf { it.net.value }), showPaise = false, signed = true)) {
+internal fun RealisedCard(p: PortfolioState, year: FinancialYear? = null) {
+    val rows = if (year == null) p.realised else p.realised.filter { FinancialYear.of(it.date) == year }
+    if (rows.isEmpty()) return
+    SectionCard("Realised ledger", trailing = IndianFormat.rupees(Paise(rows.sumOf { it.net.value }), showPaise = false, signed = true)) {
         Note("Net = gross − charges for each closing trade, matched by your cost method in the accounting engine.")
-        CsvExportButton("Export ledger (CSV)", "vimana-realised-${p.today}.csv") {
+        CsvExportButton(if (year == null) "Export ledger (CSV)" else "Export every year (CSV)", "vimana-realised-${p.today}.csv") {
             CsvExports.realised(p.realised)
         }
-        p.realised.forEach { r ->
+        rows.forEach { r ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("${r.date.format(LEDGER_DAY)} · ${r.kind.label} · ${r.instrumentLabel} · ${r.qty} qty", style = MaterialTheme.typography.bodyMedium)
                 Text("Gross ${IndianFormat.rupees(r.gross, signed = true)} − charges ${IndianFormat.rupees(r.charges)} = " +

@@ -16,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -52,7 +54,9 @@ import `in`.smkt.vimana.ui.settings.SettingsPageScreen
 import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.theme.VimanaTheme
 import `in`.smkt.vimana.ui.vimanaViewModelFactory
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -273,6 +277,31 @@ class LockKeepsWorkTest {
         awayAndUnlock(uri)
         rule.waitUntil(5_000) { rule.waitForIdle(); text != null }
         assertEquals("a,b", text)
+    }
+
+    /** The check before an import is still there after unlocking, and importing waits for the lifetime loss answer. */
+    @Test fun checkedImportSurvivesAndIsSavedOnce() {
+        portfolio()
+        runBlocking { container.portfolio.setCarriedForwardLoss(LocalDate.of(2026, 6, 1), Paise.of("100000"), "") }
+        val csv = "date,type,expiry,side,quantity,price,charges,lot_size\n2026-03-02,FUT,2026-03-30,BUY,150,120,20,150\n" +
+            "2026-03-10,FUT,2026-03-30,SELL,150,100,20,150\n"
+        val uri = Uri.parse("content://test/history.csv")
+        shadowOf(rule.activity.contentResolver).registerInputStreamSupplier(uri) { csv.byteInputStream() }
+        scrollTo("Import CSV"); tap("Import CSV")
+        awayAndUnlock(uri)
+        waitFor("Check before importing")
+        assertEquals(2, runBlocking { db.transactions().all() }.size) // only the seeded trades: nothing saved yet
+        scrollTo("Import 2")
+        rule.onNodeWithText("Import 2").assertIsNotEnabled()
+        scrollTo("Yes, it includes them"); tap("Yes, it includes them")
+        awayAndUnlock()
+        waitFor("Check before importing")
+        scrollTo("Import 2")
+        rule.onNodeWithText("Import 2").assertIsEnabled().performClick()
+        val r = runBlocking { withTimeout(5_000) { container.portfolio.state.first { it.transactions.size == 4 } } }
+        waitFor("Where you stand") // back on the positions
+        rule.onNodeWithText("Check before importing").assertDoesNotExist()
+        assertEquals(Paise.of("-100000"), r.summary.lifetimeRealised)
     }
 
     @Test fun chosenCsvIsStillWritten() {

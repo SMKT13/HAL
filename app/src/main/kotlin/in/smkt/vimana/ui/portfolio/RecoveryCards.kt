@@ -138,6 +138,7 @@ private fun MonthlyBars(months: List<Pair<YearMonth, Paise>>) {
 private fun StartBreakdownNote(r: LossRecovery) {
     val start = r.startDate ?: return
     if (r.beforeStart.value == 0L) return
-    Note("Starting loss = carried-forward ${rs(r.carriedForward)} plus ${IndianFormat.rupees(-r.beforeStart, showPaise = false, signed = true)} " +
-        "from trades recorded before $start.")
+    val traded = IndianFormat.rupees(-r.beforeStart, showPaise = false, signed = r.carriedForward.value >= 0)
+    if (r.carriedForward.value >= 0) Note("Starting loss = carried-forward ${rs(r.carriedForward)} plus $traded from trades recorded before $start.")
+    else Note("Starting loss = $traded lost on trades recorded before $start, less ${rs(-r.carriedForward)} made on everything else.")
 }

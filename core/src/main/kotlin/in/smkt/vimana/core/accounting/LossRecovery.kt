@@ -42,7 +42,10 @@ data class LossRecovery(
     val peakDrawdown: Paise = Paise.ZERO,
     /** Lifetime net including open positions at current prices; null when a price is missing. */
     val lifetimeNet: Paise? = null,
-    /** The carried-forward loss as entered, positive; zero if none. */
+    /**
+     * The carried-forward loss as entered, positive; zero if none. Negative after an import whose trades lost more than the
+     * figure that covered them: everything else in the owner's history was then a profit of that size.
+     */
     val carriedForward: Paise = Paise.ZERO,
     /** Net realised of trades and other entries dated before the start date (negative = loss); zero without a start. */
     val beforeStart: Paise = Paise.ZERO,
@@ -56,12 +59,12 @@ data class LossRecovery(
 
         fun compute(summary: PortfolioSummary, today: LocalDate): LossRecovery {
             val starts = summary.realisedEvents.filter { isCarriedForward(it.note) }
-            val carried = Paise(maxOf(0L, -starts.sumOf { it.amount.value }))
+            val carried = Paise(-starts.sumOf { it.amount.value })
             val startDate = starts.minOfOrNull { it.date }
             val others = summary.realisedEvents.filter { !isCarriedForward(it.note) }
             val before = if (startDate == null) Paise.ZERO else Paise(others.filter { it.date.isBefore(startDate) }.sumOf { it.amount.value })
             // The loss standing on the start date: what was carried forward plus whatever was recorded before it.
-            val startingLoss = if (carried.value == 0L) Paise.ZERO else Paise(maxOf(0L, carried.value - before.value))
+            val startingLoss = if (starts.isEmpty()) Paise.ZERO else Paise(maxOf(0L, carried.value - before.value))
             val after = others.filter { startDate == null || !it.date.isBefore(startDate) }
             val recovered = Paise(after.sumOf { it.amount.value })
             val remaining = Paise(maxOf(0L, -summary.lifetimeRealised.value))

@@ -52,6 +52,7 @@ class ScreenshotTest {
     private fun render(
         theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null, tap: String? = null,
         extra: suspend (AppContainer) -> Unit = {}, thenScrollTo: String? = null, alertsAllowed: Boolean = true, open: String? = null,
+        thenTap: String? = null,
     ) {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -79,6 +80,7 @@ class ScreenshotTest {
             scrollUntil(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasScrollToIndexAction(),
                 androidx.compose.ui.test.hasText(thenScrollTo, substring = true))
         }
+        if (thenTap != null) { rule.onNodeWithText(thenTap).performClick(); rule.waitForIdle() }
         rule.mainClock.advanceTimeBy(1000)
         val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         val out = File("build/screenshots").apply { mkdirs() }
@@ -489,4 +491,49 @@ class ScreenshotTest {
             QuoteEntity(MarketKeys.peerKey(p), 30_000L + i * 1_000, 30_000L + i * 1_000 - (if (i % 2 == 0) 90 else -120), null, null, null, "Sample", now)
         })
     }
+
+    /** Two made-up financial years of round trips, imported after one of them was also typed in by hand. */
+    private val history = "date,type,expiry,strike,side,quantity,price,charges,lot_size,notes,ref\n" + listOf(
+        listOf("2024-09-24", "FUT", "2024-10-31", "", "4430", "2024-09-27", "4470"), listOf("2024-10-15", "FUT", "2024-10-31", "", "4590", "2024-10-21", "4540"),
+        listOf("2024-10-21", "PE", "2024-10-31", "4500", "71", "2024-10-31", "0.05"), listOf("2025-05-12", "FUT", "2025-05-29", "", "4700", "2025-05-23", "4960"),
+        listOf("2025-08-01", "PE", "2025-08-28", "4300", "75.75", "2025-08-28", "2.20"), listOf("2026-05-04", "FUT", "2026-05-26", "", "4400", "2026-05-20", "4470"),
+    ).flatMapIndexed { i, r ->
+        listOf(listOf(r[0], r[1], r[2], r[3], "BUY", "150", r[4], "95", "150", "Sample", "s$i-B"), listOf(r[5], r[1], r[2], r[3], "SELL", "150", r[6], "210", "150", "Sample", "s$i-S"))
+    }.joinToString("\n") { it.joinToString(",") }
+
+    private suspend fun seedHistory(c: AppContainer) { c.portfolio.import(history) }
+
+    private fun renderImport(theme: ThemeMode, name: String) {
+        org.junit.Assume.assumeTrue(enabled())
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
+        val c = AppContainer(app) { db }
+        val preview = runBlocking {
+            c.portfolio.setCarriedForwardLoss(LocalDate.of(2026, 6, 1), Paise.of("185000"), "sample")
+            val typed = history.lines().let { listOf(it[0]) + it.filter { l -> l.contains("s5-") }.map { l -> l.substringBeforeLast(",") + "," } }
+            c.portfolio.import(typed.joinToString("\n"))
+            c.portfolio.imports.preview(history)
+        }
+        rule.setContent {
+            VimanaTheme(theme) {
+                androidx.compose.material3.Surface { `in`.smkt.vimana.ui.portfolio.ImportPreviewPage(preview, false, { _, _ -> }, {}, {}) }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Yes, it includes them").performClick()
+        rule.mainClock.advanceTimeBy(1000)
+        val out = File("build/screenshots").apply { mkdirs() }
+        File(out, "$name.png").outputStream().use { rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Config(qualifiers = "w393dp-h1300dp-xxhdpi")
+    @Test fun importPreviewDark() = renderImport(ThemeMode.DARK, "import-preview-dark")
+    @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
+    @Test fun importPreviewNarrowLight() = renderImport(ThemeMode.LIGHT, "import-preview-320-light")
+    @Config(qualifiers = "w393dp-h1300dp-xxhdpi")
+    @Test fun journalYearsDark() = render(ThemeMode.DARK, "journal-years-dark", "Journal", scrollTo = "Year by year", tap = "Year by year", extra = ::seedHistory,
+        thenScrollTo = "A year runs")
+    @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
+    @Test fun everyTradeNarrowDark() = render(ThemeMode.DARK, "every-trade-320-dark", "Journal", scrollTo = "Every trade", tap = "Every trade", extra = ::seedHistory,
+        thenScrollTo = "Trade history", thenTap = "Show")
 }
