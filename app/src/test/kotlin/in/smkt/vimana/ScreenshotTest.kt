@@ -192,12 +192,12 @@ class ScreenshotTest {
     @Test fun analysisLight() = render(ThemeMode.LIGHT, "analysis-light", "Market")
     @Test fun analysisAmoled() = render(ThemeMode.AMOLED, "analysis-amoled", "Market")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
-    @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Portfolio")
-    @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Portfolio",
-        scrollTo = "Tap a position for its stop, target and actions.", tap = "HAL FUT")
-    @Test fun riskDark() = render(ThemeMode.DARK, "portfolio-risk-dark", "Portfolio", tap = "Risk")
+    @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Position")
+    @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Position",
+        scrollTo = "Holdings", tap = "lots bought at")
+    @Test fun riskDark() = render(ThemeMode.DARK, "portfolio-risk-dark", "Position", scrollTo = "Greeks and exposure", tap = "Greeks and exposure")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
-    @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Portfolio", tap = "Journal", extra = ::seedJournal)
+    @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Position", tap = "Journal", extra = ::seedJournal)
 
     /** A few more round trips last month, two of them tagged, so the calendar and costs have something to show. */
     private suspend fun seedJournal(c: AppContainer) {
@@ -215,11 +215,12 @@ class ScreenshotTest {
         c.database.tradeTags().setWithAudit(closes[3].id, "AVERAGED_LOSER", true, 1)
         c.database.tradeTags().setWithAudit(closes[4].id, "FOLLOWED_PLAN", true, 1)
     }
-    @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Portfolio")
+    @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Position")
     @Test fun planDark() = render(ThemeMode.DARK, "plan-dark")
     @Test fun planLight() = render(ThemeMode.LIGHT, "plan-light")
     @Test fun marketZonesDark() = render(ThemeMode.DARK, "market-zones-dark", "Market", scrollTo = "Price zones")
-    @Test fun sizeTradeDark() = render(ThemeMode.DARK, "size-trade-dark", "Portfolio", tap = "Risk", thenScrollTo = "Loss at your stop")
+    @Test fun sizeTradeDark() = render(ThemeMode.DARK, "size-trade-dark", "Position", scrollTo = "Size a new trade", tap = "Size a new trade",
+        thenScrollTo = "Loss at your stop")
     @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Assessment")
     @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", scrollTo = "Recovery details")
     @Test fun widget() {
@@ -264,7 +265,7 @@ class ScreenshotTest {
     @Test fun briefingInputsDark() = render(ThemeMode.DARK, "briefing-inputs-dark", "Ideas", scrollTo = "Your open positions", extra = ::seedPeers)
 
     @Config(qualifiers = "w320dp-h700dp-xxhdpi")
-    @Test fun portfolioRiskNarrowDark() = render(ThemeMode.DARK, "portfolio-risk-320-dark", "Portfolio", tap = "Risk")
+    @Test fun portfolioRiskNarrowDark() = render(ThemeMode.DARK, "portfolio-risk-320-dark", "Position", scrollTo = "Greeks and exposure", tap = "Greeks and exposure")
 
     // 1.7.0 desk look: every main screen at the narrowest supported phone width in all three themes, plus a tablet.
     // 1.8.0: the price history card on Market and the recovery pace check on Today.
@@ -280,13 +281,13 @@ class ScreenshotTest {
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
     @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", scrollTo = "Recovery details", tap = "Recovery details", thenScrollTo = "With 1 lot",
         extra = { it.settings.setRecoveryTarget(LocalDate.now().plusMonths(6).toEpochDay()) })
-    // 1.9.0: exit and re-entry signal on Portfolio.
+    // 1.9.0: exit and re-entry signal; since 1.16.0 one tap under Position.
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
-    @Test fun portfolioTrendNarrowDark() = render(ThemeMode.DARK, "portfolio-trend-320-dark", "Portfolio", scrollTo = "Exit and re-entry",
+    @Test fun portfolioTrendNarrowDark() = render(ThemeMode.DARK, "portfolio-trend-320-dark", "Position", scrollTo = "Your exit", tap = "Trend rule",
         extra = { it.settings.setSizing(1_000_000_00, 100) },
         thenScrollTo = "Rule: long while")
     @Config(qualifiers = "w393dp-h1800dp-xxhdpi")
-    @Test fun portfolioTrendLight() = render(ThemeMode.LIGHT, "portfolio-trend-light", "Portfolio", scrollTo = "Exit and re-entry",
+    @Test fun portfolioTrendLight() = render(ThemeMode.LIGHT, "portfolio-trend-light", "Position", scrollTo = "Your exit", tap = "Trend rule",
         thenScrollTo = "Rule: long while")
 
     @Config(qualifiers = "w320dp-h900dp-xxhdpi")
@@ -296,11 +297,11 @@ class ScreenshotTest {
     @Config(qualifiers = "w320dp-h900dp-xxhdpi")
     @Test fun todayNarrowAmoled() = render(ThemeMode.AMOLED, "today-320-amoled")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
-    @Test fun portfolioNarrowDark() = render(ThemeMode.DARK, "portfolio-320-dark", "Portfolio")
+    @Test fun portfolioNarrowDark() = render(ThemeMode.DARK, "portfolio-320-dark", "Position")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
-    @Test fun portfolioNarrowLight() = render(ThemeMode.LIGHT, "portfolio-320-light", "Portfolio")
+    @Test fun portfolioNarrowLight() = render(ThemeMode.LIGHT, "portfolio-320-light", "Position")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
-    @Test fun portfolioNarrowAmoled() = render(ThemeMode.AMOLED, "portfolio-320-amoled", "Portfolio")
+    @Test fun portfolioNarrowAmoled() = render(ThemeMode.AMOLED, "portfolio-320-amoled", "Position")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
     @Test fun marketNarrowDark() = render(ThemeMode.DARK, "market-320-dark", "Market")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
@@ -325,8 +326,8 @@ class ScreenshotTest {
 
     /** 1.7.4: an open future with a plan (stop, T1, T2), its card opened to show the level bar. */
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
-    @Test fun positionLevelsNarrowDark() = render(ThemeMode.DARK, "position-levels-320-dark", "Portfolio", extra = ::seedPlan,
-        scrollTo = "Tap a position for its stop, target and actions.", tap = "HAL FUT")
+    @Test fun positionLevelsNarrowDark() = render(ThemeMode.DARK, "position-levels-320-dark", "Position", extra = ::seedPlan,
+        scrollTo = "Holdings", tap = "lots bought at")
 
     private suspend fun seedPlan(c: AppContainer) {
         val zone = ZoneId.of("Asia/Kolkata")
@@ -398,7 +399,8 @@ class ScreenshotTest {
     @Test fun askLight() = render(ThemeMode.LIGHT, "ask-light", "Ask")
     /** 1.7.2: legs ranked by return and the 30-day mark-to-market card, narrow and light. */
     @Config(qualifiers = "w320dp-h2000dp-xxhdpi")
-    @Test fun portfolioLegsNarrowDark() = render(ThemeMode.DARK, "portfolio-legs-320-dark", "Portfolio", scrollTo = "How your legs are doing", extra = ::seedMoreLegs)
+    @Test fun portfolioLegsNarrowDark() = render(ThemeMode.DARK, "portfolio-legs-320-dark", "Position", scrollTo = "How each leg is doing", tap = "How each leg is doing",
+        thenScrollTo = "How your legs are doing", extra = ::seedMoreLegs)
 
     /** Two more sample option legs priced from the sample chain: a bought call now below cost and a sold put now above it. */
     private suspend fun seedMoreLegs(c: AppContainer) {
@@ -419,9 +421,9 @@ class ScreenshotTest {
         ))
     }
     @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
-    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Portfolio", tap = "Journal", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Position", tap = "Journal", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
     @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
-    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Portfolio", tap = "Journal", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Position", tap = "Journal", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
 
     /** Sample daily snapshots (clearly sample values) so the 30-day card has a line to draw. */
     private suspend fun seedMtm(c: AppContainer) {
@@ -437,7 +439,7 @@ class ScreenshotTest {
     }
 
     @Config(qualifiers = "w840dp-h1200dp-xxhdpi")
-    @Test fun tabletDark() = render(ThemeMode.DARK, "tablet-dark", "Portfolio")
+    @Test fun tabletDark() = render(ThemeMode.DARK, "tablet-dark", "Position")
 
     /** Sample peer quotes, clearly not market data, so the peers row has a long value. */
     private suspend fun seedPeers(c: AppContainer) {

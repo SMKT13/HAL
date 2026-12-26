@@ -60,7 +60,7 @@ class SaveMessagesTest {
         val draft = TransactionDraft(date = d.toString(), type = "FUT", underlying = "HAL", expiry = d.plusDays(30).toString(), strike = "",
             side = "BUY", quantity = "150", price = "5000", lotSize = "150")
         assertEquals(emptyList<String>(), vm.addTrade(draft))
-        assertEquals("Trade saved in Portfolio", nextMessage(vm))
+        assertEquals("Trade saved in Position", nextMessage(vm))
         assertEquals(1, db.transactions().observeActive().first().size)
     }
 

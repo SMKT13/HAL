@@ -53,7 +53,8 @@ import `in`.smkt.vimana.R
 import `in`.smkt.vimana.ui.analysis.AnalysisScreen
 import `in`.smkt.vimana.ui.ask.AskScreen
 import `in`.smkt.vimana.ui.notifications.NotificationsScreen
-import `in`.smkt.vimana.ui.portfolio.PayoffScreen
+import `in`.smkt.vimana.ui.portfolio.PositionTool
+import `in`.smkt.vimana.ui.portfolio.PositionToolScreen
 import `in`.smkt.vimana.ui.portfolio.PortfolioScreen
 import `in`.smkt.vimana.ui.settings.SettingsScreen
 import `in`.smkt.vimana.core.money.IndianFormat
@@ -93,19 +94,19 @@ import androidx.compose.ui.platform.LocalWindowInfo
 
 /**
  * The primary destinations, in bar order. The owner approved the 2026-12-15 redesign: Plan became Today (the home
- * screen), Analysis became Market and Signals became Ideas. Routes are unchanged. Do not add more without approval.
+ * screen), Analysis became Market and Signals became Ideas. On 2026-12-26 the owner approved Portfolio becoming Position. Routes are
+ * unchanged. Do not add more without approval.
  */
 enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int) {
     PLAN("plan", "Today", R.drawable.ic_today),
-    PORTFOLIO("portfolio", "Portfolio", R.drawable.ic_portfolio),
+    PORTFOLIO("portfolio", "Position", R.drawable.ic_portfolio),
     ANALYSIS("analysis", "Market", R.drawable.ic_analysis),
     SIGNALS("signals", "Ideas", R.drawable.ic_signals),
     ASK("ask", "Ask", R.drawable.ic_ask),
 }
 
 private const val SETTINGS = "settings"
-private const val PAYOFF = "payoff"
-private val DETAIL = setOf(SETTINGS, PAYOFF, NOTIFICATIONS)
+private val DETAIL = setOf(SETTINGS, NOTIFICATIONS) + PositionTool.entries.map { it.route }
 private const val FADE_IN = 180
 private const val FADE_OUT = 120
 private const val SLIDE_PARTS = 3
@@ -219,15 +220,15 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
         val still = reduceMotion()
         NavHost(
             nav, startDestination = Tab.PLAN.route, modifier = Modifier.weight(1f),
-            // Tabs cross-fade; detail screens (Settings, Payoff, Notifications) slide in from the side and back out.
+            // Tabs cross-fade; detail screens (Settings, Notifications, the pages under Position) slide in from the side and back out.
             enterTransition = { enterFor(targetState.destination.route, still) },
             exitTransition = { exitFor(null, still) },
             popEnterTransition = { enterFor(null, still) },
             popExitTransition = { exitFor(initialState.destination.route, still) },
         ) {
             composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
-            composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory, onOpenPayoff = { nav.navigate(PAYOFF) }) }
-            composable(PAYOFF) { PayoffScreen(factory) }
+            composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory, onOpenTool = { nav.navigate(it.route) }) }
+            PositionTool.entries.forEach { tool -> composable(tool.route) { PositionToolScreen(factory, tool) } }
             composable(Tab.SIGNALS.route) { SignalsScreen(factory) }
             composable(Tab.PLAN.route) {
                 PlanScreen(factory, onExplain = { goTo(Tab.ASK) }, onOpen = { goTo(it) })
@@ -341,13 +342,17 @@ private fun BarAction(onClick: () -> Unit, content: @Composable () -> Unit) {
 }
 
 /**
- * Breadcrumb title ("Vimana / Portfolio") as one text, so the tab name is not a second exact match for the tab label.
+ * Breadcrumb title ("Vimana / Position") as one text, so the tab name is not a second exact match for the tab label.
  * Tabs other than Today and Market add a small HAL price line (those two show the price themselves).
  */
 @Composable
 private fun TopTitle(route: String?, spot: QuoteEntity?) {
     val tab = Tab.entries.firstOrNull { it.route == route }
-    val title = when (route) { SETTINGS -> "Settings"; PAYOFF -> "Payoff"; NOTIFICATIONS -> "Alerts"; else -> tab?.label }
+    val title = when (route) {
+        SETTINGS -> "Settings"
+        NOTIFICATIONS -> "Alerts"
+        else -> tab?.label ?: PositionTool.entries.firstOrNull { it.route == route }?.title
+    }
     val scheme = MaterialTheme.colorScheme
     Column {
         Text(

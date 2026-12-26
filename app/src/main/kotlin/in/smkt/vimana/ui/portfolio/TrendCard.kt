@@ -40,7 +40,7 @@ import `in`.smkt.vimana.ui.theme.NumberStyle
 internal fun TrendCard(
     s: TrendSignal?, netDelta: Double?, partial: Boolean,
     sizing: Sizing = Sizing(null, RiskSize.DEFAULT_RISK_PCT, null), onEditSizing: () -> Unit = {},
-    /** False on Positions since 1.12.0: sizing is in Risk, "Size a trade". */
+    /** False under Position: sizing has its own page, "Size a new trade". */
     showSizing: Boolean = true,
 ) {
     if (s == null) return
@@ -63,7 +63,7 @@ internal fun TrendCard(
             HorizontalDivider(color = colors.cardBorder)
             TrendSizing(s, sizing, onEditSizing)
         } else {
-            Note("Position size for this rule: Risk, Size a trade.")
+            Note("Position size for this rule: Position, Size a new trade.")
         }
         s.history?.let { Note(TrendView.history(it)) }
         if (partial && s.exposure != Exposure.UNKNOWN) {

@@ -33,7 +33,7 @@ import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
 
 /**
- * "Size a trade" on Portfolio, Risk (1.12.0): the trend rule's position size for your capital and risk (was on the Exit and
+ * "Size a trade" under Position: the trend rule's position size for your capital and risk (was on the Exit and
  * re-entry card) and the loss-at-stop check for a futures trade with an optional put hedge (was "Size check" on Today).
  * Same calculations as before; only where they are shown changed.
  */

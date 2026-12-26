@@ -179,7 +179,7 @@ object PlanningEngine {
 
     private fun expiredAction(v: PositionValuation) = ActionItem(ActionKind.EXPIRED_UNSETTLED, Severity.WARN,
         "${v.position.instrument.label} has expired",
-        "Settle it in Portfolio › Positions with HAL's final settlement price. Until then its result is missing from your " +
+        "Settle it in Position with HAL's final settlement price. Until then its result is missing from your " +
             "realised P&L and from Still to recover.", v.position.instrument.key)
 
     private fun positionActions(v: PositionValuation, withStop: Set<String>, today: LocalDate): List<ActionItem> {

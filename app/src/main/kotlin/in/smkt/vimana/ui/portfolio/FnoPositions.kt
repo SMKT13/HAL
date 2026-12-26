@@ -160,8 +160,8 @@ internal fun RealisedCard(p: PortfolioState) {
 
 /** New price alert on a leg. Returns an error message from [onSave], or null when saved. */
 @Composable
-internal fun AlertDialog(legLabel: String, onDismiss: () -> Unit, onSave: (Boolean, String, String) -> String?) {
-    var above by rememberSaveable { mutableStateOf(false) }
+internal fun AlertDialog(legLabel: String, startAbove: Boolean = false, onDismiss: () -> Unit, onSave: (Boolean, String, String) -> String?) {
+    var above by rememberSaveable { mutableStateOf(startAbove) }
     var price by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }

@@ -32,7 +32,7 @@ private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy")
 
 /**
  * "Your rules" (1.12.0): the numbers your plan uses, in one place. Each one can still be changed where it is shown
- * (cap and target on Today, capital and risk on Portfolio, Risk); these are the same settings, not copies.
+ * (cap and target on Today, capital and risk on Position, Size a new trade); these are the same settings, not copies.
  */
 @Composable
 internal fun RulesSection(s: AppSettings, vm: SettingsViewModel, plan: PlanViewModel, portfolio: PortfolioViewModel) {

@@ -79,7 +79,7 @@ internal fun FuturesCards(quotes: Map<String, QuoteEntity>, lotSize: Int?, onTra
 internal fun PrefillDialog(p: Prefill, onDismiss: () -> Unit, onSave: (TransactionDraft) -> List<String>) {
     TransactionDialog(onDismiss = onDismiss, onSave = { d, _ -> onSave(d).also { if (it.isEmpty()) onDismiss() } }, title = p.title, initial = p.draft,
         intro = "Enter the price you traded at" + (p.ltp?.let { " (last price ${IndianFormat.price(it)})" } ?: "") +
-            ". Saved as a new manual trade in Portfolio.")
+            ". Saved as a new manual trade in Position.")
 }
 
 internal fun draft(type: String, expiry: LocalDate, strike: Paise?, lot: Int?) = TransactionDraft(

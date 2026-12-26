@@ -10,7 +10,7 @@ Package `in.smkt.vimana` · minimum Android 7.0 (API 24) · signed release APKs.
 | Tab | Contents |
 |---|---|
 | **Today** (home) | HAL and NIFTY 50 tiles with an "Ask about today" chip, the loss still to recover with a recovered bar, what would be left if you closed everything now, the pace for an optional target month and this month's loss against an optional cap (off by default), what needs attention now (each item with a short tag), the exit and re-entry signal, and today's idea. "Recovery details" (folded) holds this month, the target pace and its reality check, and the full recovery figures; set or update your lifetime loss there. Analysis only: nothing is traded |
-| **Portfolio** | Four pages. Positions: summary tiles, expandable position cards (level bar, add, close, edit, remove, alert, roll over), how each leg is doing, exit and re-entry. Risk: payoff and what-if, exposure, hedge, hedge finder, stress test, rollover and "Size a trade" (the trend rule's size for your capital and risk, and the loss at your stop). Plans: trade plans and performance. Journal: P&L calendar, 30-day mark-to-market, mistake tags, realised ledger and trade history. Transaction entry, CSV import (duplicate-safe) |
+| **Position** | Two pages. Open position: open P&L, "Where you stand" (P&L at expiry at each HAL price that matters), expandable holdings (level bar, add, close, edit, remove, alert, roll over), your exit (trend rule and exit level), and tools one tap away: what-if and stress test, hedge and hedge finder, rollover, "Size a trade" (the trend rule's size for your capital and risk, and the loss at your stop), Greeks and totals, returns by leg, trade plans and performance. Journal: P&L calendar, 30-day mark-to-market, mistake tags, realised ledger and trade history. Transaction entry, CSV import (duplicate-safe) |
 | **Market** | Three pages. Price: HAL spot with day and 52-week range bars, chart 1D to 5Y, futures, Nifty 50 and India VIX, assessment with floor pivots, your price zones and price history. F&O: futures summary and the option chain. Company: fundamentals and news, plus financials, defence peers and shareholding when "Show extra tools" is on |
 | **Ideas** | Three pages. Today: briefing windows, live or post-market briefing, the pre-market briefing and its ideas, AI briefing, briefing inputs and what followed similar days. Track record: dashboard, pre vs live vs post, your scorecard and the ledger. Tools: your own ideas, backtest lab and charges. Paper only. Hidden unless Settings, "Show extra tools" is on |
 | **Ask** | Questions answered from data stored in the app, with suggested questions and follow-ups; Standard and Deep Research modes; optional Gemini |
@@ -23,7 +23,7 @@ Look (since 1.7.0): the HAL Equity Desk style, in Dark (default), Light or AMOLE
 
 1. Install the APK: save it to **Downloads** first, then open it from the file manager (on Xiaomi/HyperOS phones installing straight from a chat app fails).
 2. **Settings → Upstox market data**: paste your Upstox **Analytics token** (read-only, valid one year) and tap **Save and test**.
-3. **Portfolio**: add trades by hand or import a CSV (format below). Add earlier realised P&L as a historical entry if you want lifetime figures.
+3. **Position**: add trades by hand or import a CSV (format below). Add earlier realised P&L as a historical entry if you want lifetime figures.
 4. Optional: **Settings → Gemini**: paste an API key from Google AI Studio and turn on *Use Gemini for answers*.
 5. **Settings → Backup and restore**: create a backup after entering your history, and keep the password.
 6. Optional: **Settings → App lock**: ask for your fingerprint or phone PIN to open Vimana.
@@ -65,9 +65,9 @@ Required columns: `date`, `type`, `side`, `quantity`, `price`; column order does
 
 Exit at stop-loss, T1 or T2. If T1 is reached and price falls back below T1 before T2, the exit is at T1. Each plan is evaluated as Compliant, Violation or Incomplete against the strategy version it was created under; a new version never applies retroactively.
 
-## Exit and re-entry (Portfolio)
+## Exit and re-entry (Position)
 
-One rule, on HAL's daily closes: long while the 20-day EMA is above the 50-day EMA. The card on Portfolio > Positions reads your open HAL book's direction from net delta and says Hold, Exit, Re-entry allowed or Wait. While the trend is up it also shows a warning line 3 × ATR(22) under the highest close since the trend turned up; a close below it is a cue to cut leveraged size, not a change of signal. The card replays the rule on the stored prices against holding. Its timing is not proven: on HAL since 2019 it did little better than always holding a smaller position, and about 1 in 5 random timings did as well. Analysis only.
+One rule, on HAL's daily closes: long while the 20-day EMA is above the 50-day EMA. The card under Position > Your exit reads your open HAL book's direction from net delta and says Hold, Exit, Re-entry allowed or Wait. While the trend is up it also shows a warning line 3 × ATR(22) under the highest close since the trend turned up; a close below it is a cue to cut leveraged size, not a change of signal. The card replays the rule on the stored prices against holding. Its timing is not proven: on HAL since 2019 it did little better than always holding a smaller position, and about 1 in 5 random timings did as well. Analysis only.
 
 Since 1.9.1 a "Trend signal" alert fires once when the book is against the trend, when a flat book can re-enter after a fresh up-cross (within 5 days), and when a long closes under the warning line; it reaches the phone when Phone alerts is on.
 

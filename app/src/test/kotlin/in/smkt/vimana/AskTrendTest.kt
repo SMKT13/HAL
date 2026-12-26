@@ -44,7 +44,7 @@ class AskTrendTest {
         rule.setContent { MaterialTheme { Column { TodayTrendCard(s) { opened = true } } } }
         rule.onNodeWithText("Exit signal: HAL's trend turned down").assertExists()
         rule.onNodeWithText("Exit").assertExists()
-        rule.onNodeWithText("Open in Portfolio ›").performClick()
+        rule.onNodeWithText("Open in Position ›").performClick()
         assertTrue(opened)
     }
 }

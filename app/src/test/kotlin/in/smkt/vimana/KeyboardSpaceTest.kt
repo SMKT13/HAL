@@ -83,9 +83,11 @@ class KeyboardSpaceTest {
     }
 
     @Test fun sizeATradeResultCanBeScrolledAboveTheKeyboard() {
-        rule.onNodeWithText("Portfolio").performClick()
-        rule.waitUntil(WAIT) { rule.onAllNodesWithText("Risk").fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodesWithText("Risk")[0].performClick()
+        rule.onNodeWithText("Position").performClick()
+        rule.waitUntil(WAIT) { rule.onAllNodesWithText("Open P&L").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Size a new trade"))
+        rule.onNodeWithText("Size a new trade").performClick()
+        rule.waitUntil(WAIT) { rule.onAllNodesWithText("Size a trade").fetchSemanticsNodes().isNotEmpty() }
         rule.waitForIdle()
         val list = rule.onNode(hasScrollToNodeAction())
         list.performScrollToNode(hasText("Put qty"))

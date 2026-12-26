@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import `in`.smkt.vimana.data.db.QuoteEntity
@@ -111,19 +112,19 @@ class ScreensTest {
     }
 
     @Test fun portfolioShowsFixturePnl() {
-        rule.onNodeWithText("Portfolio").performClick()
+        rule.onNodeWithText("Position").performClick()
         waitForText("42,480")
         rule.onNodeWithText("Add trade", useUnmergedTree = true).assertExists()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("2 lots", substring = true))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("2 lots bought at", substring = true))
         assertClickablesLabelled()
     }
 
     @Test fun tappingAPositionShowsItsActionsOnTheCard() {
-        rule.onNodeWithText("Portfolio").performClick()
+        rule.onNodeWithText("Position").performClick()
         waitForText("42,480")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("2 lots", substring = true))
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("2 lots bought at", substring = true))
         assertTrue(rule.onAllNodesWithText("Manage").fetchSemanticsNodes().isEmpty())
-        rule.onAllNodesWithText("2 lots", substring = true)[0].performClick()
+        rule.onAllNodesWithText("2 lots bought at", substring = true)[0].performClick()
         waitForText("Manage")
         // The fixture has no trade plans, so the card offers to add one and flags the missing plan.
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Add plan"))
@@ -134,21 +135,55 @@ class ScreensTest {
         waitForText("Trades in this position")
     }
 
-    @Test fun portfolioSubTabsSplitTheSections() {
-        rule.onNodeWithText("Portfolio").performClick()
+    private fun openTool(title: String) {
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText(title))
+        rule.onNodeWithText(title).performClick()
+        rule.waitForIdle()
+    }
+
+    /** Back to Position, which keeps its place in the list; its page switch is always on screen. */
+    private fun back() { rule.onNodeWithContentDescription("Back").performClick(); waitForText("Open position") }
+
+    @Test fun positionLeadsWithThePriceLadder() {
+        rule.onNodeWithText("Position").performClick()
+        waitForText("Where you stand")
+        // The fixture: 300 futures at 4,927.35 with 300 of the 4400 put at 29.45.
+        rule.onNodeWithContentDescription("If HAL ends at 4,956.80: You break even, ₹0").assertExists()
+        rule.onNodeWithContentDescription("If HAL ends at 4,400.00: Loss stops here, −₹1,67,040").assertExists()
+        assertClickablesLabelled()
+    }
+
+    /** Everything that was on Portfolio's Positions, Risk and Plans pages is still there, one tap under Position. */
+    @Test fun positionToolsHoldWhatRiskAndPlansHeld() {
+        rule.onNodeWithText("Position").performClick()
         waitForText("42,480")
         assertTrue(rule.onAllNodesWithText("Trade history").fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithText("Risk").performClick()
-        waitForText("Exposure")
-        rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Hedge"))
-        rule.onNodeWithText("Plans").performClick()
-        waitForText("Trade plans")
+        for ((tool, card) in listOf("What if HAL moves" to "Stress test", "Hedge" to "Maximum expiry loss", "Roll to a later month" to "No roll due yet",
+            "Greeks and exposure" to "Net theta (₹ per day)", "How each leg is doing" to "How your legs are doing", "Trade plans" to "New plan with entry")) {
+            openTool(tool)
+            rule.waitUntil(10_000) { rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() &&
+                runCatching { rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(card)) }.isSuccess }
+            assertClickablesLabelled()
+            back()
+        }
         rule.onNodeWithText("Journal").performClick()
         waitForText("P&L calendar")
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("What cost you most"))
         // The full records that used to be under History are at the bottom of Journal.
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Trade history"))
         assertClickablesLabelled()
+    }
+
+    @Test fun theFuturesExitLevelCanBeSetFromPosition() {
+        rule.onNodeWithText("Position").performClick()
+        waitForText("42,480")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("exit level", substring = true))
+        rule.onNodeWithText("exit level", substring = true).performClick()
+        waitForText("Price alert for")
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("4700")
+        rule.onNodeWithText("Save").performClick()
+        waitForText("Alerts you if HAL falls to it")
+        waitForText("4,700.00")
     }
 
     @Test fun lossRecoveryLivesOnTodayTab() {
@@ -260,12 +295,13 @@ class ScreensTest {
         waitForText("Still to recover")
         assertTrue(rule.onAllNodesWithText("Size check").fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("Price zones").fetchSemanticsNodes().isEmpty())
-        // The loss-at-stop check is now on Portfolio, Risk, with the trend rule's size.
-        rule.onNodeWithText("Portfolio").performClick()
+        // The loss-at-stop check is now under Position, with the trend rule's size.
+        rule.onNodeWithText("Position").performClick()
         waitForText("42,480")
-        rule.onNodeWithText("Risk").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Size a trade"))
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Loss at your stop"))
+        openTool("Size a new trade")
+        waitForText("Size a trade")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Loss at your stop"))
+        back()
         assertTrue(rule.onAllNodesWithText("30-day mark-to-market").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText("Journal").performClick()
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("30-day mark-to-market"))
