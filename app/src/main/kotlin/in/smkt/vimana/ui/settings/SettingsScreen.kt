@@ -30,12 +30,13 @@ import `in`.smkt.vimana.core.accounting.CostMethod
 import `in`.smkt.vimana.data.settings.ThemeMode
 import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.common.SectionCard
+import `in`.smkt.vimana.ui.common.AlertBlockNotice
+import `in`.smkt.vimana.ui.common.alertBlock
+import `in`.smkt.vimana.data.PhoneAlerts
 import `in`.smkt.vimana.core.backup.BackupCrypto
 import `in`.smkt.vimana.data.backup.BackupRepository
 import `in`.smkt.vimana.data.settings.AppSettings
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -47,7 +48,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.core.content.ContextCompat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -322,19 +322,17 @@ private fun AlertsSection(vm: SettingsViewModel, s: AppSettings) {
     val ctx = LocalContext.current
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> vm.setPhoneAlerts(granted) }
+    ) { vm.setPhoneAlerts(true) } // Refused: the switch stays on and the notice below says Android blocks the alerts.
     SectionCard("Alerts and widget") {
         ToggleRow(
             "Phone notifications",
             "Stop-loss, T1 and T2 alerts for open trade plans, your price alerts and trend signals. All alerts also appear under Notifications.",
             s.phoneAlerts,
             { on ->
-                val needsPermission = Build.VERSION.SDK_INT >= 33 &&
-                    ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) !=
-                    PackageManager.PERMISSION_GRANTED
-                if (on && needsPermission) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.setPhoneAlerts(on)
+                if (on && !PhoneAlerts.permitted(ctx)) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.setPhoneAlerts(on)
             },
         )
+        alertBlock(s.phoneAlerts)?.let { AlertBlockNotice(it) }
         ToggleRow(
             "Show my P&L on the home screen widget",
             "Adds today's P&L and loss left to the Vimana widget. Anyone who sees your home screen can read them. Off by default.",

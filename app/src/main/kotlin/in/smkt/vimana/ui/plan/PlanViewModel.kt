@@ -29,6 +29,8 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
     val report: StateFlow<Loadable<PlanningReport>> = c.planning.report
         .map<PlanningReport, Loadable<PlanningReport>> { Loadable.Ready(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
+    /** Null until read, so Today never flashes the blocked alerts notice at someone who switched alerts off. */
+    val phoneAlerts: StateFlow<Boolean?> = c.settings.settings.map { it.phoneAlerts }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     /** Typical HAL moves from the stored daily bars, for the recovery pace check; null with under about a year of them. */
