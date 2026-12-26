@@ -74,6 +74,8 @@ data class PortfolioState(
     /** Price used for hedge and stress calculations (nearest HAL future, else spot); null if none. */
     val underlyingPrice: Paise?,
     val underlyingLabel: String?,
+    /** HAL spot, the price futures and options settle against; null until one is stored. */
+    val spotPrice: Paise? = null,
     val hedge: HedgeAnalysis?,
     val stress: StressTest.Result?,
     /** HAL book payoff (expiry and before) around [underlyingPrice]; null with no open HAL legs or no price. */
@@ -195,6 +197,7 @@ class PortfolioRepository(
             transactions = txnRows.sortedWith(compareByDescending<TransactionEntity> { it.tradeEpochDay }.thenByDescending { it.id }),
             underlyingPrice = under,
             underlyingLabel = when { fut != null -> "HAL futures"; spot != null -> "HAL spot"; else -> null },
+            spotPrice = spot?.let { Paise(it.lastPaise) },
             hedge = halLegs.takeIf { it.isNotEmpty() }?.let { HedgeAnalysis.of(it, prices) },
             stress = if (halLegs.isNotEmpty() && under != null) StressTest.run(halLegs, under, prices, today) else null,
             payoff = PayoffCurve.of(halLegs, under, prices, today, Paise(halOpen.sumOf { it.openCharges.value })),

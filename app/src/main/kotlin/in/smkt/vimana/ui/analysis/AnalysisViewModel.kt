@@ -67,7 +67,7 @@ class AnalysisViewModel(private val c: AppContainer) : ViewModel() {
             is TransactionDraft.Result.Invalid -> r.errors
             is TransactionDraft.Result.Ok -> {
                 viewModelScope.launch {
-                    messages.send(saveOutcome("Trade saved in Portfolio") { c.portfolio.add(r.transaction) })
+                    messages.send(saveOutcome("Trade saved in Position") { c.portfolio.add(r.transaction) })
                 }
                 emptyList()
             }

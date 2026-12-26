@@ -65,14 +65,16 @@ fun PayoffScreen(factory: ViewModelProvider.Factory) {
             if (c == null) {
                 EmptyState("Nothing to chart", "The payoff appears when you hold an open HAL position and a HAL price is stored.")
             } else {
-                PayoffContent(c, s.value.lossRecovery.remainingRealised, s.value.underlyingLabel)
+                PayoffContent(c, s.value.lossRecovery.remainingRealised, s.value.underlyingLabel) {
+                    if (s.value.stress != null) StressCard(s.value)
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun PayoffContent(c: PayoffCurve, remaining: Paise, underlyingLabel: String?) {
+internal fun PayoffContent(c: PayoffCurve, remaining: Paise, underlyingLabel: String?, table: @Composable () -> Unit = {}) {
     var movePct by rememberSaveable { mutableFloatStateOf(0f) }
     var days by rememberSaveable { mutableFloatStateOf(0f) }
     // Without an estimate (an option has no price) only the exact expiry payoff can be shown.
@@ -87,6 +89,7 @@ internal fun PayoffContent(c: PayoffCurve, remaining: Paise, underlyingLabel: St
                 onMove = { movePct = (it * 2).roundToLong() / 2f }, onDays = { days = it })
         }
         item { StressStrip(c, daysAhead) }
+        item { table() }
         item {
             val notes = buildList {
                 add("At expiry is the exact settlement payoff. Before expiry is a Black-76 estimate with each option's current implied volatility held fixed.")
@@ -244,19 +247,6 @@ private fun StressStrip(c: PayoffCurve, daysAhead: Long) {
 private const val PCT = 100.0
 private val CHART_H = 220.dp
 private val STRIP = listOf(-5, -2, 2, 5)
-
-/** Small card on Positions and Risk that opens the payoff screen. */
-@Composable
-internal fun PayoffLinkCard(c: PayoffCurve, gap: `in`.smkt.vimana.core.risk.HedgeGap?, onOpen: () -> Unit) {
-    SectionCard("Payoff at expiry") {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile("Max loss", bound(c.maxLoss), Modifier.weight(1f))
-            StatTile("Breakeven", c.breakEvens.firstOrNull()?.let { IndianFormat.price(it) } ?: "None", Modifier.weight(1f))
-        }
-        gap?.let { Text(gapSentence(it), style = MaterialTheme.typography.bodySmall, color = LocalVimanaColors.current.warning) }
-        `in`.smkt.vimana.ui.common.GradientButton("See payoff and what-if", onOpen, Modifier.fillMaxWidth())
-    }
-}
 
 private fun bound(b: Bound): String = when (b) {
     is Bound.Finite -> IndianFormat.rupees(b.amount, showPaise = false, signed = true)

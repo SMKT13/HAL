@@ -43,6 +43,8 @@ import `in`.smkt.vimana.ui.lock.AppLock
 import `in`.smkt.vimana.ui.lock.LockGate
 import `in`.smkt.vimana.ui.portfolio.PlanForm
 import `in`.smkt.vimana.ui.portfolio.PortfolioScreen
+import `in`.smkt.vimana.ui.portfolio.PositionTool
+import `in`.smkt.vimana.ui.portfolio.PositionToolScreen
 import `in`.smkt.vimana.ui.settings.SettingsScreen
 import `in`.smkt.vimana.ui.theme.VimanaTheme
 import `in`.smkt.vimana.ui.vimanaViewModelFactory
@@ -143,7 +145,7 @@ class LockKeepsWorkTest {
     }
 
     private fun openPosition() {
-        scrollTo("2 lots"); tap("2 lots"); waitFor("Manage")
+        scrollTo("2 lots bought at"); tap("2 lots bought at"); waitFor("Manage")
     }
 
     @Test fun editTradeForm() {
@@ -197,8 +199,8 @@ class LockKeepsWorkTest {
             val p = checkNotNull(f.toPlan().first)
             container.plans.create(p.plan, p.instrument, f.date(), p.qty, p.charges, "")
         }
-        portfolio()
-        tap("Plans"); waitFor("Record exit"); tap("Record exit")
+        show { PositionToolScreen(vimanaViewModelFactory(container), PositionTool.PLANS) }
+        waitFor("Record exit"); tap("Record exit")
         typedTextSurvives("Record exit for plan", "Exit price")
         tap("Cancel"); rule.waitForIdle()
         tap("Journal note")

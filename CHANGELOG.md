@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.16.0 (2026-12-26): one Position page (new layout, step 1 of 3)
+- The Portfolio tab is now Position. Its Positions, Risk and Plans pages are one page. Journal is unchanged and still beside it.
+- New at the top, "Where you stand": what you make or lose if HAL ends at each price that matters. It lists the price that recovers all losses, your break-even, your entry, HAL now, the trend warning line, where your puts start and where the loss stops. Results are at expiry, before charges.
+- Holdings: one short row for each, futures first. Tap one for its plan, quantity, delta, charges and the same buttons as before.
+- Your exit: the trend rule, and an exit level for the futures. Tap Set to get an alert when HAL reaches it; it uses the price alerts Vimana already had. If you have a trade plan, its stop is shown.
+- Tools, one tap away: What if HAL moves (payoff and stress test), Hedge, Roll to a later month, Size a new trade, Greeks and exposure (with the lifetime totals), How each leg is doing, and Trade plans.
+- Fixed: the "Payoff at expiry" card showed only the lowest break-even, which could be far below the price. The ladder shows the one near the price, and What if HAL moves lists them all.
+- Fixed: Market said "Today" beside a price from an earlier day.
+- No change to stored data or the database version.
+
 ## 1.15.2 (2026-12-24): fixes from the line-by-line review
 - Exchange holidays: Today and Market now show the market as closed on NSE holidays, and Today no longer calls the last close stale on a holiday or over a long weekend.
 - Expired contracts: from the day after expiry, Today asks you to settle the contract in Portfolio, Positions. Its last day's move is no longer added to "Today" P&L every day until you do, and the daily P&L history keeps recording.

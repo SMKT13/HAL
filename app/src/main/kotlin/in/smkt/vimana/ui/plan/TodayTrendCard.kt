@@ -52,7 +52,7 @@ import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-/** One line from the Exit and re-entry card; tapping opens Portfolio, where the full card is. */
+/** One line from the Exit and re-entry card; tapping opens Position, which links to the full card. */
 @Composable
 internal fun TodayTrendCard(s: `in`.smkt.vimana.core.strategy.TrendSignal, onOpen: () -> Unit) {
     val colors = LocalVimanaColors.current
@@ -68,7 +68,7 @@ internal fun TodayTrendCard(s: `in`.smkt.vimana.core.strategy.TrendSignal, onOpe
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (s.belowWarning && !s.stale) Text("Closed below the warning line: consider cutting futures size.",
                 style = MaterialTheme.typography.bodySmall, color = colors.warning)
-            Text("Open in Portfolio ›", style = MaterialTheme.typography.labelLarge, color = colors.info)
+            Text("Open in Position ›", style = MaterialTheme.typography.labelLarge, color = colors.info)
         }
     }
 }

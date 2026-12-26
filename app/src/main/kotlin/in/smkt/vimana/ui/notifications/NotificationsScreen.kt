@@ -60,7 +60,7 @@ fun NotificationsScreen(factory: ViewModelProvider.Factory) {
                 AlertsPage.PRICE -> {
                     val p = (portfolio as? Loadable.Ready)?.value
                     if (p == null || p.alerts.isEmpty()) {
-                        EmptyState("No price alerts", "Set one from Portfolio: tap a position, then Add price alert. Alerts only inform; Vimana never trades.")
+                        EmptyState("No price alerts", "Set one from Position: tap a holding, then Add price alert. Alerts only inform; Vimana never trades.")
                     } else {
                         LazyColumn(contentPadding = PaddingValues(12.dp)) { item { AlertsCard(p, pvm::removeAlert) } }
                     }

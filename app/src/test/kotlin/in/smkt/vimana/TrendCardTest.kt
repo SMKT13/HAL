@@ -85,10 +85,10 @@ class TrendCardTest {
             TrendView.size(s, null, capitalSet = true))
     }
 
-    @Test fun onPositionsTheCardPointsToRiskForSizing() {
+    @Test fun theCardPointsToItsOwnPageForSizing() {
         val s = TrendSignal.of(bars(up), Exposure.LONG)!!
         rule.setContent { MaterialTheme { Column { TrendCard(s, 150.0, false, showSizing = false) } } }
-        rule.onNodeWithText("Position size for this rule: Risk, Size a trade.").assertExists()
+        rule.onNodeWithText("Position size for this rule: Position, Size a new trade.").assertExists()
         assertTrue(rule.onAllNodesWithText("Set your capital to size a trade").fetchSemanticsNodes().isEmpty())
     }
 

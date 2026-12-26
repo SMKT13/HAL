@@ -48,6 +48,15 @@ internal class PositionActions(
     val onPlan: (Position) -> Unit,
 )
 
+/** What the open-position page can start; each opens a form kept by [PortfolioScreen]. */
+internal class OpenActions(
+    val onAdd: () -> Unit,
+    val onImport: () -> Unit,
+    val onSettle: (Position) -> Unit,
+    val onSetLevel: (Position) -> Unit,
+    val position: PositionActions,
+)
+
 /**
  * The open trade plan for a position, if one exists with both a stop and a first target.
  * Matched by instrument; the newest open plan wins.

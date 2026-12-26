@@ -87,7 +87,7 @@ internal fun PriceHero(
                 )
             }
             Text("Hindustan Aeronautics", style = MaterialTheme.typography.titleLarge)
-            PriceLines(spot)
+            PriceLines(spot, holidays)
             MyPnlChip(myPnl)
 
             Spacer(Modifier.height(4.dp))
@@ -98,7 +98,7 @@ internal fun PriceHero(
 
 /** Big price, the day's change with an arrow, and where and when the price came from. */
 @Composable
-private fun PriceLines(spot: QuoteEntity?) {
+private fun PriceLines(spot: QuoteEntity?, holidays: Map<LocalDate, String>?) {
     val colors = LocalVimanaColors.current
     val priceText = spot?.let { "₹" + IndianFormat.price(Paise(it.lastPaise)) }
     RollingText(spot?.lastPaise, priceText ?: "Price unavailable",
@@ -114,7 +114,8 @@ private fun PriceLines(spot: QuoteEntity?) {
             style = MaterialTheme.typography.titleSmall.merge(NumberStyle), color = signColor(change))
     }
     val stale = Duration.between(Instant.ofEpochMilli(spot.asOfMillis), Instant.now()) > Duration.ofMinutes(STALE_MINUTES)
-    Text((if (prev != null) "Today · " else "") + stamp(spot.source, spot.asOfMillis) + if (stale) " · stale" else "",
+    val day = if (prev != null) moveDay(spot.asOfMillis, LocalDate.now(IST), holidays) else ""
+    Text(day + stamp(spot.source, spot.asOfMillis) + if (stale) " · stale" else "",
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
