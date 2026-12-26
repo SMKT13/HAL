@@ -22,7 +22,6 @@
     <ID>CyclomaticComplexMethod:PortfolioDialogs.kt:@Composable fun TransactionDialog</ID>
     <ID>CyclomaticComplexMethod:PortfolioScreen.kt:@Composable fun PortfolioScreen</ID>
     <ID>CyclomaticComplexMethod:PortfolioScreen.kt:@Composable private fun SummaryCard</ID>
-    <ID>CyclomaticComplexMethod:PriceChart.kt:@Composable fun PriceChart</ID>
     <ID>CyclomaticComplexMethod:Strategy.kt:StrategyEvaluator$private fun evaluateV1: Evaluation</ID>
     <ID>CyclomaticComplexMethod:TechnicalAnalysis.kt:DailyAssessment.Companion$fun of: DailyAssessment?</ID>
     <ID>CyclomaticComplexMethod:TransactionDraft.kt:TransactionDraft$fun validate: Result</ID>
@@ -33,7 +32,6 @@
     <ID>LongMethod:AskScreen.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun AskScreen</ID>
     <ID>LongMethod:MarketDataRepository.kt:MarketDataRepository$suspend fun refresh: RefreshResult</ID>
     <ID>LongMethod:PortfolioScreen.kt:@Composable fun PortfolioScreen</ID>
-    <ID>LongMethod:PriceChart.kt:@Composable fun PriceChart</ID>
     <ID>LongMethod:VimanaUi.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun VimanaUi</ID>
     <ID>LoopWithTooManyJumpStatements:AlertRepository.kt:AlertRepository$for</ID>
     <ID>LoopWithTooManyJumpStatements:GeminiClient.kt:GeminiClient$while</ID>

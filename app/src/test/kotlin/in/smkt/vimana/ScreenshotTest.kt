@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
@@ -50,7 +51,7 @@ class ScreenshotTest {
 
     private fun render(
         theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null, tap: String? = null,
-        extra: suspend (AppContainer) -> Unit = {}, thenScrollTo: String? = null, alertsAllowed: Boolean = true,
+        extra: suspend (AppContainer) -> Unit = {}, thenScrollTo: String? = null, alertsAllowed: Boolean = true, open: String? = null,
     ) {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -63,6 +64,8 @@ class ScreenshotTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Still to recover").fetchSemanticsNodes().isNotEmpty() }
         if (tab != null) { rule.onNodeWithText(tab).performClick(); rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle() }
         if (tab == "Market") rule.waitUntil(10_000) { rule.onAllNodesWithText("Hindustan Aeronautics").fetchSemanticsNodes().isNotEmpty() }
+        if (tab == "Market") rule.waitUntil(10_000) { rule.onAllNodesWithText("Your levels").fetchSemanticsNodes().isNotEmpty() }
+        if (open != null) { rule.onNodeWithContentDescription(open).performClick(); rule.waitForIdle() }
         if (scrollTo != null) {
             scrollUntil(androidx.compose.ui.test.hasScrollAction(), androidx.compose.ui.test.hasText(scrollTo))
         }
@@ -224,11 +227,17 @@ class ScreenshotTest {
     @Test fun portfolioLight() = render(ThemeMode.LIGHT, "portfolio-light", "Position")
     @Test fun planDark() = render(ThemeMode.DARK, "plan-dark")
     @Test fun planLight() = render(ThemeMode.LIGHT, "plan-light")
-    @Test fun marketZonesDark() = render(ThemeMode.DARK, "market-zones-dark", "Market", scrollTo = "Price zones")
+    @Test fun marketZonesDark() = render(ThemeMode.DARK, "market-zones-dark", "Market", scrollTo = "Support and resistance", tap = "Support and resistance", thenScrollTo = "Price zones")
     @Test fun sizeTradeDark() = render(ThemeMode.DARK, "size-trade-dark", "Position", scrollTo = "Size a new trade", tap = "Size a new trade",
         thenScrollTo = "Loss at your stop")
-    @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Assessment")
+    @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Indicators", tap = "Indicators", thenScrollTo = "RSI")
     @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", tap = "Still to recover", thenScrollTo = "Recovery details")
+    @Test fun marketSessionLight() = render(ThemeMode.LIGHT, "market-session-light", "Market", scrollTo = "Futures, Nifty and VIX", tap = "Futures, Nifty and VIX",
+        thenScrollTo = "Latest prices")
+    @Test fun settingsDark() = render(ThemeMode.DARK, "settings-dark", open = "Settings")
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun settingsNarrowLight() = render(ThemeMode.LIGHT, "settings-320-light", open = "Settings")
+    @Test fun settingsAiDark() = render(ThemeMode.DARK, "settings-ai-dark", open = "Settings", tap = "Gemini and privacy")
     @Test fun widget() {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -314,11 +323,11 @@ class ScreenshotTest {
     @Test fun marketNarrowLight() = render(ThemeMode.LIGHT, "market-320-light", "Market")
     // 1.7.1 Market: futures and options summary and the option chain in the desk layout.
     @Config(qualifiers = "w320dp-h2000dp-xxhdpi")
-    @Test fun marketFnoNarrowDark() = render(ThemeMode.DARK, "market-fno-320-dark", "Market", tap = "F&O", thenScrollTo = "Show option chain")
+    @Test fun marketFnoNarrowDark() = render(ThemeMode.DARK, "market-fno-320-dark", "Market", tap = "Options", thenScrollTo = "Show option chain")
     @Config(qualifiers = "w393dp-h2000dp-xxhdpi")
-    @Test fun marketFnoLight() = render(ThemeMode.LIGHT, "market-fno-light", "Market", tap = "F&O", thenScrollTo = "Show option chain")
+    @Test fun marketFnoLight() = render(ThemeMode.LIGHT, "market-fno-light", "Market", tap = "Options", thenScrollTo = "Show option chain")
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
-    @Test fun marketPivotsNarrowDark() = render(ThemeMode.DARK, "market-pivots-320-dark", "Market", scrollTo = "Assessment")
+    @Test fun marketPivotsNarrowDark() = render(ThemeMode.DARK, "market-pivots-320-dark", "Market", scrollTo = "Support and resistance", tap = "Support and resistance", thenScrollTo = "Floor pivots")
     /** 1.7.4: peers and financials as desk tables at the narrowest width. */
     @Config(qualifiers = "w320dp-h2400dp-xxhdpi")
     @Test fun marketTablesNarrowDark() = render(ThemeMode.DARK, "market-tables-320-dark", "Market", extra = { c -> seedPeers(c); seedFinancials(); openCards() },

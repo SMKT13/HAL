@@ -39,9 +39,11 @@ import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.ui.common.signColor
+import `in`.smkt.vimana.ui.analysis.MarketTopic
 import `in`.smkt.vimana.ui.notifications.NotificationsViewModel
 import `in`.smkt.vimana.ui.portfolio.JournalPage
 import `in`.smkt.vimana.ui.portfolio.PositionTool
+import `in`.smkt.vimana.ui.settings.SettingsPage
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 
@@ -152,5 +154,7 @@ private fun titleOf(route: String?): String = when (route) {
     ASK -> "Ask"
     RECOVERY -> "Recovery"
     else -> Tab.entries.firstOrNull { it.route == route }?.label ?: PositionTool.entries.firstOrNull { it.route == route }?.title
-        ?: JournalPage.entries.firstOrNull { it.route == route }?.title ?: "Vimana"
+        ?: JournalPage.entries.firstOrNull { it.route == route }?.title
+        ?: MarketTopic.entries.firstOrNull { it.route == route }?.title
+        ?: SettingsPage.entries.firstOrNull { it.route == route }?.title ?: "Vimana"
 }

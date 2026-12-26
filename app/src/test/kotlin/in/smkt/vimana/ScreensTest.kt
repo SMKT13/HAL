@@ -1,5 +1,7 @@
 package `in`.smkt.vimana
 
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.data.db.CandleEntity
 import android.app.Application
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -302,16 +304,36 @@ class ScreensTest {
         assertClickablesLabelled()
     }
 
-    @Test fun marketPagesSplitPriceFnoAndCompany() {
+    @Test fun marketLeadsWithThePriceAndOpensTheRestOneTapAway() {
+        // Sixty rising daily bars around the fixture's prices, so the chart has something to draw.
+        val day = 86_400_000L
+        val now = System.currentTimeMillis()
+        val bars = (0L until 60L).map { i ->
+            val p = 4_600.0 + i * 5
+            CandleEntity(MarketKeys.SPOT, "1d", now - (60 - i) * day, p, p + 20, p - 20, p + 5, 1_000, null, "Test", now)
+        }
+        runBlocking { container.database.market().upsertCandles(bars) }
         rule.onNodeWithText("Market").performClick()
         waitForText("Hindustan Aeronautics")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Assessment"))
-        // Price zones moved here from Today.
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Price zones"))
-        assertTrue(rule.onAllNodesWithText("Defence peers").fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithText("F&O").performClick()
-        rule.waitForIdle()
+        waitForText("Your levels")
         assertTrue(rule.onAllNodesWithText("Assessment").fetchSemanticsNodes().isEmpty())
+        // The levels the owner holds are named in the chart's description too, for TalkBack.
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Your levels: ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Your levels").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithContentDescription("Your levels: ", substring = true).fetchSemanticsNodes().isEmpty())
+        // Price zones moved here from Today.
+        for ((page, card) in listOf("Support and resistance" to "Price zones", "Indicators" to "Assessment",
+            "Futures, Nifty and VIX" to "HAL session", "Price history" to "Price history")) {
+            openTool(page)
+            waitForText(card)
+            assertClickablesLabelled()
+            back()
+        }
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Options").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Options").performClick()
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithText("Your levels").fetchSemanticsNodes().isEmpty())
         rule.onNodeWithText("Company").performClick()
         waitForText("Defence peers")
         assertClickablesLabelled()
@@ -380,15 +402,28 @@ class ScreensTest {
 
     @Test fun settingsGathersYourRules() {
         rule.onNodeWithContentDescription("Settings").performClick()
-        waitForText("Upstox market data")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Your rules"))
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Risk per trade"))
+        waitForText("Your rules")
+        for (row in listOf("Monthly loss cap", "Recovery target month", "Trading capital")) rule.onNodeWithText(row).assertExists()
         // The risk value itself is not checked: the settings store is shared by tests in one run, and another test may change it.
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Change capital or risk"))
-        rule.onNodeWithText("Trading capital", substring = true).assertExists()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Weighted average"))
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Show extra tools"))
+        rule.onNodeWithText("risk per trade", substring = true).assertExists()
         assertClickablesLabelled()
+        openTool("Cost method")
+        waitForText("Weighted average")
+        rule.onNodeWithText("FIFO").assertExists()
+    }
+
+    @Test fun everySettingsPageOpensFromTheList() {
+        rule.onNodeWithContentDescription("Settings").performClick()
+        waitForText("Your rules")
+        for ((page, inside) in listOf("Upstox market data" to "Analytics token", "Gemini and privacy" to "Keep conversation history",
+            "Backup and restore" to "Create backup", "Alerts and widget" to "Phone notifications", "App lock" to "Unlock with fingerprint",
+            "Appearance" to "AMOLED black", "Extra tools" to "Show extra tools")) {
+            openTool(page)
+            waitForText(inside)
+            assertClickablesLabelled()
+            rule.onNodeWithContentDescription("Back").performClick()
+            rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Settings").fetchSemanticsNodes().isNotEmpty() }
+        }
     }
 
     @Test fun todayShowsRuleChecksAndHandsQuestionToAskWithoutSending() {
@@ -407,13 +442,5 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Send").performClick()
         // Sent straight after Ask opens: the answer must still appear (Ask waits for its history to load).
         rule.waitUntil(30_000) { rule.onAllNodesWithText("Answered on this device", substring = true).fetchSemanticsNodes().isNotEmpty() }
-    }
-
-    @Test fun settingsHasDataSourcesAndBackup() {
-        rule.onNodeWithContentDescription("Settings").performClick()
-        waitForText("Upstox market data")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Backup and restore"))
-        rule.onNodeWithText("Backup and restore").assertIsDisplayed()
-        assertClickablesLabelled()
     }
 }
