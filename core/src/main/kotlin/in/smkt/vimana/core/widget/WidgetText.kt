@@ -20,6 +20,9 @@ data class WidgetText(
     val mine: String?,
     /** What TalkBack reads for the whole widget. */
     val description: String,
+    /** "Day 5,655 to 5,718"; null without that session's bars. */
+    val day: String? = null,
+    val chart: WidgetChart? = null,
 )
 
 object WidgetTexts {
@@ -31,26 +34,32 @@ object WidgetTexts {
     /**
      * [asOf] is when the price was stored, in IST, and [now] the current IST time: a price from an earlier day shows
      * its date, and so does your P&L when [pnlDay], the session it is from, is before today. Missing values show a dash,
-     * never zero. [mine] is built only when [showMine] is on.
+     * never zero. Your own figures are built only when [showMine] is on.
      */
     @Suppress("LongParameterList")
     fun build(
         last: Paise?, previousClose: Paise?, asOf: ZonedDateTime?, now: ZonedDateTime,
         showMine: Boolean, todayPnl: Paise?, lossLeft: Paise?, pnlDay: LocalDate? = null,
+        chart: WidgetChart? = null,
     ): WidgetText {
         val change = if (last != null && previousClose != null && previousClose.value != 0L) last - previousClose else null
         val price = last?.let { IndianFormat.price(it) } ?: DASH
         val changeText = changeText(change, previousClose)
         val time = asOf?.let { if (it.toLocalDate() == now.toLocalDate()) TIME.format(it) else DAY_TIME.format(it) } ?: "Not updated yet"
         val mine = if (showMine) mine(todayPnl, lossLeft, pnlDay?.takeIf { it != now.toLocalDate() }) else null
+        val day = dayText(chart)
         val said = buildString {
             append("HAL ").append(if (last == null) "price unavailable" else price)
             if (change != null) append(", ").append(changeText)
             append(", as of ").append(time)
-            mine?.let { append(". ").append(it) }
+            day?.let { append(". ").append(it) }
+            mine?.let { append(". ").append(it.replace("\n", ", ")) }
         }
-        return WidgetText(price, changeText, move(change), time, mine, said)
+        return WidgetText(price, changeText, move(change), time, mine, said, day, chart)
     }
+
+    private fun dayText(chart: WidgetChart?) =
+        chart?.let { "Day " + IndianFormat.group(Math.round(it.low)) + " to " + IndianFormat.group(Math.round(it.high)) }
 
     private fun move(change: Paise?) = when {
         change == null -> Move.UNKNOWN
@@ -68,7 +77,7 @@ object WidgetTexts {
     private fun mine(todayPnl: Paise?, lossLeft: Paise?, earlier: LocalDate?) = listOf(
         (earlier?.let(DAY::format) ?: "Today") + " " + (todayPnl?.let { IndianFormat.rupees(it, showPaise = false, signed = true) } ?: DASH),
         "Loss left " + (lossLeft?.let { IndianFormat.rupees(it, showPaise = false) } ?: DASH),
-    ).joinToString("  ·  ")
+    ).joinToString("\n")
 
     /** Shown when the app's data could not be read. */
     fun unavailable(): WidgetText =

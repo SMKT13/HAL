@@ -16,7 +16,7 @@ Package `in.smkt.vimana` · minimum Android 7.0 (API 24) · signed release APKs.
 | **Journal** | Booked result month by month with the pace line, this month against your loss cap, the latest closed trades with their tags; one tap away: day calendar, what cost you most, open profit over 30 days, trade plans, and every trade (edit, void, export) |
 | **Ask** (button on every screen) | Questions answered from data stored in the app, starting with ones about the screen you came from; follow-ups, past chats; Standard and Deep Research modes; optional Gemini |
 
-Header: Alerts (inbox, and the price alerts you set) and Settings, a short list in three groups: Your rules (monthly loss cap, target month, capital, risk per trade and cost method), Data (Upstox, Gemini and privacy, backup) and Phone (alerts and widget, app lock, appearance, extra tools). A home screen widget shows the HAL price and the day's change; your P&L appears on it only if you turn that on in Settings.
+Header: Alerts (inbox, and the price alerts you set) and Settings, a short list in three groups: Your rules (monthly loss cap, target month, capital, risk per trade and cost method), Data (Upstox, Gemini and privacy, backup) and Phone (alerts and widget, app lock, appearance, extra tools). A home screen widget shows the HAL price, the day's change, its range and a line of the day's prices; your P&L appears on it only if you turn that on in Settings.
 
 Look (since 1.7.0): the HAL Equity Desk style, in Dark (default), Light or AMOLED. Fonts are bundled: DM Sans, Plus Jakarta Sans and IBM Plex Mono, all under the SIL Open Font License 1.1 (texts in `app/src/main/assets/licenses/fonts-OFL.txt`). On tablets the tabs move to a sidebar.
 

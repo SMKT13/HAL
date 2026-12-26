@@ -2,5 +2,5 @@
     <string name="app_name">Vimana</string>
     <string name="widget_title">HAL</string>
     <string name="widget_dash">—</string>
-    <string name="widget_description">HAL price and today\'s change. Your P&amp;L can be added in Settings.</string>
+    <string name="widget_description">HAL price, the day\'s change and chart. Your P&amp;L can be added in Settings.</string>
 </resources>

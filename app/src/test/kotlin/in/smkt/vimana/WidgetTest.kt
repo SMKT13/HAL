@@ -3,15 +3,18 @@ package `in`.smkt.vimana
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.data.db.CandleEntity
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.widget.VimanaWidget
+import `in`.smkt.vimana.widget.WidgetSize
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,8 +52,8 @@ class WidgetTest {
         db.close()
     }
 
-    private fun inflate(): View {
-        val views = VimanaWidget.render(app, runBlocking { VimanaWidget.text(c, now) })
+    private fun inflate(size: WidgetSize = WidgetSize.DEFAULT): View {
+        val views = VimanaWidget.render(app, runBlocking { VimanaWidget.text(c, now) }, size)
         return views.apply(app, FrameLayout(app))
     }
 
@@ -69,6 +72,43 @@ class WidgetTest {
         assertEquals(View.VISIBLE, mine.visibility)
         assertTrue(mine.text.toString(), mine.text.startsWith("Today ") && "Loss left" in mine.text)
         runBlocking { c.settings.setWidgetShowsMine(false) }
+    }
+
+    private fun storeBars() = runBlocking {
+        val open = now.toLocalDate().atTime(9, 15).atZone(ist)
+        // 09:15 to 14:25, plus yesterday's last bar, which must not count towards today's range
+        db.market().upsertCandles((listOf(open.minusDays(1).plusHours(6)) + (0 until 62).map { open.plusMinutes(it * 5L) }).mapIndexed { i, t ->
+            val p = if (i == 0) 4000.0 else 4900.0 + i
+            CandleEntity(MarketKeys.SPOT, "5m", t.toInstant().toEpochMilli(), p, p + 1, p - 1, p, 10, null, "test", t.toInstant().toEpochMilli())
+        })
+    }
+
+    @Test fun wideWidgetShowsTheDaysLineAndRange() {
+        assertEquals("no bars, no line", View.GONE, inflate().findViewById<View>(R.id.widget_chart).visibility)
+        storeBars()
+        val v = inflate()
+        assertEquals(View.VISIBLE, v.findViewById<View>(R.id.widget_chart).visibility)
+        assertEquals("Day 4,900 to 4,980", v.findViewById<TextView>(R.id.widget_day).text.toString())
+    }
+
+    @Test fun narrowWidgetSwapsTheLineForYourFigures() {
+        storeBars()
+        val small = WidgetSize(160, 170)
+        assertEquals(View.VISIBLE, inflate(small).findViewById<View>(R.id.widget_chart).visibility)
+        runBlocking { c.settings.setWidgetShowsMine(true) }
+        val mine = inflate(small)
+        assertEquals(View.GONE, mine.findViewById<View>(R.id.widget_chart).visibility)
+        assertEquals(View.VISIBLE, mine.findViewById<View>(R.id.widget_mine).visibility)
+        runBlocking { c.settings.setWidgetShowsMine(false) }
+    }
+
+    @Test fun sizeComesFromTheLauncherAndAShortWidgetHasNoLine() {
+        val o = Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 160); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 90) }
+        assertEquals(WidgetSize(160, 90), WidgetSize.of(o))
+        assertEquals(WidgetSize.DEFAULT, WidgetSize.of(Bundle()))
+        storeBars()
+        assertEquals(View.GONE, inflate(WidgetSize.of(o)).findViewById<View>(R.id.widget_chart).visibility)
+        assertEquals("no half-cut range", View.GONE, inflate(WidgetSize(250, 100)).findViewById<View>(R.id.widget_day).visibility)
     }
 
     @Test fun updateAllDrawsEveryPlacedWidget() {
