@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.15.2 (versionCode 76) |
+| Version | 1.15.3 (versionCode 77) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-26, 1.15.3 (blocked phone alerts warning, keyboard space on every screen): `:core:test` 369 passed; `:app:testDebugUnitTest` 321 run, 53 skipped, 0 failures; the 53 picture tests also passed with `-Pscreenshots=true`; the 3 keyboard tests failed before the fix; `detekt` passes; `:app:lintRelease` 0 errors, 3 warnings; release APK versionCode 77 signed with the existing key, v2 and v3 verified, zipaligned. Not yet tried on a phone.
 - 2026-12-24, 1.15.2 (fixes from the line-by-line review: holidays, expired contracts, hedge expiry, share settlement, session date on P&L, gaps past a stop, backup and save messages): `:core:test` 369 passed; `:app:testDebugUnitTest` 312 run with `-Pscreenshots=true`, 0 skipped, 0 failures (4 picture tests were looking for cards that moved in 1.12.0 and 1.13.0 and now follow them); the new regression tests for holidays, expired contracts, hedge expiry, share settlement and gaps failed before the fix; `detekt` passes after shortening two functions, a text-only change after which `:core:test` was run again; `:app:lintRelease` 0 errors, 3 warnings; release APK versionCode 76 signed with the existing key, v2 and v3 verified, zipaligned. Not yet tried on a phone.
 - 2026-12-23, 1.15.1 (the app lock keeps open forms and chosen files): `:core:test` 356 passed; `:app:testDebugUnitTest` 302 run, 52 skipped, 0 failures; 10 of the 13 new tests failed before the fix; `detekt` passes; `:app:lintRelease` 0 errors, 3 warnings; release APK versionCode 75 signed with the existing key, v2 and v3 verified, zipaligned. The owner confirmed on 2026-12-24 that the fingerprint lock works on their phone.
 - 2026-12-23, 1.15.0 (optional app lock by fingerprint or phone PIN, off by default): `:core:test` 356 passed; `:app:testDebugUnitTest` 289 run, 52 skipped, 0 failures; the lock tests fail when locking or hiding is disabled; `detekt` passes; `:app:lintRelease` 0 errors, 3 warnings; release APK versionCode 74 signed with the existing key, v2 and v3 verified, zipaligned. The system fingerprint prompt and the recent-apps picture can't be tested without a phone and are not yet tried.

@@ -71,6 +71,10 @@ import `in`.smkt.vimana.ui.plan.PlanViewModel
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import `in`.smkt.vimana.ui.common.Pill
 import `in`.smkt.vimana.ui.common.SectionCard
+import `in`.smkt.vimana.ui.common.ALERTS_BLOCKED_TITLE
+import `in`.smkt.vimana.ui.common.AlertBlockNotice
+import `in`.smkt.vimana.ui.common.alertBlock
+import `in`.smkt.vimana.data.AlertBlock
 import `in`.smkt.vimana.ui.common.StatGrid
 import `in`.smkt.vimana.ui.common.StatTile
 import `in`.smkt.vimana.ui.common.ValueRow
@@ -97,6 +101,8 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
     val vm: PlanViewModel = viewModel(factory = factory)
     val state by vm.report.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val phoneAlerts by vm.phoneAlerts.collectAsStateWithLifecycle()
+    val alertsBlocked = alertBlock(phoneAlerts == true)
     val liveLot by vm.lotSize.collectAsStateWithLifecycle()
     val moves by vm.moves.collectAsStateWithLifecycle()
     val spot by vm.spot.collectAsStateWithLifecycle()
@@ -130,6 +136,7 @@ fun PlanScreen(factory: ViewModelProvider.Factory, onExplain: () -> Unit, onOpen
                 top = TodayTop(spot, idea, onOpen, benchmark, trend, settings.holidays),
                 target = settings.recoveryTargetEpochDay?.let(LocalDate::ofEpochDay),
                 details = details,
+                alertsBlocked = alertsBlocked,
             )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -167,6 +174,7 @@ fun PlanContent(
     top: TodayTop? = null,
     target: LocalDate? = null,
     details: SectionCollapse = SectionCollapse(false) {},
+    alertsBlocked: AlertBlock? = null,
 ) {
     val extras = LocalShowExtras.current
     LazyColumn(
@@ -174,6 +182,7 @@ fun PlanContent(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        alertsBlocked?.let { b -> item { SectionCard(ALERTS_BLOCKED_TITLE) { AlertBlockNotice(b) } } }
         top?.let { t -> item { TickerTiles(t.spot, t.benchmark, t.holidays) { t.onOpen(Tab.ANALYSIS) } } }
         item { AskChip(onExplain) }
         item { RecoveryHero(r, recovery, target) }

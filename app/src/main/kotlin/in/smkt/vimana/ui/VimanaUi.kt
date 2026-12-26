@@ -14,7 +14,9 @@ import `in`.smkt.vimana.ui.common.Motion
 import `in`.smkt.vimana.ui.common.reduceMotion
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
@@ -207,7 +209,8 @@ fun VimanaUi(factory: ViewModelProvider.Factory) {
             } }
         },
     ) { padding ->
-        Row(Modifier.padding(padding)) {
+        // Consuming the bars' space first lets imePadding add only what the keyboard still covers, for every screen.
+        Row(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
         if (onTab && wide) {
             val spot by notificationsVm.spot.collectAsStateWithLifecycle()
             val nifty by notificationsVm.nifty.collectAsStateWithLifecycle()
