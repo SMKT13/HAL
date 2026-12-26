@@ -197,7 +197,13 @@ class ScreenshotTest {
         scrollTo = "Holdings", tap = "lots bought at")
     @Test fun riskDark() = render(ThemeMode.DARK, "portfolio-risk-dark", "Position", scrollTo = "Greeks and exposure", tap = "Greeks and exposure")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
-    @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Position", tap = "Journal", extra = ::seedJournal)
+    @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Journal", extra = ::seedJournal)
+
+    @Test fun journalLight() = render(ThemeMode.LIGHT, "journal-light", "Journal", extra = { seedJournal(it); seedPace(it) })
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun journalNarrowDark() = render(ThemeMode.DARK, "journal-320-dark", "Journal", extra = { seedJournal(it); seedPace(it) })
+    @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
+    @Test fun journalDaysDark() = render(ThemeMode.DARK, "journal-days-dark", "Journal", tap = "Day calendar", extra = ::seedJournal)
 
     /** A few more round trips last month, two of them tagged, so the calendar and costs have something to show. */
     private suspend fun seedJournal(c: AppContainer) {
@@ -222,7 +228,7 @@ class ScreenshotTest {
     @Test fun sizeTradeDark() = render(ThemeMode.DARK, "size-trade-dark", "Position", scrollTo = "Size a new trade", tap = "Size a new trade",
         thenScrollTo = "Loss at your stop")
     @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Assessment")
-    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", scrollTo = "Recovery details")
+    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", tap = "Still to recover", thenScrollTo = "Recovery details")
     @Test fun widget() {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -279,7 +285,7 @@ class ScreenshotTest {
     @Test fun ideasPastDaysNarrowDark() = render(ThemeMode.DARK, "ideas-past-days-320-dark", "Ideas", scrollTo = "What followed similar days",
         thenScrollTo = "Ideas stay paper-only")
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
-    @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", scrollTo = "Recovery details", tap = "Recovery details", thenScrollTo = "With 1 lot",
+    @Test fun todayPaceNarrowDark() = render(ThemeMode.DARK, "today-pace-320-dark", tap = "Still to recover", thenScrollTo = "With 1 lot",
         extra = { it.settings.setRecoveryTarget(LocalDate.now().plusMonths(6).toEpochDay()) })
     // 1.9.0: exit and re-entry signal; since 1.16.0 one tap under Position.
     @Config(qualifiers = "w320dp-h1800dp-xxhdpi")
@@ -421,9 +427,9 @@ class ScreenshotTest {
         ))
     }
     @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
-    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Position", tap = "Journal", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Journal", scrollTo = "Open profit, last 30 days", tap = "Open profit, last 30 days", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
     @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
-    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Position", tap = "Journal", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Journal", scrollTo = "Open profit, last 30 days", tap = "Open profit, last 30 days", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
 
     /** Sample daily snapshots (clearly sample values) so the 30-day card has a line to draw. */
     private suspend fun seedMtm(c: AppContainer) {

@@ -3,24 +3,26 @@ package `in`.smkt.vimana.ui.plan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.smkt.vimana.AppContainer
+import `in`.smkt.vimana.core.analysis.MoveRanges
+import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.planning.PlanningReport
+import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.PortfolioState
+import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.data.db.toCore
+import `in`.smkt.vimana.data.instrumentKey
 import `in`.smkt.vimana.data.settings.AppSettings
 import `in`.smkt.vimana.ui.Loadable
+import `in`.smkt.vimana.ui.portfolio.trendSignal
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOn
-import `in`.smkt.vimana.core.analysis.MoveRanges
-import `in`.smkt.vimana.ui.portfolio.trendSignal
-import `in`.smkt.vimana.core.analysis.PriceHistory
-import `in`.smkt.vimana.data.db.toCore
-import `in`.smkt.vimana.core.market.MarketKeys
-import `in`.smkt.vimana.core.planning.PlanningReport
-import java.time.LocalDate
-import `in`.smkt.vimana.data.IST
-import `in`.smkt.vimana.data.db.QuoteEntity
 
 class PlanViewModel(private val c: AppContainer) : ViewModel() {
     /** HAL lot size from the latest Upstox option chain; null until one is stored. NSE revises lot sizes. */
@@ -31,6 +33,8 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Loadable.Loading)
     /** Null until read, so Today never flashes the blocked alerts notice at someone who switched alerts off. */
     val phoneAlerts: StateFlow<Boolean?> = c.settings.settings.map { it.phoneAlerts }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** The open book, for the position card. Null until read. */
+    val portfolio: StateFlow<PortfolioState?> = c.portfolio.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     /** Typical HAL moves from the stored daily bars, for the recovery pace check; null with under about a year of them. */
@@ -60,7 +64,4 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setMonthlyLossCap(paise: Long?) = viewModelScope.launch { c.settings.setMonthlyLossCap(paise) }
     fun setRecoveryTarget(date: LocalDate?) = viewModelScope.launch { c.settings.setRecoveryTarget(date?.toEpochDay()) }
-
-    /** Puts a question in Ask's input box. Nothing is sent until the owner presses Send there. */
-    fun prefillAsk(question: String) { c.askPrefill.value = question }
 }

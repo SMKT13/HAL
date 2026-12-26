@@ -42,7 +42,7 @@ fun LinkRows(links: List<Link>, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LinkRow(l: Link) {
+internal fun LinkRow(l: Link) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = l.onClick).semantics(mergeDescendants = true) {}

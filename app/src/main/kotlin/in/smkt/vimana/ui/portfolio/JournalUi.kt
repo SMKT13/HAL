@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,13 +32,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.core.journal.Journal
 import `in`.smkt.vimana.core.journal.MonthJournal
 import `in`.smkt.vimana.core.journal.TradeTag
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.RealisedRow
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.StatTile
@@ -149,11 +150,11 @@ internal fun compact(p: Paise): String {
 }
 
 @Composable
-private fun CostCard(rows: List<RealisedRow>, tags: Map<Long, Set<TradeTag>>) {
+internal fun CostCard(rows: List<RealisedRow>, tags: Map<Long, Set<TradeTag>>, period: String = "this month") {
     val cost = Journal.costByTag(rows, tags)
-    SectionCard("What cost you most", trailing = "this month") {
+    SectionCard("What cost you most", trailing = period) {
         if (cost.isEmpty()) {
-            Text("Tag your closed trades below to see which habits cost the most.", style = MaterialTheme.typography.bodyMedium,
+            Text("Tag your closed trades to see which habits cost the most.", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@SectionCard
         }
@@ -202,7 +203,7 @@ private fun TradesCard(rows: List<RealisedRow>, day: LocalDate?, month: YearMont
 /** A trade's tags as quiet chips; "Tag" opens the full set to pick from. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagRow(txnId: Long, on: Set<TradeTag>, onTag: (Long, TradeTag, Boolean) -> Unit) {
+internal fun TagRow(txnId: Long, on: Set<TradeTag>, onTag: (Long, TradeTag, Boolean) -> Unit) {
     var editing by rememberSaveable(txnId) { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
         val shown = if (editing) TradeTag.entries else TradeTag.entries.filter { it in on }

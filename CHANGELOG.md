@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.0 (2026-12-26): Today on one screen, Journal tab, Ask button (new layout, step 2 of 3)
+- Today is shorter. It shows HAL and Nifty on one line, what is still to recover with your goal and pace, your open position on a price bar with where the loss stops, what to do next, and the trend rule. Each opens its page with one tap.
+- The full recovery figures, target month and monthly loss cap are on a new Recovery page. Tap "Still to recover" to open it.
+- "Do next" replaces "Needs your attention". It lists the most serious three first; the rest are behind "Show more".
+- Journal is now its own tab: booked result since you started, a bar for each month with the pace line, this month against your cap, and the latest closed trades, which you can tag there. The day calendar, tag costs, 30-day open profit, trade plans and every trade are one tap away.
+- "What cost you most" on its own page now covers all closed trades; the one with the day calendar still covers the chosen month.
+- Ask is a button at the top of every screen instead of a tab. Its first questions are about the screen you came from. What you typed is kept if you go back, and earlier chats are under Past chats.
+- No change to stored data or the database version.
+
 ## 1.16.0 (2026-12-26): one Position page (new layout, step 1 of 3)
 - The Portfolio tab is now Position. Its Positions, Risk and Plans pages are one page. Journal is unchanged and still beside it.
 - New at the top, "Where you stand": what you make or lose if HAL ends at each price that matters. It lists the price that recovers all losses, your break-even, your entry, HAL now, the trend warning line, where your puts start and where the loss stops. Results are at expiry, before charges.

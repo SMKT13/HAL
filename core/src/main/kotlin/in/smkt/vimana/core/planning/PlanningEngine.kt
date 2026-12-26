@@ -190,9 +190,9 @@ object PlanningEngine {
         // A long option's loss is capped at its premium, so only futures and short options need a stop plan.
         val definedRisk = p.instrument.type.isOption && p.isLong
         if (key !in withStop && !definedRisk) out += ActionItem(ActionKind.NO_STOP_PLAN, Severity.WARN, "$label has no stop-loss plan",
-            "Add a trade plan with a stop so exits are tracked and alerts can fire.", key)
+            "Add a trade plan with a stop to get alerts.", key)
         if (v.price == null) out += ActionItem(ActionKind.UNPRICED, Severity.INFO, "$label has no price",
-            "Open P&L and the recovery gap including open positions are unavailable until it is refreshed.", key)
+            "Refresh on Market; until then your open P&L is incomplete.", key)
         val days = p.instrument.expiry?.let { ChronoUnit.DAYS.between(today, it) }
         if (days != null && days in 0..EXPIRY_DAYS) out += ActionItem(ActionKind.EXPIRY_NEAR, Severity.WARN, "$label expires ${inDays(days)}",
             "Close or roll it before expiry. " + Settlement.note(p), key)

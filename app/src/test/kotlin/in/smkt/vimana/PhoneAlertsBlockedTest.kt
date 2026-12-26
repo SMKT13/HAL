@@ -65,7 +65,7 @@ class PhoneAlertsBlockedTest {
 
     private fun open() {
         rule.setContent { VimanaTheme(ThemeMode.DARK) { VimanaUi(vimanaViewModelFactory(container)) } }
-        rule.waitUntil(WAIT) { rule.onAllNodesWithText("Ask about today").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(WAIT) { rule.onAllNodesWithText("Still to recover").fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun allow() = shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)

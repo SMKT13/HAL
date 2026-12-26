@@ -1,16 +1,9 @@
 package `in`.smkt.vimana.ui.ask
 
-import androidx.compose.foundation.border
-import `in`.smkt.vimana.ui.common.CardAction
-import `in`.smkt.vimana.ui.theme.LocalVimanaColors
-import `in`.smkt.vimana.core.ask.AskFacts
-import `in`.smkt.vimana.core.ask.AskSuggestions
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.verticalScroll
+import `in`.smkt.vimana.data.settings.AppSettings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,29 +14,34 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -56,61 +54,54 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import `in`.smkt.vimana.core.ask.AskFacts
 import `in`.smkt.vimana.core.ask.AskMode
+import `in`.smkt.vimana.core.ask.AskPage
+import `in`.smkt.vimana.core.ask.AskSuggestions
 import `in`.smkt.vimana.data.ask.ShareChoice
 import `in`.smkt.vimana.data.db.ChatMessageEntity
 import `in`.smkt.vimana.ui.ask.AskViewModel
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.ui.graphics.Color
-
+import `in`.smkt.vimana.ui.common.CardAction
+import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
-    val vm: AskViewModel = viewModel(factory = factory)
+fun AskScreen(vm: AskViewModel, page: AskPage, onOpenSettings: () -> Unit) {
     val messages by vm.messages.collectAsStateWithLifecycle()
     val mode by vm.mode.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val facts by vm.facts.collectAsStateWithLifecycle()
-    var input by rememberSaveable { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf(vm.typed.value) }
+    LaunchedEffect(input) { vm.typed.value = input }
+    // Until something is asked here, an older chat still offers questions about the screen Ask was opened from.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val ask = { q: String -> asked = true; vm.send(q) }
+    val explain = { vm.prefill(EXPLAIN_QUESTION) }.takeIf { page == AskPage.TODAY }
     val prefill by vm.prefill.collectAsStateWithLifecycle()
     LaunchedEffect(prefill) { prefill?.let { input = it; vm.consumePrefill() } }
     val list = rememberLazyListState()
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.size - 1) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ModeMenu(mode, Modifier.weight(1f)) { vm.mode.value = it }
-            CardAction(onClick = { vm.newChat() }, enabled = !busy) { Text("New chat") }
-        }
-        Text(
-            if (settings.externalAiEnabled && settings.geminiConnected) "Answers by Gemini from app data" +
-                (if (settings.aiPortfolioConsent) "; portfolio sharing on" else "; asks before sharing your portfolio")
-            else "Answers on this device from stored data",
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        )
+        ChatHeader(vm, mode, busy)
+        Text(sourceText(settings), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp))
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
 
         if (messages.isEmpty()) {
-            Welcome(AskSuggestions.starters(facts), settings.geminiConnected, busy, Modifier.weight(1f), onOpenSettings) { vm.send(it) }
+            Welcome(AskSuggestions.starters(facts, page), settings.geminiConnected, busy, Modifier.weight(1f), onOpenSettings, explain, ask)
         } else {
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(messages, key = { it.id }) { Bubble(it) }
             }
         }
 
-        if (messages.isNotEmpty() && input.isEmpty()) FollowUps(messages, facts, busy) { vm.send(it) }
+        if (messages.isNotEmpty() && input.isEmpty()) {
+            if (asked) FollowUps(messages, facts, busy, ask) else SuggestionRow(AskSuggestions.starters(facts, page), busy, explain, ask)
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -124,7 +115,7 @@ fun AskScreen(factory: ViewModelProvider.Factory, onOpenSettings: () -> Unit) {
                 ),
             )
             FilledIconButton(
-                onClick = { vm.send(input); input = "" }, enabled = !busy && input.isNotBlank(),
+                onClick = { ask(input); input = "" }, enabled = !busy && input.isNotBlank(),
                 modifier = Modifier.size(48.dp).semantics { contentDescription = "Send" },
             ) { Text("↑", style = MaterialTheme.typography.titleLarge) }
         }
@@ -222,7 +213,7 @@ private fun ModeMenu(mode: AskMode, modifier: Modifier, onMode: (AskMode) -> Uni
 @Composable
 private fun Welcome(
     starters: List<String>, geminiConnected: Boolean, busy: Boolean, modifier: Modifier,
-    onOpenSettings: () -> Unit, onAsk: (String) -> Unit,
+    onOpenSettings: () -> Unit, onExplain: (() -> Unit)?, onAsk: (String) -> Unit,
 ) {
     Column(modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -233,6 +224,7 @@ private fun Welcome(
         Text("Try asking", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            onExplain?.let { ExplainChip(it) }
             starters.forEach { q ->
                 SuggestionChip(onClick = { onAsk(q) }, label = { Text(q) }, enabled = !busy)
             }
@@ -245,16 +237,41 @@ private fun Welcome(
 private fun FollowUps(messages: List<ChatMessageEntity>, facts: AskFacts, busy: Boolean, onAsk: (String) -> Unit) {
     val asked = messages.filter { it.role == "USER" }.map { it.text }
     val last = asked.lastOrNull() ?: return
-    SuggestionRow(AskSuggestions.followUps(last, asked.dropLast(1), facts), busy, onAsk)
+    SuggestionRow(AskSuggestions.followUps(last, asked.dropLast(1), facts), busy, null, onAsk)
 }
 
-/** Follow-up questions to the last one, as one horizontal row so the chat keeps the space. */
+/** Suggested questions as one horizontal row, so the chat keeps the space. */
 @Composable
-private fun SuggestionRow(questions: List<String>, busy: Boolean, onAsk: (String) -> Unit) {
+private fun SuggestionRow(questions: List<String>, busy: Boolean, onExplain: (() -> Unit)?, onAsk: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        onExplain?.let { ExplainChip(it) }
         questions.forEach { q ->
             SuggestionChip(onClick = { if (!busy) onAsk(q) }, label = { Text(q, maxLines = 1) }, enabled = !busy)
         }
     }
+}
+
+/** Puts the long "explain Today" question in the box to read first; nothing is sent until Send is pressed. */
+@Composable
+private fun ExplainChip(onExplain: () -> Unit) =
+    SuggestionChip(onClick = onExplain, label = { Text(ASK_LABEL, maxLines = 1) })
+
+/** Mode, earlier chats and New chat. */
+@Composable
+private fun ChatHeader(vm: AskViewModel, mode: AskMode, busy: Boolean) {
+    val pastChats by vm.pastChats.collectAsStateWithLifecycle()
+    val openChat by vm.openChat.collectAsStateWithLifecycle()
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ModeMenu(mode, Modifier.weight(1f)) { vm.mode.value = it }
+        if (pastChats.any { it.id != openChat }) PastChatsMenu(pastChats, openChat, !busy) { vm.openPast(it) }
+        CardAction(onClick = { vm.newChat() }, enabled = !busy) { Text("New chat") }
+    }
+}
+
+private fun sourceText(s: AppSettings) = when {
+    !s.externalAiEnabled || !s.geminiConnected -> "Answers on this device from stored data"
+    s.aiPortfolioConsent -> "Answers by Gemini from app data; portfolio sharing on"
+    else -> "Answers by Gemini from app data; asks before sharing your portfolio"
 }
