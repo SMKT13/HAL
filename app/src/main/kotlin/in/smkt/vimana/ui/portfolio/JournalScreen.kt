@@ -78,6 +78,7 @@ fun JournalScreen(factory: ViewModelProvider.Factory, onOpenPage: (JournalPage) 
 }
 
 internal fun journalLinks(closed: Int, onOpenPage: (JournalPage) -> Unit, onOpenPlans: () -> Unit): List<Link> = listOf(
+    Link(JournalPage.YEARS.title, "Futures, options and charges for each financial year") { onOpenPage(JournalPage.YEARS) },
     Link(JournalPage.COST.title, "Mistakes you tagged, by rupees lost") { onOpenPage(JournalPage.COST) },
     Link(JournalPage.OPEN_PNL.title, "The daily move of your open position") { onOpenPage(JournalPage.OPEN_PNL) },
     Link("Trade plans", "How well you kept to stops and targets", onClick = onOpenPlans),

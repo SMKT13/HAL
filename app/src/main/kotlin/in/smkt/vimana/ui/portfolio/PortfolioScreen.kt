@@ -79,12 +79,17 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenTool: (PositionToo
     var editing by rememberOpenForm(ready?.transactions, tradeId)
     var alerting by rememberOpenForm(positions, positionId)
     var rolling by rememberOpenForm(positions, positionId)
-    val picker = `in`.smkt.vimana.ui.common.rememberCsvPicker(onError = { vm.say(it) }) { vm.import(it) }
+    val picker = `in`.smkt.vimana.ui.common.rememberCsvPicker(onError = { vm.say(it) }) { vm.checkImport(it) }
+    val importing by vm.importing.collectAsStateWithLifecycle()
+    val savingImport by vm.savingImport.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         val s = state
+        val checking = importing
         if (s !is Loadable.Ready) {
             LoadingSkeleton()
+        } else if (checking != null) {
+            ImportPreviewPage(checking, savingImport, onChoose = vm::chooseOverlap, onCancel = vm::cancelImport) { vm.saveImport(checking, it) }
         } else {
             val p = s.value
             LazyColumn(

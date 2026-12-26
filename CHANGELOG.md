@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.20.0 (2026-12-26): check a trade history before importing it, and undo it
+- Importing a CSV now opens a check page first: how many trades, their dates, the result before and after charges, and any rows that can't be read. Nothing is saved until you tap Import.
+- If the file has a contract you already have trades on, the page asks what to do: keep yours, use the file's, or add both. It keeps yours when they look like the same trades, so nothing counts twice.
+- If you entered a lifetime loss, the page asks whether it already includes these trades. If it does, the figure moves by the same amount, so your total stays right.
+- "Undo this import" in Journal, Every trade takes out the imported trades and puts back anything they replaced, including your lifetime loss figure.
+- New Journal page "Year by year": futures, options, charges and the result after charges for each financial year.
+- "Every trade" now shows every entry, one financial year at a time. It used to stop at 200.
+- No change to the database version. Backups from earlier versions still restore.
+
 ## 1.19.0 (2026-12-26): new logo, and a widget with the day's chart
 - New logo: a V made of two wings, the right one climbing, in the app's own colours. A round icon no longer cuts part of it off.
 - The home screen widget shows HAL's price, the day's change, the day's range and a line of the day's prices against yesterday's close (the dashed line). Made narrow, the line moves under the price. It uses the app's current colours.

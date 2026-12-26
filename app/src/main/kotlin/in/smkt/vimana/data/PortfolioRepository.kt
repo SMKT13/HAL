@@ -11,7 +11,6 @@ import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
-import `in`.smkt.vimana.core.portfolio.CsvImport
 import `in`.smkt.vimana.core.risk.HedgeAnalysis
 import `in`.smkt.vimana.core.risk.HedgeFinder
 import `in`.smkt.vimana.core.risk.Leg
@@ -140,9 +139,6 @@ data class RemovalPlan(
     val keptEarlier: Int,
 )
 
-/** [matchedRemoved]: rows identical to trades imported before and later removed; they are not added back. */
-data class ImportOutcome(val added: Int, val duplicates: Int, val errors: List<CsvImport.Error>, val matchedRemoved: Int = 0)
-
 /**
  * Single source of portfolio numbers: every screen observes [state], which is produced by the
  * core engines from stored transactions and cached market data.
@@ -152,6 +148,9 @@ class PortfolioRepository(
     private val settings: SettingsRepository,
     private val dates: Flow<LocalDate> = istDates(),
 ) {
+
+    /** CSV imports: preview, save and undo. */
+    val imports = ImportRepository(db, settings)
 
     private fun today() = LocalDate.now(IST)
 
@@ -373,16 +372,6 @@ class PortfolioRepository(
 
     suspend fun voidAdjustment(id: Long, reason: String): Boolean = db.adjustments().voidWithAudit(id, reason, now())
 
-    suspend fun import(text: String): ImportOutcome {
-        val parsed = CsvImport.parse(text)
-        val rows = parsed.rows.map { it.transaction.toEntity("CSV", it.ref, now()) }
-        val added = if (rows.isEmpty()) 0 else db.transactions().importWithAudit(rows, now())
-        // A row matching a trade you removed is not added back; it is counted apart so the message says so.
-        val removed = if (added == rows.size) 0 else rows.mapNotNull { it.externalRef }.chunked(SQL_IN_LIMIT)
-            .sumOf { db.transactions().voidedRefs("CSV", it).size }
-        return ImportOutcome(added, rows.size - added - removed, parsed.errors, matchedRemoved = removed)
-    }
-
     /** Closes an expired position at its settlement value. Recorded as a new transaction; nothing is edited. */
     suspend fun settleExpiry(position: Position, underlyingSettlement: Paise, charges: Paise = Paise.ZERO): Long =
         add(AccountingEngine.expirySettlement(position, underlyingSettlement, 0).copy(charges = charges))
@@ -401,4 +390,3 @@ class PortfolioRepository(
 const val SAMPLE = "SAMPLE"
 private const val MTM_DAYS = 30L
 private const val ROLL_TIME_GAP_MS = 2 * 60_000L
-private const val SQL_IN_LIMIT = 500

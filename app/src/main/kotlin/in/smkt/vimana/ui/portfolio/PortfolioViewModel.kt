@@ -11,10 +11,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import `in`.smkt.vimana.core.accounting.Position
 import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.portfolio.OverlapChoice
 import `in`.smkt.vimana.core.portfolio.Rollover
 import `in`.smkt.vimana.core.portfolio.TransactionDraft
+import `in`.smkt.vimana.data.ImportBatch
+import `in`.smkt.vimana.data.ImportPreview
 import `in`.smkt.vimana.data.PlanView
 import `in`.smkt.vimana.core.journal.TradeTag
 import `in`.smkt.vimana.data.PlansState
@@ -157,14 +161,51 @@ class PortfolioViewModel(private val c: AppContainer) : ViewModel() {
     /** Shows [text] in the snackbar, for example a file that could not be read. */
     fun say(text: String) = viewModelScope.launch { messages.send(text) }
 
-    fun import(text: String) = viewModelScope.launch {
-        // Parsing a large file is CPU work: keep it off the screen thread.
-        val o = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.portfolio.import(text) }
+    /** The file being checked before import; kept here so it survives the app lock. Null when none is open. */
+    val importing = MutableStateFlow<ImportPreview?>(null)
+
+    /** Reads a chosen CSV and compares it with what is recorded. Saves nothing. */
+    fun checkImport(text: String) = write(null) { importing.value = withContext(Dispatchers.Default) { c.portfolio.imports.preview(text) } }
+
+    fun chooseOverlap(key: String, choice: OverlapChoice) {
+        // The choice is kept at once, so two quick taps never lose one; the figures follow for the latest choices only.
+        val p = importing.value?.let { it.copy(choices = it.choices + (key to choice)) } ?: return
+        importing.value = p
+        write(null) {
+            val next = withContext(Dispatchers.Default) { c.portfolio.imports.preview(p.file, p.choices) }
+            importing.compareAndSet(p, next)
+        }
+    }
+
+    fun cancelImport() { importing.value = null }
+
+    /** True while an import is being written: a long history takes a moment, and a second tap must not start another. */
+    val savingImport = MutableStateFlow(false)
+
+    fun saveImport(p: ImportPreview, lossIncludesThem: Boolean?) {
+        if (!savingImport.compareAndSet(false, true)) return
+        write(null) {
+            try {
+                val o = withContext(Dispatchers.Default) { c.portfolio.imports.save(p, lossIncludesThem) }
+                importing.value = null
+                messages.send("Imported ${o.added} entries. To undo, open Journal, then Every trade")
+            } finally {
+                savingImport.value = false
+            }
+        }
+    }
+
+    /** The latest import that can be undone; null when there is none. */
+    val latestImport: StateFlow<ImportBatch?> = c.portfolio.imports.latest
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun undoImport(id: Long) = write(null) {
+        val o = withContext(Dispatchers.Default) { c.portfolio.imports.undo(id) }
         messages.send(buildString {
-            append("Imported ${o.added}")
-            if (o.duplicates > 0) append(", skipped ${o.duplicates} already imported")
-            if (o.matchedRemoved > 0) append(", skipped ${o.matchedRemoved} matching trades you removed (add them by hand if needed)")
-            if (o.errors.isNotEmpty()) append(", ${o.errors.size} row(s) rejected (line ${o.errors.take(3).joinToString { it.line.toString() }}: ${o.errors.first().messages.first()})")
+            append("Import undone: ${o.removed} entries removed")
+            if (o.restored > 0) append(", ${o.restored} of yours put back")
+            if (o.lossRestored) append(", lifetime loss put back")
+            if (o.lossChangedSince) append(". You changed your lifetime loss since, so it was left as it is")
         })
     }
 

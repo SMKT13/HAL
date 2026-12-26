@@ -1,9 +1,12 @@
 package `in`.smkt.vimana.core.journal
 
+import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.RealisedRow
 import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
+import java.util.Locale
 
 /**
  * Tags the owner puts on a closed trade. [mistake] tags are counted in "what cost you most";
@@ -38,6 +41,23 @@ data class MonthJournal(
     val winDays: Int,
     val lossDays: Int,
 )
+
+/** An Indian financial year, 1 April to 31 March. [start] is the calendar year it begins in. */
+@JvmInline
+value class FinancialYear(val start: Int) : Comparable<FinancialYear> {
+    val label: String get() = "$start-${"%02d".format(Locale.ROOT, (start + 1) % CENTURY)}"
+    override fun compareTo(other: FinancialYear) = start.compareTo(other.start)
+
+    companion object {
+        private const val CENTURY = 100
+        fun of(d: LocalDate) = FinancialYear(if (d.month >= Month.APRIL) d.year else d.year - 1)
+    }
+}
+
+/** One financial year of closed trades. Futures, options and shares are before charges; [net] is after them. */
+data class YearResult(val year: FinancialYear, val futures: Paise, val options: Paise, val shares: Paise, val charges: Paise, val trades: Int) {
+    val net: Paise get() = futures + options + shares - charges
+}
 
 /** What a tag cost: net of the closed trades carrying it (negative = cost), and how many. */
 data class TagCost(val tag: TradeTag, val net: Paise, val trades: Int)
@@ -82,4 +102,11 @@ object Journal {
 
     /** Months that have at least one closing trade, newest first. */
     fun months(rows: List<RealisedRow>): List<YearMonth> = rows.map { YearMonth.from(it.date) }.distinct().sortedDescending()
+
+    /** Closed trades by the financial year they were closed in, newest first. */
+    fun years(rows: List<RealisedRow>): List<YearResult> = rows.groupBy { FinancialYear.of(it.date) }.map { (y, rs) ->
+        fun gross(match: (InstrumentType) -> Boolean) = Paise(rs.filter { match(it.type) }.sumOf { it.gross.value })
+        YearResult(y, gross { it == InstrumentType.FUTURE }, gross { it.isOption }, gross { it == InstrumentType.EQUITY },
+            Paise(rs.sumOf { it.charges.value }), rs.size)
+    }.sortedByDescending { it.year }
 }

@@ -21,8 +21,8 @@ android {
         applicationId = "in.smkt.vimana"
         minSdk = 24
         targetSdk = 36
-        versionCode = 81
-        versionName = "1.19.0"
+        versionCode = 82
+        versionName = "1.20.0"
         // Phones only: ARM builds. Drops the x86/x86_64 SQLCipher libraries (about 4.5 MB) that only emulators use.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

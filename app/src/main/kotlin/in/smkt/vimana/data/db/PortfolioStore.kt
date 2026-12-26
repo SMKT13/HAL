@@ -168,9 +168,21 @@ interface TransactionDao {
         return added
     }
 
-    /** Of [refs] imported from [source], those whose stored row was later removed (voided). */
-    @Query("SELECT externalRef FROM transactions WHERE source = :source AND voided = 1 AND externalRef IN (:refs)")
-    suspend fun voidedRefs(source: String, refs: List<String>): List<String>
+    /** Voids every trade in [ids] for the same [reason], each audited; fails if any was already voided. */
+    @Transaction
+    suspend fun voidAllWithAudit(ids: List<Long>, reason: String, now: Long) =
+        ids.forEach { id -> check(voidWithAudit(id, reason, now)) { "Trade $id changed; try again" } }
+
+    @Query("SELECT id FROM transactions WHERE voided = 1 AND voidReason = :reason")
+    suspend fun idsVoidedFor(reason: String): List<Long>
+
+    /** Undoing an import only: brings back the trades that import had taken out, each audited. */
+    @Query("UPDATE transactions SET voided = 0, voidReason = NULL WHERE id = :id AND voided = 1")
+    suspend fun markActive(id: Long): Int
+
+    /** Undoing an import only: marks its references as undone, so the same file can be imported again. */
+    @Query("UPDATE transactions SET externalRef = :prefix || externalRef WHERE source = 'CSV' AND createdAtMillis = :importId AND externalRef IS NOT NULL")
+    suspend fun releaseImportRefs(importId: Long, prefix: String): Int
 
     @Query("SELECT id FROM transactions WHERE source = 'SAMPLE' AND voided = 0")
     suspend fun activeSampleIds(): List<Long>
@@ -252,6 +264,13 @@ interface AdjustmentDao {
     @Query("UPDATE realised_adjustments SET voided = 1, voidReason = :reason WHERE id = :id AND voided = 0")
     suspend fun markVoided(id: Long, reason: String): Int
 
+    @Query("SELECT id FROM realised_adjustments WHERE voided = 1 AND voidReason = :reason")
+    suspend fun idsVoidedFor(reason: String): List<Long>
+
+    /** Undoing an import only: brings back the figure that import had replaced. */
+    @Query("UPDATE realised_adjustments SET voided = 0, voidReason = NULL WHERE id = :id AND voided = 1")
+    suspend fun markActive(id: Long): Int
+
     @Insert
     suspend fun audit(e: AuditEntryEntity): Long
 
@@ -313,6 +332,10 @@ interface TradeTagDao {
 interface AuditDao {
     @Query("SELECT * FROM audit_log ORDER BY atMillis DESC, id DESC")
     fun observeAll(): Flow<List<AuditEntryEntity>>
+
+    /** Times of the entries of one kind, newest first (each import is recorded under the time it was made). */
+    @Query("SELECT entityId FROM audit_log WHERE entity = :entity AND `action` = :action ORDER BY entityId DESC")
+    fun observeIds(entity: String, action: String): Flow<List<Long>>
 }
 
 @Dao
