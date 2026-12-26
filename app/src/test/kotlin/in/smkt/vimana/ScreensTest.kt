@@ -50,6 +50,7 @@ class ScreensTest {
 
     @Before fun setUp() {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
         container = AppContainer(app) { db }
         runBlocking {

@@ -50,10 +50,11 @@ class ScreenshotTest {
 
     private fun render(
         theme: ThemeMode, name: String, tab: String? = null, scrollTo: String? = null, tap: String? = null,
-        extra: suspend (AppContainer) -> Unit = {}, thenScrollTo: String? = null,
+        extra: suspend (AppContainer) -> Unit = {}, thenScrollTo: String? = null, alertsAllowed: Boolean = true,
     ) {
         org.junit.Assume.assumeTrue(enabled())
         val app = ApplicationProvider.getApplicationContext<Application>()
+        if (alertsAllowed) org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         db = Room.inMemoryDatabaseBuilder(app, VimanaDatabase::class.java).build()
         val container = AppContainer(app) { db }
         runBlocking { container.settings.setShowExtras(true); seed(container); extra(container) }
@@ -186,6 +187,7 @@ class ScreenshotTest {
 
     @After fun tearDown() { if (::db.isInitialized) db.close() }
 
+    @Test fun todayAlertsBlockedDark() = render(ThemeMode.DARK, "today-alerts-blocked-dark", alertsAllowed = false)
     @Test fun analysisDark() = render(ThemeMode.DARK, "analysis-dark", "Market")
     @Test fun analysisLight() = render(ThemeMode.LIGHT, "analysis-light", "Market")
     @Test fun analysisAmoled() = render(ThemeMode.AMOLED, "analysis-amoled", "Market")

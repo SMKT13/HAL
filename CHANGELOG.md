@@ -10,6 +10,13 @@
 - Fixed: Market said "Today" beside a price from an earlier day.
 - No change to stored data or the database version.
 
+## 1.15.3 (2026-12-26): blocked alerts warning and keyboard fixes
+- Phone alerts: when Android blocks Vimana's notifications, Today and Settings now say so, with a button to Android's notification settings. Before, stop, target, price and trend alerts were dropped with no message, even with the switch on. Android 13 and later block notifications until you allow them.
+- If you refuse Android's question, the switch stays on and the warning shows until you allow notifications or turn the switch off.
+- Ask: the empty strip between the question box and the keyboard is gone.
+- The keyboard no longer covers fields or results on the other screens, such as Size a trade and the Gemini model in Settings.
+- No change to stored data or the database version.
+
 ## 1.15.2 (2026-12-24): fixes from the line-by-line review
 - Exchange holidays: Today and Market now show the market as closed on NSE holidays, and Today no longer calls the last close stale on a holiday or over a long weekend.
 - Expired contracts: from the day after expiry, Today asks you to settle the contract in Portfolio, Positions. Its last day's move is no longer added to "Today" P&L every day until you do, and the daily P&L history keeps recording.
