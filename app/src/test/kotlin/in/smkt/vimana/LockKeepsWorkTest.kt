@@ -47,7 +47,9 @@ import `in`.smkt.vimana.ui.portfolio.JournalPageScreen
 import `in`.smkt.vimana.ui.portfolio.PortfolioScreen
 import `in`.smkt.vimana.ui.portfolio.PositionTool
 import `in`.smkt.vimana.ui.portfolio.PositionToolScreen
-import `in`.smkt.vimana.ui.settings.SettingsScreen
+import `in`.smkt.vimana.ui.settings.SettingsPage
+import `in`.smkt.vimana.ui.settings.SettingsPageScreen
+import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.theme.VimanaTheme
 import `in`.smkt.vimana.ui.vimanaViewModelFactory
 import kotlinx.coroutines.runBlocking
@@ -240,7 +242,8 @@ class LockKeepsWorkTest {
     }
 
     @Test fun chosenBackupFileStillAsksForItsPassword() {
-        show { SettingsScreen(vimanaViewModelFactory(container)) }
+        val settings = SettingsViewModel(container)
+        show { SettingsPageScreen(settings, SettingsPage.BACKUP) }
         scrollTo("Create backup")
         rule.onNodeWithText("Restore").performClick()
         awayAndUnlock(Uri.parse("content://test/backup.vbak"))
@@ -248,7 +251,8 @@ class LockKeepsWorkTest {
     }
 
     @Test fun createBackupPasswordPromptComesBackEmpty() {
-        show { SettingsScreen(vimanaViewModelFactory(container)) }
+        val settings = SettingsViewModel(container)
+        show { SettingsPageScreen(settings, SettingsPage.BACKUP) }
         scrollTo("Create backup")
         rule.onNodeWithText("Create backup").performClick()
         waitFor("Repeat password")

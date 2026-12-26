@@ -1,19 +1,7 @@
 package `in`.smkt.vimana.ui.analysis
 
-import `in`.smkt.vimana.ui.common.CardAction
-import `in`.smkt.vimana.core.analysis.DerivativesSummary
-import androidx.compose.foundation.border
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.ui.unit.sp
-import `in`.smkt.vimana.core.signals.Levels
-import `in`.smkt.vimana.ui.theme.NumberStyle
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,26 +10,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import `in`.smkt.vimana.core.analysis.Bias
 import `in`.smkt.vimana.core.analysis.DailyAssessment
+import `in`.smkt.vimana.core.analysis.DerivativesSummary
 import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
 import `in`.smkt.vimana.core.analysis.Trend
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.news.NewsLabel
+import `in`.smkt.vimana.core.signals.Levels
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.db.QuoteEntity
+import `in`.smkt.vimana.data.instrumentKey
+import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.common.Pill
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.StatGrid
@@ -50,34 +49,30 @@ import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.VimanaCard
 import `in`.smkt.vimana.ui.common.signColor
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
+import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Locale
 
 @Composable
-internal fun OverviewCard(
-    quotes: Map<String, QuoteEntity>, onOpenSettings: () -> Unit,
-    connected: Boolean, refreshing: Boolean, onRefresh: () -> Unit,
-) {
-    val spot = quotes[MarketKeys.SPOT]
-    val fut = MarketKeys.nearestFuture(quotes.values, LocalDate.now(IST)) { it.instrumentKey }
-    SectionCard("Overview") {
+internal fun OtherPricesCard(a: AnalysisState) {
+    val quotes = a.quotes
+    SectionCard("Latest prices") {
         StatGrid(listOf(
-            { m -> QuoteTile("HAL futures", fut, m) },
+            { m -> QuoteTile("HAL futures", MarketKeys.nearestFuture(quotes.values, LocalDate.now(IST)) { it.instrumentKey }, m) },
             { m -> QuoteTile("Nifty 50", quotes[MarketKeys.NIFTY_50], m) },
             { m -> QuoteTile("India VIX", quotes[MarketKeys.INDIA_VIX], m) },
-            { m -> StatTile("Volume (spot)", spot?.volume?.let { IndianFormat.compact(it) }, m) },
         ))
-        if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (connected) "Upstox connected" else "Delayed NSE data · add Upstox token for live",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            CardAction(onClick = onRefresh, enabled = !refreshing) { Text(if (refreshing) "Refreshing…" else "Refresh") }
-        }
-        if (quotes.isEmpty() && !connected) {
-            Note("No market data yet. Tap Refresh for delayed NSE prices, or add your Upstox Analytics token in Settings for live data. Prices are never estimated.")
-            CardAction(onClick = onOpenSettings) { Text("Open settings") }
-        }
+    }
+}
+
+/** Where the prices come from until an Upstox token is added, with the way to add one. */
+@Composable
+internal fun SourceNote(empty: Boolean, onOpenSettings: () -> Unit) {
+    Column(Modifier.padding(horizontal = 4.dp)) {
+        Note(if (empty) "No market data yet. Tap Refresh for delayed NSE prices, or add your Upstox Analytics token in Settings for live data. " +
+            "Prices are never estimated." else "Delayed NSE prices. Add an Upstox token in Settings for live ones.")
+        CardAction(onClick = onOpenSettings) { Text("Open settings") }
     }
 }
 
@@ -118,7 +113,6 @@ internal fun AssessmentCard(a: AnalysisState) {
         if (t == null) { Note("No daily price history stored yet."); return@SectionCard }
         if (x != null) Verdict(x) else Note("A daily verdict needs at least 30 sessions of price history.")
         KeyTechnicals(t)
-        PivotStrip(a.pivots, a.pivotSession)
         if (more) MoreIndicators(t)
         if (why && x != null) Reasons(x)
         Row {
@@ -129,16 +123,18 @@ internal fun AssessmentCard(a: AnalysisState) {
     }
 }
 
+internal fun biasWord(b: Bias) = when (b) { Bias.BULLISH -> "Bullish"; Bias.BEARISH -> "Bearish"; Bias.NEUTRAL -> "Neutral" }
+
 @Composable
 private fun Verdict(x: DailyAssessment) {
     val colors = LocalVimanaColors.current
-    val (label, fg, bg) = when (x.bias) {
-        Bias.BULLISH -> Triple("Bullish", colors.gain, colors.gainSoft)
-        Bias.BEARISH -> Triple("Bearish", colors.loss, colors.lossSoft)
-        Bias.NEUTRAL -> Triple("Neutral", colors.neutral, MaterialTheme.colorScheme.surfaceContainerHigh)
+    val (fg, bg) = when (x.bias) {
+        Bias.BULLISH -> colors.gain to colors.gainSoft
+        Bias.BEARISH -> colors.loss to colors.lossSoft
+        Bias.NEUTRAL -> colors.neutral to MaterialTheme.colorScheme.surfaceContainerHigh
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Pill(label, fg, bg)
+        Pill(biasWord(x.bias), fg, bg)
         x.interpretations.firstOrNull()?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)) }
     }
 }

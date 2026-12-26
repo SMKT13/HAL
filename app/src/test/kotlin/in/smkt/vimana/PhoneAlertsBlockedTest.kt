@@ -98,7 +98,11 @@ class PhoneAlertsBlockedTest {
     @Test fun settingsSaysSoUnderTheSwitch() {
         open()
         rule.onNodeWithContentDescription("Settings").performClick()
-        rule.waitUntil(WAIT) { rule.onAllNodesWithText("Upstox market data").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(WAIT) { rule.onAllNodesWithText("Your rules").fetchSemanticsNodes().isNotEmpty() }
+        // The list says so already, and the page under it says what to do.
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Blocked"))
+        rule.onNodeWithText("Alerts and widget").performClick()
+        rule.waitUntil(WAIT) { rule.onAllNodesWithText("Phone notifications").fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Android is blocking", substring = true))
         rule.onNode(hasText("Android is blocking", substring = true)).assertExists()
     }

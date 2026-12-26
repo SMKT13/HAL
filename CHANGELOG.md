@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.18.0 (2026-12-26): your levels on the chart, short Settings list (new layout, step 3 of 3)
+- Market's chart draws your own prices across it: your entry, the trend rule's warning line, the options you hold and the floor where the loss stops. They are the same prices as "Where you stand" on Position. A level too far away to fit is named under the chart instead. "Your levels" turns them off.
+- The chart's title now says what the trend rule says, and Refresh sits beside it.
+- The Price page is shorter. Support and resistance (pivots and price zones), Indicators, "Futures, Nifty and VIX" and Price history are one tap away. The session's previous close, open, high, low, volume and your P&L are under "Futures, Nifty and VIX".
+- The F&O page is now called Options. Nothing on it changed.
+- Settings is a short list in three groups: Your rules, Data and Phone. Each row shows its current value, and says so if Android blocks alerts or the last refresh had a problem.
+- A backup, token check or download now carries on if you go back to the Settings list while it runs.
+- No change to stored data or the database version.
+
 ## 1.17.0 (2026-12-26): Today on one screen, Journal tab, Ask button (new layout, step 2 of 3)
 - Today is shorter. It shows HAL and Nifty on one line, what is still to recover with your goal and pace, your open position on a price bar with where the loss stops, what to do next, and the trend rule. Each opens its page with one tap.
 - The full recovery figures, target month and monthly loss cap are on a new Recovery page. Tap "Still to recover" to open it.

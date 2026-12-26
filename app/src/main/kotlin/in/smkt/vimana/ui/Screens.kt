@@ -1,5 +1,6 @@
 package `in`.smkt.vimana.ui
 
+import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.navigation.NavHostController
 import androidx.compose.animation.EnterTransition
@@ -20,6 +21,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import `in`.smkt.vimana.core.ask.AskPage
 import `in`.smkt.vimana.ui.analysis.AnalysisScreen
+import `in`.smkt.vimana.ui.analysis.MarketTopic
+import `in`.smkt.vimana.ui.analysis.MarketTopicScreen
 import `in`.smkt.vimana.ui.ask.AskScreen
 import `in`.smkt.vimana.ui.common.Motion
 import `in`.smkt.vimana.ui.common.reduceMotion
@@ -33,6 +36,8 @@ import `in`.smkt.vimana.ui.portfolio.JournalScreen
 import `in`.smkt.vimana.ui.portfolio.PortfolioScreen
 import `in`.smkt.vimana.ui.portfolio.PositionTool
 import `in`.smkt.vimana.ui.portfolio.PositionToolScreen
+import `in`.smkt.vimana.ui.settings.SettingsPage
+import `in`.smkt.vimana.ui.settings.SettingsPageScreen
 import `in`.smkt.vimana.ui.settings.SettingsScreen
 import `in`.smkt.vimana.ui.signals.SignalsScreen
 
@@ -40,14 +45,15 @@ internal const val SETTINGS = "settings"
 internal const val NOTIFICATIONS = "notifications"
 internal const val ASK = "ask"
 internal const val RECOVERY = "plan/recovery"
-private val DETAIL = setOf(SETTINGS, NOTIFICATIONS, ASK, RECOVERY) + PositionTool.entries.map { it.route } + JournalPage.entries.map { it.route }
+private val DETAIL = setOf(SETTINGS, NOTIFICATIONS, ASK, RECOVERY) + PositionTool.entries.map { it.route } + JournalPage.entries.map { it.route } +
+    MarketTopic.entries.map { it.route } + SettingsPage.entries.map { it.route }
 
 /** The screen Ask was opened from, for its first suggestions. */
 internal fun askPageOf(route: String?): AskPage = when {
     route == null -> AskPage.OTHER
     route.startsWith(Tab.PLAN.route) -> AskPage.TODAY
     route == Tab.PORTFOLIO.route || route.startsWith("position/") -> AskPage.POSITION
-    route == Tab.ANALYSIS.route -> AskPage.MARKET
+    route == Tab.ANALYSIS.route || route.startsWith("market/") -> AskPage.MARKET
     route.startsWith(Tab.JOURNAL.route) -> AskPage.JOURNAL
     else -> AskPage.OTHER
 }
@@ -83,7 +89,13 @@ internal fun Screens(
         popEnterTransition = { enterFor(null, still) },
         popExitTransition = { exitFor(initialState.destination.route, still) },
     ) {
-        composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }) }
+        composable(Tab.ANALYSIS.route) { AnalysisScreen(factory, onOpenSettings = { nav.navigate(SETTINGS) }, onOpenTopic = { nav.navigate(it.route) }) }
+        MarketTopic.entries.forEach { topic ->
+            composable(topic.route) { entry ->
+                val market = remember(entry) { nav.getBackStackEntry(Tab.ANALYSIS.route) }
+                MarketTopicScreen(factory, viewModel(market, factory = factory), topic)
+            }
+        }
         composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory, onOpenTool = { nav.navigate(it.route) }) }
         PositionTool.entries.forEach { tool -> composable(tool.route) { PositionToolScreen(factory, tool) } }
         composable(Tab.SIGNALS.route) { SignalsScreen(factory) }
@@ -94,7 +106,8 @@ internal fun Screens(
         }
         JournalPage.entries.forEach { page -> composable(page.route) { JournalPageScreen(factory, page) } }
         composable(ASK) { AskScreen(viewModel(appOwner, factory = factory), askPage, onOpenSettings = { nav.navigate(SETTINGS) }) }
-        composable(SETTINGS) { SettingsScreen(factory) }
+        composable(SETTINGS) { SettingsScreen(factory, viewModel(appOwner, factory = factory), onOpen = { nav.navigate(it.route) }) }
+        SettingsPage.entries.forEach { page -> composable(page.route) { SettingsPageScreen(viewModel(appOwner, factory = factory), page) } }
         composable(NOTIFICATIONS) { NotificationsScreen(factory) }
     }
 }

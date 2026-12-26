@@ -103,13 +103,18 @@ class KeyboardSpaceTest {
     @Test fun settingsFieldsStayAboveTheKeyboard() {
         rule.onNodeWithContentDescription("Settings").performClick()
         rule.waitUntil(WAIT) { rule.onAllNodesWithText("Upstox market data").fetchSemanticsNodes().isNotEmpty() }
-        for (label in listOf("Analytics token", "Gemini API key", "Model")) {
+        for ((page, label) in listOf("Upstox market data" to "Analytics token", "Gemini and privacy" to "Gemini API key", "Gemini and privacy" to "Model")) {
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(page))
+            rule.onNodeWithText(page).performClick()
+            rule.waitUntil(WAIT) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
             val field = hasText(label) and hasSetTextAction()
             rule.onNode(hasScrollToNodeAction()).performScrollToNode(field)
             rule.onNode(field).performSemanticsAction(SemanticsActions.RequestFocus)
             rule.waitForIdle()
             val gap = gapDp(rule.onNode(field))
             assertTrue("$label: gap $gap dp", gap >= 0f)
+            rule.onNodeWithContentDescription("Back").performClick()
+            rule.waitUntil(WAIT) { rule.onAllNodesWithText("Your rules").fetchSemanticsNodes().isNotEmpty() }
         }
     }
 
