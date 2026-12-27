@@ -1,5 +1,8 @@
 package `in`.smkt.vimana
 
+import android.Manifest
+import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -14,6 +17,7 @@ import `in`.smkt.vimana.data.TradePlanRepository
 import `in`.smkt.vimana.data.db.AnnouncementEntity
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -23,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import java.time.Instant
 import java.time.LocalDate
 
@@ -65,6 +70,21 @@ class AlertRepositoryTest {
         price("5160"); assertTrue(alerts.check().single().title.contains("T1 reached"))
         price("5200"); assertTrue(alerts.check().isEmpty())
         price("5140"); assertTrue(alerts.check().single().title.contains("Fell back below T1"))
+    }
+
+    /** Review 2026-12-26: leaving the app stops the check; what it had stored was then never shown on the phone. */
+    @Test fun aCheckThatIsStoppedHasAlreadyShownWhatItStored() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val phone = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val stopped = AlertRepository(app, db, plans, trend = { throw CancellationException("left the app") }) { true }
+        longPlan()
+        price("4890")
+        runCatching { stopped.check() }
+        assertEquals("stored", 1, db.notifications().observeUnread().first())
+        assertEquals("and on the phone", 1, phone.size())
+        runCatching { stopped.check() }
+        assertEquals("once only", 1, phone.size())
     }
 
     @Test fun closedPlanGivesNoAlerts() = runTest {

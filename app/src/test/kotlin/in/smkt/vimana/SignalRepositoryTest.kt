@@ -165,6 +165,22 @@ class SignalRepositoryTest {
         assertEquals("nothing to score until the next session", setOf("WAITING"), post.map { it.status }.toSet())
     }
 
+    /** Review 2026-12-26: on expiry day the idea was for the contract that had just ended, so it waited for good. */
+    @Test fun afterTheCloseOnExpiryDayThePostMarketIdeaIsForTheNextContract() = runTest {
+        seed()
+        val next = Instrument("HAL", InstrumentType.FUTURE, LocalDate.of(2027, 1, 25), lotSize = 150)
+        db.market().upsertQuotes(listOf(QuoteEntity(next.key, 510000, null, null, null, null, "test", 0)))
+        db.market().upsertCandles(listOf(fut, next).flatMap { f ->
+            (0 until 375).map { i -> c(f.key, "1m", ms(expiry, 9, 15) + 60_000L * i, 5030.0, 5030.0, if (i == 30) 4950.0 else 5030.0, 5030.0) }
+        })
+        now = expiry.atTime(LocalTime.of(15, 45)).atZone(`in`.smkt.vimana.data.IST)
+        repo.update()
+        val post = db.signals().all().filter { it.source == "POST_MARKET_DRAFT" }
+        assertTrue("post-market idea saved", post.isNotEmpty())
+        assertEquals(setOf(next.expiry!!.toEpochDay()), post.map { it.expiryEpochDay }.toSet())
+        assertEquals("the page shows the same contract", next.expiry, repo.state.first().contract?.expiry)
+    }
+
     @Test fun liveSignalStartsWhenFoundNotAtTheEarlierBreakBar() = runTest {
         seed()
         // Previous day closed below its pivot: no pre-market signal, so the live rule may issue.

@@ -21,9 +21,11 @@ import `in`.smkt.vimana.core.strategy.TrendAlerts
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.data.db.NotificationEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import `in`.smkt.vimana.core.portfolio.LegAlert
 import `in`.smkt.vimana.core.portfolio.LegAlerts
 import `in`.smkt.vimana.data.db.PriceAlertEntity
@@ -50,7 +52,14 @@ class AlertRepository(
 
     suspend fun check(nowMillis: Long = System.currentTimeMillis()): List<NotificationEntity> = lock.withLock {
         val created = mutableListOf<NotificationEntity>()
-        suspend fun add(n: NotificationEntity) { if (db.notifications().insert(n) != -1L) created += n }
+        val phone = phoneAlertsEnabled()
+        // Stored and shown as one step: leaving the app stops this check, and a stored alert is never raised again.
+        suspend fun add(n: NotificationEntity) = withContext(NonCancellable) {
+            if (db.notifications().insert(n) != -1L) {
+                created += n
+                if (phone && n.kind in PHONE_KINDS) post(n)
+            }
+        }
 
         val state = plans.state.first()
         val quotes = db.market().observeQuotes().first().associateBy { it.instrumentKey }
@@ -80,7 +89,9 @@ class AlertRepository(
                 dedupeKey = "plan:$id:${a.kind.name}", tradePlanId = id))
         }
 
-        priceAlerts(quotes, nowMillis).forEach { add(it) }
+        triggeredAlerts(quotes, nowMillis).forEach { a ->
+            withContext(NonCancellable) { if (db.priceAlerts().markFired(a.id, nowMillis) == 1) add(notification(a, quotes, nowMillis)) }
+        }
 
         // Trend rule: once per cross and position direction (see TrendAlerts), from daily closes only.
         trend()?.let { TrendAlerts.of(it) { x -> IndianFormat.price(Paise.ofRupees(x)) } }?.let { a ->
@@ -95,7 +106,6 @@ class AlertRepository(
         // Old news alerts are pruned; plan alerts are kept, since their keys stop repeats while a plan is open.
         db.notifications().deleteNewsBefore(nowMillis - 90 * DAY)
 
-        if (phoneAlertsEnabled()) created.filter { it.kind == "PLAN_EXIT" || it.kind == PRICE_ALERT || it.kind == TREND_ALERT }.forEach(::post)
         created
     }
 
@@ -107,9 +117,9 @@ class AlertRepository(
 
     /**
      * Leg-linked price alerts: first flags alerts whose leg was closed or changed (audited, kept visible,
-     * never fired), then fires each remaining alert once when its price condition is met.
+     * never fired), then returns each remaining alert whose price condition is met.
      */
-    private suspend fun priceAlerts(quotes: Map<String, QuoteEntity>, nowMillis: Long): List<NotificationEntity> {
+    private suspend fun triggeredAlerts(quotes: Map<String, QuoteEntity>, nowMillis: Long): List<LegAlert> {
         val dao = db.priceAlerts()
         val open = db.transactions().all().filter { !it.voided && it.source != SAMPLE }.groupBy { it.instrumentKey }
             .mapValues { (_, r) -> r.sumOf { if (it.side == "BUY") it.quantity else -it.quantity } }.filterValues { it != 0 }
@@ -124,13 +134,15 @@ class AlertRepository(
             it.id !in orphans && row.firedAtMillis == null && (quotes[it.watchKey]?.asOfMillis ?: 0) >= row.createdAtMillis
         }
         val prices = quotes.mapValues { Paise(it.value.lastPaise) }
-        return LegAlerts.triggered(live, prices).filter { dao.markFired(it.id, nowMillis) == 1 }.map { a ->
-            val q = quotes.getValue(a.watchKey)
-            val leg = runCatching { TradePlanRepository.instrumentFromKey(a.legKey).label }.getOrDefault(a.legKey)
-            val title = "$leg: HAL ${if (a.above) "above" else "below"} ${IndianFormat.price(a.level)}"
-            NotificationEntity(atMillis = nowMillis, kind = PRICE_ALERT, title = title,
-                body = "Price ${IndianFormat.price(Paise(q.lastPaise))} (${q.source}). Alert linked to your $leg position.", dedupeKey = "price:${a.id}")
-        }
+        return LegAlerts.triggered(live, prices)
+    }
+
+    private fun notification(a: LegAlert, quotes: Map<String, QuoteEntity>, nowMillis: Long): NotificationEntity {
+        val q = quotes.getValue(a.watchKey)
+        val leg = runCatching { TradePlanRepository.instrumentFromKey(a.legKey).label }.getOrDefault(a.legKey)
+        val title = "$leg: HAL ${if (a.above) "above" else "below"} ${IndianFormat.price(a.level)}"
+        return NotificationEntity(atMillis = nowMillis, kind = PRICE_ALERT, title = title,
+            body = "Price ${IndianFormat.price(Paise(q.lastPaise))} (${q.source}). Alert linked to your $leg position.", dedupeKey = "price:${a.id}")
     }
 
     private fun PriceAlertEntity.toLegAlert() =
@@ -159,6 +171,7 @@ class AlertRepository(
         const val CHANNEL = "plan_alerts"
         const val PRICE_ALERT = "PRICE_ALERT"
         const val TREND_ALERT = "TREND_ALERT"
+        private val PHONE_KINDS = setOf("PLAN_EXIT", PRICE_ALERT, TREND_ALERT)
         private const val DAY = 24 * 3600 * 1000L
         private const val LABEL_WAIT_MS = 120_000L
     }

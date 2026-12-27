@@ -15,6 +15,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.map
 
+/** Briefing inputs from stored data only. Sample trades are not counted as open positions. */
 internal fun buildInputs(
     quotes: List<QuoteEntity>,
     spotDaily: List<CandleEntity>,

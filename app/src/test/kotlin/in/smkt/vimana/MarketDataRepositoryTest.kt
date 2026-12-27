@@ -28,10 +28,16 @@ class MarketDataRepositoryTest {
     private lateinit var db: VimanaDatabase
     private lateinit var server: HttpServer
     private val seen = CopyOnWriteArrayList<Triple<String, String, String?>>() // method, path+query, auth
-    private val expiry = LocalDate.now().plusDays(20)
+    private var expiry = LocalDate.now().plusDays(20)
+    private var nextExpiry: LocalDate? = null
     /** Before 09:15 Upstox has no intraday session yet; simulate the call failing. */
     @Volatile private var intradayFails = false
     @Volatile private var futureDailyFails = false
+
+    private fun nextFuture() = nextExpiry?.let {
+        """,{"name":"HAL","segment":"NSE_FO","exchange":"NSE","instrument_key":"NSE_FO|22222","trading_symbol":"HAL FUT",
+             "lot_size":150,"instrument_type":"FUT","expiry":"$it","underlying_symbol":"HAL"}"""
+    }.orEmpty()
 
     private fun route(path: String, query: String): Pair<Int, String> = when {
         path == "/v2/instruments/search" && "segments=EQ" in query -> 200 to """{"status":"success","data":[
@@ -39,7 +45,7 @@ class MarketDataRepositoryTest {
              "instrument_key":"NSE_EQ|INE066F01020","lot_size":1,"trading_symbol":"HAL"}]}"""
         path == "/v2/instruments/search" -> 200 to """{"status":"success","data":[
             {"name":"HAL","segment":"NSE_FO","exchange":"NSE","instrument_key":"NSE_FO|12345","trading_symbol":"HAL FUT",
-             "lot_size":150,"instrument_type":"FUT","expiry":"$expiry","underlying_symbol":"HAL"}]}"""
+             "lot_size":150,"instrument_type":"FUT","expiry":"$expiry","underlying_symbol":"HAL"}${nextFuture()}]}"""
         path == "/v3/market-quote/quotes" -> 200 to """{"status":"success","data":{
             "NSE_EQ:HAL":{"instrument_token":"NSE_EQ|INE066F01020","last_price":4805.2,"prev_close_price":4790.5,"volume":1000,"timestamp":"2026-12-11T10:15:00.000+05:30"},
             "NSE_FO:HAL FUT":{"instrument_token":"NSE_FO|12345","last_price":4830.0,"prev_close_price":4800,"volume":50,"oi":9000,"previous_oi":8000},
@@ -121,6 +127,28 @@ class MarketDataRepositoryTest {
         assertEquals(mapOf(LocalDate.of(2026, 12, 25) to "Christmas"), got)
         assertTrue("peer search found only HAL, so no peer quotes are invented", db.market().observeQuotes().first().none { it.instrumentKey.startsWith("BEL") })
         assertTrue(r.errors.none { it.startsWith("Peers") || it.startsWith("Holidays") })
+    }
+
+    /** Review 2026-12-26: only a manual refresh loaded them, so last year's list was used after 1 January. */
+    @Test fun backgroundRefreshLoadsHolidaysWhenThisYearsAreMissing() = runTest {
+        var stored: Map<LocalDate, String>? = null
+        val repo = MarketDataRepository(db, UpstoxClient(token = { "test-token-abcdefghijklmnopqrstuvwxyz" }, baseUrl = "http://127.0.0.1:${server.address.port}"),
+            needsHolidays = { stored == null }) { stored = it }
+        fun asked() = seen.count { "/market/holidays" in it.second }
+        repo.refresh(includeSlow = false)
+        assertEquals(mapOf(LocalDate.of(2026, 12, 25) to "Christmas"), stored)
+        repo.refresh(includeSlow = false)
+        assertEquals("not asked again once stored", 1, asked())
+    }
+
+    /** The nearest future ends today, so tomorrow's ideas need the next one's bars. */
+    @Test fun onExpiryDayTheNextFuturesBarsAreStoredToo() = runTest {
+        expiry = LocalDate.now(IST)
+        nextExpiry = expiry.plusDays(28)
+        repo().refresh(includeSlow = false)
+        val next = "HAL:FUTURE:$nextExpiry"
+        assertTrue("one-minute bars", db.market().candles(next, "1m").isNotEmpty())
+        assertTrue("daily bars", db.market().candles(next, "1d").isNotEmpty())
     }
 
     @Test fun onlyReadOnlyGetsWithBearerToken() = runTest {

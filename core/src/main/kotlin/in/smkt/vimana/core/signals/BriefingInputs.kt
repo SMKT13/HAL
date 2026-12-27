@@ -6,8 +6,10 @@ import `in`.smkt.vimana.core.market.Candle
 import java.time.Instant
 import java.util.Locale
 
-/** One input to a briefing, with the formula behind it so the owner can check it. Null [value] = unavailable. */
-/** One input a briefing used. [private] items (your positions) are only sent to an AI with your consent. */
+/**
+ * One input to a briefing, with the formula behind it so the owner can check it. Null [value] = unavailable. [private] items (your positions) are only sent to
+ * an AI with your consent.
+ */
 data class InputItem(val label: String, val value: String?, val formula: String, val asOf: Instant?, val private: Boolean = false)
 
 /** Everything a briefing looked at. Built only from stored data; a missing input is shown as unavailable. */

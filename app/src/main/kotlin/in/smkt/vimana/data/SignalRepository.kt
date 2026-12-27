@@ -107,7 +107,7 @@ class SignalRepository(
         issueStatus,
     ) { rows, daily, quotes, lot, status ->
         val today = clock().toLocalDate()
-        val contract = lot?.let { nearestContract(quotes.map { it.instrumentKey } + daily.map { it.instrumentKey }, today, it) }
+        val contract = lot?.let { tradableContract(quotes.map { it.instrumentKey } + daily.map { it.instrumentKey }, clock(), it) }
         val briefing = contract?.let { c ->
             val prior = { key: String -> daily.filter { it.instrumentKey == key }.map { it.toCore() }.filter { date(it.time) < today } }
             val sameExpiry = quotes.map { it.instrumentKey }.filter { it.startsWith("${MarketKeys.UNDERLYING}:CALL:${c.expiry}:") }
@@ -336,7 +336,7 @@ class SignalRepository(
         val today = now.toLocalDate()
         val due = tradingDay(today) && !now.toLocalTime().isBefore(POST_FROM)
         val lot = if (due) db.market().latestLotSize(MarketKeys.UNDERLYING) else null
-        val contract = lot?.let { nearestContract(db.market().allQuoteKeys(), today, it) } ?: return
+        val contract = lot?.let { tradableContract(db.market().allQuoteKeys(), now, it) } ?: return
         val strikes = db.derivatives().latestStrikes(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay()).map(::Paise)
         val post = SessionBriefings.postMarket(
             db.market().candles(contract.key, "1m").map { it.toCore() }, today, contract,
@@ -356,7 +356,7 @@ class SignalRepository(
         plan: AiPlan, kind: BriefingKind, option: Boolean, reason: String,
     ): Pair<Long?, String> {
         val today = clock().toLocalDate()
-        val contract = db.market().latestLotSize(MarketKeys.UNDERLYING)?.let { nearestContract(db.market().allQuoteKeys(), today, it) }
+        val contract = db.market().latestLotSize(MarketKeys.UNDERLYING)?.let { tradableContract(db.market().allQuoteKeys(), clock(), it) }
             ?: return null to "No HAL future is stored. Refresh on the Market tab first."
         val at = clock().toInstant()
         val send = if (option) {
@@ -384,6 +384,7 @@ class SignalRepository(
         private val LIVE_FROM: LocalTime = LocalTime.of(9, 30)
         private val LIVE_TO: LocalTime = LocalTime.of(14, 31)
 
+        private val SESSION_CLOSE: LocalTime = LocalTime.of(15, 30)
         private const val MAX_ERRORS = 5
 
         /**
@@ -406,6 +407,10 @@ class SignalRepository(
         private const val PERCENT = 100
 
         private fun date(t: Instant): LocalDate = t.atZone(IST).toLocalDate()
+
+        /** The nearest future that can still be traded at [now]: after the close on expiry day that is the next one. */
+        fun tradableContract(keys: Collection<String>, now: ZonedDateTime, lotSize: Int): Instrument? =
+            nearestContract(keys, if (now.toLocalTime().isBefore(SESSION_CLOSE)) now.toLocalDate() else now.toLocalDate().plusDays(1), lotSize)
 
         /** Nearest monthly HAL future that has not expired, with the lot size from the latest option chain. */
         fun nearestContract(keys: Collection<String>, today: LocalDate, lotSize: Int): Instrument? =

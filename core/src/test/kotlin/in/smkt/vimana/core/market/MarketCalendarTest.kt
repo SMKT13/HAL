@@ -46,6 +46,19 @@ class MarketCalendarTest {
         assertEquals(DayStatus.WEEKEND, MarketCalendar.view(at(LocalDate.of(2026, 12, 12), 10, 0), null).status)
     }
 
+    /** Review 2026-12-26: Upstox lists one year at a time, so last year's list says nothing about this year. */
+    @Test fun lastYearsHolidayListIsNotTakenAsKnowingThisYears() {
+        val republicDay = LocalDate.of(2027, 1, 26)
+        assertFalse(MarketCalendar.holidaysKnown(republicDay, holidays))
+        assertFalse(MarketCalendar.holidaysKnown(republicDay, null))
+        assertEquals(true, MarketCalendar.holidaysKnown(republicDay, mapOf(republicDay to "Republic Day")))
+        assertFalse(MarketCalendar.view(at(republicDay, 10, 0), holidays).holidaysKnown)
+        // Monday's close is still current on Wednesday: Tuesday may have been a holiday. Two missing days are not excused.
+        val monday = LocalDate.of(2027, 1, 25)
+        assertFalse(MarketCalendar.dailyIsStale(monday, LocalDate.of(2027, 1, 27), holidays))
+        assertEquals(true, MarketCalendar.dailyIsStale(monday, LocalDate.of(2027, 1, 28), holidays))
+    }
+
     @Test fun nextWindowLaterToday() {
         val n = MarketCalendar.view(at(thu, 10, 0), holidays)
         assertEquals(BriefingWindow.LIVE_MIDDAY, n.nextWindow); assertEquals(at(thu, 13, 30), n.nextWindowAt)

@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -26,12 +27,17 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import `in`.smkt.vimana.core.accounting.Side
+import `in`.smkt.vimana.core.accounting.Transaction
+import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
@@ -193,6 +199,18 @@ class LockKeepsWorkTest {
         portfolio(); openPosition()
         tap("Manage"); waitFor("Add price alert"); tap("Add price alert")
         typedTextSurvives("Price alert for", "HAL price")
+    }
+
+    /** Review 2026-12-26: with many trades on one contract the sheet's last actions could not be reached. */
+    @Test fun manageSheetReachesItsLastActionWithManyTrades() {
+        runBlocking {
+            repeat(12) { container.portfolio.add(Transaction(0, Instrument("HAL", InstrumentType.FUTURE, expiry, lotSize = 150), Side.BUY, 150,
+                Paise.of("4900"), LocalDate.now().minusDays(it + 1L))) }
+        }
+        portfolio()
+        scrollTo("14 lots bought at"); tap("14 lots bought at"); waitFor("Manage")
+        tap("Manage"); waitFor("Trades in this position")
+        rule.onNodeWithText("Remove position (entered by mistake)").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun rollOverForm() {

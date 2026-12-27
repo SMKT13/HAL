@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import `in`.smkt.vimana.core.accounting.Side
 import `in`.smkt.vimana.core.accounting.Transaction
+import `in`.smkt.vimana.core.ask.AskMode
 import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.money.Paise
@@ -19,6 +20,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,5 +55,20 @@ class AskViewModelTest {
         vm.send("What is my open P&L?")
         val answer = withTimeout(20_000) { vm.messages.first { m -> m.any { it.role == "ASSISTANT" } } }.last().text
         assertTrue(answer, "no transactions recorded" !in answer && "long 150" in answer)
+    }
+
+    /** Review 2026-12-26: tapping outside the sharing question lost what you had typed. */
+    @Test fun closingTheSharingQuestionGivesTheTypedQuestionBack() {
+        val vm = AskViewModel(c)
+        vm.pending.value = AskViewModel.Pending("What is my open P&L?", AskMode.STANDARD, emptyList())
+        vm.dismissConsent()
+        assertNull(vm.pending.value)
+        assertEquals("What is my open P&L?", vm.prefill.value)
+        // Something typed since is not overwritten.
+        vm.consumePrefill()
+        vm.typed.value = "And the hedge?"
+        vm.pending.value = AskViewModel.Pending("What is my open P&L?", AskMode.STANDARD, emptyList())
+        vm.dismissConsent()
+        assertNull(vm.prefill.value)
     }
 }

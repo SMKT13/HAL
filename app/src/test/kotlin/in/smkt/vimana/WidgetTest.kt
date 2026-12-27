@@ -15,10 +15,13 @@ import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.widget.VimanaWidget
 import `in`.smkt.vimana.widget.WidgetSize
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -89,6 +92,24 @@ class WidgetTest {
         val v = inflate()
         assertEquals(View.VISIBLE, v.findViewById<View>(R.id.widget_chart).visibility)
         assertEquals("Day 4,900 to 4,980", v.findViewById<TextView>(R.id.widget_day).text.toString())
+    }
+
+    /** Review 2026-12-26: a price from before the open was drawn as the end of the last session's line. */
+    @Test fun aPreOpenPriceDoesNotEndYesterdaysLine() {
+        storeBars()
+        val spot = runBlocking { db.market().observeQuotes().first() }.first { it.instrumentKey == MarketKeys.SPOT }
+        fun chartAt(h: Int, m: Int) = runBlocking {
+            val asOf = now.toLocalDate().plusDays(1).atTime(h, m).atZone(ist)
+            // The last session ran to its close.
+            db.market().upsertCandles((0 until 12).map { i ->
+                val t = now.toLocalDate().atTime(14, 30).plusMinutes(i * 5L).atZone(ist).toInstant().toEpochMilli()
+                CandleEntity(MarketKeys.SPOT, "5m", t, 4970.0, 4971.0, 4969.0, 4970.0, 10, null, "test", t)
+            })
+            db.market().upsertQuotes(listOf(spot.copy(asOfMillis = asOf.toInstant().toEpochMilli())))
+            VimanaWidget.text(c, asOf).chart
+        }
+        assertNotNull("before 09:00 the price is still the last close", chartAt(8, 30))
+        assertNull(chartAt(9, 5))
     }
 
     @Test fun narrowWidgetSwapsTheLineForYourFigures() {

@@ -14,6 +14,7 @@ import `in`.smkt.vimana.R
 import `in`.smkt.vimana.AppContainer
 import `in`.smkt.vimana.VimanaApp
 import `in`.smkt.vimana.core.market.MarketCalendar
+import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.widget.Move
@@ -46,9 +47,9 @@ class VimanaWidget : AppWidgetProvider() {
         redraw(context, manager, intArrayOf(id))
 
     private fun redraw(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        val pending = goAsync()
+        val pending: PendingResult? = goAsync() // null when Android did not start this as a broadcast
         scope.launch {
-            try { push(context, manager, ids) } finally { pending.finish() }
+            try { push(context, manager, ids) } finally { pending?.finish() }
         }
     }
 
@@ -106,7 +107,8 @@ class VimanaWidget : AppWidgetProvider() {
             val q = c.database.market().observeQuotes().first().firstOrNull { it.instrumentKey == MarketKeys.SPOT }
             val p = if (s.widgetShowsMine) c.portfolio.state.first() else null
             val asOf = q?.let { Instant.ofEpochMilli(it.asOfMillis).atZone(IST) }
-            val chart = if (q == null || asOf == null) null else {
+            // From 09:00 to the open the price is a pre-open one: it belongs to neither the last session's line nor a new one.
+            val chart = if (q == null || asOf == null || MarketClock.session(asOf, s.holidays) == MarketClock.Session.PRE_OPEN) null else {
                 val session = MarketCalendar.sessionOf(asOf, s.holidays)
                 val bars = c.database.market().candles(MarketKeys.SPOT, "5m")
                 WidgetChart.of(bars.map { it.toCore() }, session, Paise(q.lastPaise).rupees, asOf, q.previousClosePaise?.let { Paise(it).rupees })

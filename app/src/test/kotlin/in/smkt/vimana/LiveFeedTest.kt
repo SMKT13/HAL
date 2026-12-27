@@ -38,6 +38,7 @@ class LiveFeedTest {
     private val subscriptions = CopyOnWriteArrayList<String>()
     private val expiry = LocalDate.now().plusDays(20)
     @Volatile private var authStatus = 200
+    @Volatile private var closesAfterFirstTick = false
 
     private fun ltpcFeed(ltp: Double, cp: Double) =
         ProtoWriter().bytes(1, ProtoWriter().double(1, ltp).int(2, 1797152400000).double(4, cp).build()).build()
@@ -67,6 +68,7 @@ class LiveFeedTest {
                                 .bytes(2, entry("NSE_EQ|SOMETHING_ELSE", ltpcFeed(1.0, 1.0)))
                                 .build()
                             webSocket.send(msg.toByteString())
+                            if (closesAfterFirstTick) webSocket.close(1001, "restarting")
                         }
                         override fun onOpen(webSocket: WebSocket, response: Response) {}
                         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null) }
@@ -101,6 +103,20 @@ class LiveFeedTest {
             assertTrue(sub, sub.contains("\"method\":\"sub\"") && sub.contains("\"mode\":\"ltpc\""))
             assertTrue(sub.contains("NSE_EQ|INE066F01020") && sub.contains("NSE_FO|12345") && sub.contains("NSE_INDEX|India VIX"))
             assertTrue("the far month is live too, for the roll planner", sub.contains("NSE_FO|33333"))
+        } finally { f.stop(); Thread.sleep(500) }
+    }
+
+    /** Review 2026-12-26: a feed closed by Upstox kept saying Live, with no new prices, until a ping failed 40 seconds later. */
+    @Test fun reconnectsAsSoonAsUpstoxClosesTheFeed() = runBlocking {
+        closesAfterFirstTick = true
+        val f = feed()
+        f.start()
+        try {
+            withTimeout(15_000) { f.status.first { it.state == LiveFeed.State.LIVE } }
+            withTimeout(5_000) { f.status.first { it.state == LiveFeed.State.WAITING } }
+            closesAfterFirstTick = false
+            withTimeout(15_000) { f.status.first { it.state == LiveFeed.State.LIVE } }
+            assertEquals("subscribed again", 2, subscriptions.size)
         } finally { f.stop(); Thread.sleep(500) }
     }
 

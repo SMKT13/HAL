@@ -83,7 +83,11 @@ class AppContainer(
     val askPrefill = MutableStateFlow<String?>(null)
     val backup by lazy { BackupRepository(database, settings) }
     private val upstox = UpstoxClient(token = { secrets.get(SecretStore.UPSTOX_TOKEN) })
-    val market by lazy { MarketDataRepository(database, upstox) { settings.setHolidays(it) } }
+    val market by lazy {
+        MarketDataRepository(database, upstox, needsHolidays = {
+            !MarketCalendar.holidaysKnown(LocalDate.now(IST), settings.settings.first().holidays)
+        }) { settings.setHolidays(it) }
+    }
     val charges by lazy { ChargesRepository(database) }
     val signals by lazy {
         SignalRepository(database, { settings.settings.first().signalCostPaise }, nseCosts = {
