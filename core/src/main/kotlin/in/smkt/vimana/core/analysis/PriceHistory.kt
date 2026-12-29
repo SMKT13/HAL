@@ -167,7 +167,7 @@ data class PriceHistory(
                     }
                     peak = b
                     trough = null
-                } else if (trough == null || b.close < trough!!.close) {
+                } else if (trough == null || b.close < trough.close) {
                     trough = b
                     troughIdx = i
                 }

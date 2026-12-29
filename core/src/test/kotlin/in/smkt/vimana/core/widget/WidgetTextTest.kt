@@ -32,6 +32,15 @@ class WidgetTextTest {
         assertTrue(WidgetTexts.isStale(now.minusDays(3), now.toLocalDate()))
     }
 
+    /** Review 2026-12-29: month names followed the phone's language while every other word stayed English. */
+    @Test fun monthNamesStayEnglishWhateverThePhonesLanguage() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("hi-IN"))
+            assertEquals("12 Dec, 14:30", WidgetTexts.build(p("4800"), p("4900"), now.minusDays(3), now, false, null, null).asOf)
+        } finally { java.util.Locale.setDefault(before) }
+    }
+
     @Test fun missingValuesAreDashesNeverZero() {
         val w = WidgetTexts.build(null, null, null, now, true, null, null)
         assertEquals("—", w.price)

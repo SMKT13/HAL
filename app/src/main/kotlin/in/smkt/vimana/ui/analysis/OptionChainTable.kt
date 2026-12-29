@@ -249,6 +249,6 @@ private const val ATM_ALPHA = 0.12f
 private const val ITM_ALPHA = 0.55f
 private const val BAR_ALPHA = 0.28f
 private const val BAR_INSET = 0.18f
-private val TIME_FMT = java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm")
+private val TIME_FMT = java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
 private const val CELL = 64
 private const val PCT = 100.0

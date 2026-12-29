@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.ai.AiBriefing
 import `in`.smkt.vimana.core.ai.AiPlan
 import `in`.smkt.vimana.core.ai.BriefingKind
+import `in`.smkt.vimana.core.market.MarketHours
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.strategy.Direction
 import `in`.smkt.vimana.data.IST
@@ -51,14 +52,12 @@ internal class AiBriefingUi(
     val onSend: (AiBriefingItem, Boolean) -> Unit,
 )
 
-private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm")
-private val OPEN: LocalTime = LocalTime.of(9, 15)
-private val CLOSE: LocalTime = LocalTime.of(15, 30)
+private val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
 
 /** The briefing that fits the time of day: before the open, during the session, or after the close. */
 internal fun defaultKind(t: LocalTime): BriefingKind = when {
-    t.isBefore(OPEN) -> BriefingKind.PRE_MARKET
-    t.isBefore(CLOSE) -> BriefingKind.LIVE_CHECK
+    t.isBefore(MarketHours.OPEN) -> BriefingKind.PRE_MARKET
+    t.isBefore(MarketHours.DERIVATIVES_CLOSE) -> BriefingKind.LIVE_CHECK
     else -> BriefingKind.POST_MARKET
 }
 

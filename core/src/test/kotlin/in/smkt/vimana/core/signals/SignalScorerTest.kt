@@ -41,6 +41,14 @@ class SignalScorerTest {
         assertEquals(p("14250"), t.gross) // (5100 - 5005) × 150
     }
 
+    /** Review 2026-12-29: futures now trade past 15:30, and those extra bars hid the same number of missing ones. */
+    @Test fun barsAfterTheCashCloseDoNotHideMissingOnes() {
+        val late = (375 until 390).map { i -> Candle(at(day, 9, 15).plusSeconds(60L * i), 5005.0, 5005.0, 5005.0, 5005.0, 100) }
+        val end = at(day, 15, 44)
+        assertEquals(1.0, SignalScorer.completeness(session(day, 5005.0) + late, at(day, 9, 15), end), 1e-9)
+        assertEquals(360 / 375.0, SignalScorer.completeness(session(day, 5005.0, drop = (100 until 115).toSet()) + late, at(day, 9, 15), end), 1e-9)
+    }
+
     @Test fun gapThroughStopFillsAtOpen() {
         val c = session(day, 5005.0, mapOf(bar(day, 40, 4900.0, 4920.0, 4890.0, 4910.0)))
         val o = SignalScorer.score(long(), c)

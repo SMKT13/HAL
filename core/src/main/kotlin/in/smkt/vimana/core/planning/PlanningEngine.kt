@@ -1,9 +1,12 @@
 package `in`.smkt.vimana.core.planning
 
+import `in`.smkt.vimana.core.accounting.AccountingEngine
+import `in`.smkt.vimana.core.accounting.CostMethod
 import `in`.smkt.vimana.core.accounting.LossRecovery
 import `in`.smkt.vimana.core.accounting.RecoveryPlanner
 import `in`.smkt.vimana.core.accounting.PortfolioSummary
 import `in`.smkt.vimana.core.accounting.PositionValuation
+import `in`.smkt.vimana.core.accounting.Transaction
 import `in`.smkt.vimana.core.analysis.TechnicalSnapshot
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketClock
@@ -45,7 +48,19 @@ data class PlanningInput(
     val monthlyLossCap: Paise?,
     /** Optional date by which the owner wants the loss recovered. */
     val targetDate: LocalDate?,
-)
+    /** The buys (or sells) still open on each contract, by instrument key; see [entriesOf]. Positions not listed use their lots. */
+    val entries: Map<String, List<Pair<LocalDate, Double>>> = emptyMap(),
+) {
+    companion object {
+        /**
+         * When and at what price each open position was entered. Matched first in, first out whatever the cost method, because
+         * weighted average merges the entries into one and hides an entry added at a worse price.
+         */
+        fun entriesOf(txns: List<Transaction>): Map<String, List<Pair<LocalDate, Double>>> =
+            AccountingEngine(CostMethod.FIFO).process(txns).openPositions
+                .associate { p -> p.instrument.key to p.lots.map { it.openDate to it.avgPriceRupees } }
+    }
+}
 
 enum class Severity { ALERT, WARN, INFO }
 
@@ -159,7 +174,7 @@ object PlanningEngine {
         val withStop = input.openPlans.filter { it.stopLoss != null }.map { it.instrumentKey }.toSet()
         return guardActions(guard) +
             expired.map(::expiredAction) +
-            open.flatMap { positionActions(it, withStop, input.today) } +
+            open.flatMap { positionActions(it, withStop, input) } +
             RuleChecks.nakedShorts(open) +
             input.openPlans.mapNotNull(::planAction) +
             listOfNotNull(input.spot?.takeIf { it.stale }?.let {
@@ -182,7 +197,7 @@ object PlanningEngine {
         "Settle it in Position with HAL's final settlement price. Until then its result is missing from your " +
             "realised P&L and from Still to recover.", v.position.instrument.key)
 
-    private fun positionActions(v: PositionValuation, withStop: Set<String>, today: LocalDate): List<ActionItem> {
+    private fun positionActions(v: PositionValuation, withStop: Set<String>, input: PlanningInput): List<ActionItem> {
         val p = v.position
         val key = p.instrument.key
         val label = p.instrument.label
@@ -193,10 +208,11 @@ object PlanningEngine {
             "Add a trade plan with a stop to get alerts.", key)
         if (v.price == null) out += ActionItem(ActionKind.UNPRICED, Severity.INFO, "$label has no price",
             "Refresh on Market; until then your open P&L is incomplete.", key)
-        val days = p.instrument.expiry?.let { ChronoUnit.DAYS.between(today, it) }
+        val days = p.instrument.expiry?.let { ChronoUnit.DAYS.between(input.today, it) }
         if (days != null && days in 0..EXPIRY_DAYS) out += ActionItem(ActionKind.EXPIRY_NEAR, Severity.WARN, "$label expires ${inDays(days)}",
             "Close or roll it before expiry. " + Settlement.note(p), key)
-        if (RuleChecks.addedToLoser(p.lots.map { it.openDate to it.avgPriceRupees }, p.isLong, v.price?.rupees, p.avgPriceRupees)) {
+        val entries = input.entries[key] ?: p.lots.map { it.openDate to it.avgPriceRupees }
+        if (RuleChecks.addedToLoser(entries, p.isLong, v.price?.rupees, p.avgPriceRupees)) {
             out += ActionItem(ActionKind.ADDED_TO_LOSER, Severity.WARN, "$label: added at a worse price while losing",
                 "Your rule is never to average down. Review this position against its stop.", key)
         }

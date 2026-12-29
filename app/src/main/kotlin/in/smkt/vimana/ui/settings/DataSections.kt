@@ -26,6 +26,7 @@ import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 @Composable
 internal fun UpstoxSection(vm: SettingsViewModel, s: AppSettings) {
@@ -33,7 +34,7 @@ internal fun UpstoxSection(vm: SettingsViewModel, s: AppSettings) {
     val msg by vm.upstoxMessage.collectAsStateWithLifecycle()
     // Plain remember: a pasted secret must not be written into saved instance state (audit M2).
     var token by remember { androidx.compose.runtime.mutableStateOf("") }
-    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.of("Asia/Kolkata")) }
+    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kolkata")) }
     SectionCard("Upstox market data") {
         Text(
             "Uses a read-only Upstox Analytics token for quotes, charts, option chain, fundamentals and news. " +

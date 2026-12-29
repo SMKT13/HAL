@@ -12,7 +12,7 @@ enum class BriefingWindow(val label: String, val from: LocalTime, val to: LocalT
     PRE_MARKET("Pre-market", LocalTime.parse("08:15"), LocalTime.parse("08:55")),
     LIVE_OPEN("Live (morning)", LocalTime.parse("09:30"), LocalTime.parse("09:45")),
     LIVE_MIDDAY("Live (afternoon)", LocalTime.parse("13:30"), LocalTime.parse("14:15")),
-    POST_MARKET("Post-market", LocalTime.parse("15:40"), LocalTime.parse("16:30"));
+    POST_MARKET("Post-market", MarketHours.CLOSE_KNOWN, LocalTime.parse("16:30"));
 
     val isLive: Boolean get() = this == LIVE_OPEN || this == LIVE_MIDDAY
     fun contains(t: LocalTime) = !t.isBefore(from) && t.isBefore(to)
@@ -48,9 +48,7 @@ data class CalendarView(
  * without it only weekends are known and the view says so (a holiday would then look like a trading day).
  */
 object MarketCalendar {
-    private val OPEN = LocalTime.parse("09:15")
     private val PRE_OPEN = LocalTime.parse("09:00")
-    private val CLOSE = LocalTime.parse("15:30")
     private const val SEARCH_DAYS = 20L
     private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
@@ -71,8 +69,8 @@ object MarketCalendar {
         val status = when {
             d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY -> DayStatus.WEEKEND
             !trading -> DayStatus.HOLIDAY
-            !t.isBefore(PRE_OPEN) && t.isBefore(OPEN) -> DayStatus.PRE_OPEN
-            !t.isBefore(OPEN) && t.isBefore(CLOSE) -> DayStatus.OPEN
+            !t.isBefore(PRE_OPEN) && t.isBefore(MarketHours.OPEN) -> DayStatus.PRE_OPEN
+            !t.isBefore(MarketHours.OPEN) && t.isBefore(MarketHours.DERIVATIVES_CLOSE) -> DayStatus.OPEN
             else -> DayStatus.CLOSED
         }
         val next = nextWindow(now, holidays)
@@ -122,7 +120,7 @@ object MarketCalendar {
      */
     fun sessionOf(asOf: ZonedDateTime, holidays: Map<LocalDate, String>?): LocalDate {
         val d = asOf.toLocalDate()
-        return if (isTradingDay(d, holidays) && !asOf.toLocalTime().isBefore(OPEN)) d else previousTradingDay(d, holidays)
+        return if (isTradingDay(d, holidays) && !asOf.toLocalTime().isBefore(MarketHours.OPEN)) d else previousTradingDay(d, holidays)
     }
 
     /** "today", or "on 24 Dec" for an earlier [day], so the last session's move is never called today's. */

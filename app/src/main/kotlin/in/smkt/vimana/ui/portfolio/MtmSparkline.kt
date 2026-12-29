@@ -59,7 +59,7 @@ internal fun MtmSparklineCard(rows: List<DailyMtm>) {
             Note("No daily snapshots yet. One is saved at each refresh on a trading day; days the app was not refreshed stay blank.")
             return@SectionCard
         }
-        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
         Text("Your recorded days, ${rows.first().day.format(fmt)} to ${rows.last().day.format(fmt)} (${rows.size} ${if (rows.size == 1) "day" else "days"})",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val running = MtmHistory.running(rows)

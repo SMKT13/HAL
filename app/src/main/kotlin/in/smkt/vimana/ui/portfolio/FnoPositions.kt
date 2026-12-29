@@ -138,9 +138,9 @@ internal fun SamplesCard(p: PortfolioState, onClear: () -> Unit) {
     }
 }
 
-/** Realised P&L: square-offs, partial exits, rollovers and expiry settlements, net of charges. */
 private val LEDGER_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)
 
+/** Realised P&L: square-offs, partial exits, rollovers and expiry settlements, net of charges. */
 @Composable
 internal fun RealisedCard(p: PortfolioState, year: FinancialYear? = null) {
     val rows = if (year == null) p.realised else p.realised.filter { FinancialYear.of(it.date) == year }

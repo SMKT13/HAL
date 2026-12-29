@@ -138,6 +138,8 @@ fun SettleDialog(p: Position, onDismiss: () -> Unit, onConfirm: (Paise, Paise) -
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${p.netQty} × ${p.instrument.label}. Enter HAL's final settlement price for ${p.instrument.expiry}.")
+                Text("It is on your contract note. Since 7 December 2026 it is HAL's average traded price from 15:00 to 15:30, not the day's close.",
+                    style = MaterialTheme.typography.bodySmall)
                 Field("Final settlement price", price, { price = it }, number = true)
                 parsed?.let { Text("Settles at ${IndianFormat.price(p.instrument.intrinsicAt(it))} per unit.", style = MaterialTheme.typography.bodySmall) }
                 Field("Settlement charges (optional)", charges, { charges = it }, number = true)

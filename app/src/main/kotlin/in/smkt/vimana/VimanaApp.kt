@@ -15,6 +15,7 @@ import `in`.smkt.vimana.data.upstox.MarketDataRepository
 import `in`.smkt.vimana.data.upstox.RefreshResult
 import `in`.smkt.vimana.data.upstox.RefreshWorker
 import `in`.smkt.vimana.data.upstox.UpstoxClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import `in`.smkt.vimana.core.strategy.TrendSignal
 import `in`.smkt.vimana.data.db.toCore
@@ -22,6 +23,7 @@ import `in`.smkt.vimana.ui.portfolio.TrendView
 import `in`.smkt.vimana.ui.portfolio.trendOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.data.attempt
 import java.time.LocalDate
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * Manual dependency container. The app is small enough that a DI framework would add
  * build complexity without practical benefit.
  */
+@Suppress("TooManyFunctions") // one entry point per connection, plus start-up and refresh
 class AppContainer(
     val app: Application,
     openDatabase: () -> VimanaDatabase = { VimanaDatabase.open(app, DatabaseKeyManager(app).passphrase()) },
@@ -167,9 +170,13 @@ class AppContainer(
 
     /**
      * Upstox first. NSE's official MCP is used only for what Upstox could not provide
-     * (no token, or the quotes / daily-history part failed).
+     * (no token, or the quotes / daily-history part failed). Runs off the caller's thread: a screen can start it.
      */
-    suspend fun refreshNow(includeSlow: Boolean = true): RefreshResult = refreshLock.withLock {
+    suspend fun refreshNow(includeSlow: Boolean = true): RefreshResult = withContext(Dispatchers.Default) {
+        refreshLock.withLock { refreshLocked(includeSlow) }
+    }
+
+    private suspend fun refreshLocked(includeSlow: Boolean): RefreshResult {
         val up = if (hasUpstoxToken()) market.refresh(includeSlow)
             else RefreshResult(Instant.now(), emptyList(), setOf(RefreshResult.ALL))
         val needQuotes = up.failed(RefreshResult.QUOTES)
@@ -190,7 +197,7 @@ class AppContainer(
         settings.recordRefresh(up.at.toEpochMilli(), all.joinToString("; ").ifEmpty { null })
         // Display only: the widget handles its own failures, so this never fails the refresh; cancellation still stops it.
         `in`.smkt.vimana.widget.VimanaWidget.updateAll(app, this)
-        up.copy(errors = all)
+        return up.copy(errors = all)
     }
 
     /** Verifies a token with a harmless read before saving it. Returns null on success or an error message. */

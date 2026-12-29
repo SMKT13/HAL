@@ -22,6 +22,7 @@ import `in`.smkt.vimana.ui.portfolio.TransactionDialog
 import `in`.smkt.vimana.ui.portfolio.draftFields
 import `in`.smkt.vimana.ui.portfolio.draftOf
 import java.time.LocalDate
+import java.util.Locale
 
 /** A trade to prefill, with the title and the current price shown in the dialog. */
 internal data class Prefill(val title: String, val draft: TransactionDraft, val ltp: Paise?)
@@ -88,6 +89,6 @@ internal fun draft(type: String, expiry: LocalDate, strike: Paise?, lot: Int?) =
 )
 
 
-internal val EXPIRY = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+internal val EXPIRY = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private const val MAX_FUTURES = 3
 private const val PCT = 100.0

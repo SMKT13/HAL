@@ -7,6 +7,7 @@ import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.risk.Black76
+import `in`.smkt.vimana.core.risk.StressTest
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,7 +38,7 @@ class GreeksRolloverTest {
     @Test fun legGreeksScaleWithSignedQuantity() {
         val short = AccountingEngine().process(listOf(t(1, call, Side.SELL, 300, "90"))).openPositions.single()
         val v = LegView.of(short, Paise.of("95"), setOf("MANUAL"), Paise.of("4800"), 0.30, d1)
-        val unit = Black76.sensitivities(4800.0, 4800.0, 28 / 365.0, 0.30)
+        val unit = Black76.sensitivities(4800.0, 4800.0, StressTest.yearsTo(call.expiry!!, d1), 0.30)
         assertEquals(unit.gamma * -300, v.gamma!!, 1e-9)
         assertTrue(v.theta!! > 0, "a short option earns theta")
         assertTrue(v.greeksFormula.startsWith("Black-76"))

@@ -59,7 +59,7 @@ object FeedDecoder {
                 n == 2 && w == 2 -> { // map<string, Feed> entry
                     val e = r.bytes(); var key: String? = null; var tick: Tick? = null
                     e.fields { en, ew -> when { en == 1 && ew == 2 -> key = e.string(); en == 2 && ew == 2 -> tick = feed(e.bytes()); else -> e.skip(ew) } }
-                    if (key != null && tick != null) ticks[key!!] = tick!!
+                    if (key != null && tick != null) ticks[key] = tick
                 }
                 n == 3 && w == 0 -> ts = r.varint()
                 n == 4 && w == 2 -> { // MarketInfo

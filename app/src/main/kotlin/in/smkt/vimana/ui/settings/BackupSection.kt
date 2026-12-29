@@ -32,6 +32,7 @@ import `in`.smkt.vimana.ui.settings.SettingsViewModel
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 @Composable
 internal fun BackupSection(vm: SettingsViewModel) {
@@ -79,7 +80,7 @@ internal fun BackupSection(vm: SettingsViewModel) {
         )
     }
     preview?.let { (p, _) ->
-        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.of("Asia/Kolkata"))
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kolkata"))
         AlertDialog(
             onDismissRequest = vm::cancelRestore,
             title = { Text("Replace your data?") },

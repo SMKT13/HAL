@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import `in`.smkt.vimana.data.toOutcome
@@ -156,7 +157,7 @@ class SignalRepositoryTest {
     @Test fun postMarketIdeasAreTrackedForTheNextSession() = runTest {
         seed()
         session(5030.0, 30, 5030.0, 5030.0, 4950.0, 4952.0)
-        now = day.atTime(LocalTime.of(15, 45)).atZone(`in`.smkt.vimana.data.IST)
+        now = day.atTime(LocalTime.of(15, 50)).atZone(`in`.smkt.vimana.data.IST)
         repo.update(); repo.update()
         val post = db.signals().all().filter { it.source == "POST_MARKET_DRAFT" }
         assertTrue("post-market idea saved", post.isNotEmpty())
@@ -173,12 +174,31 @@ class SignalRepositoryTest {
         db.market().upsertCandles(listOf(fut, next).flatMap { f ->
             (0 until 375).map { i -> c(f.key, "1m", ms(expiry, 9, 15) + 60_000L * i, 5030.0, 5030.0, if (i == 30) 4950.0 else 5030.0, 5030.0) }
         })
-        now = expiry.atTime(LocalTime.of(15, 45)).atZone(`in`.smkt.vimana.data.IST)
+        now = expiry.atTime(LocalTime.of(15, 50)).atZone(`in`.smkt.vimana.data.IST)
         repo.update()
         val post = db.signals().all().filter { it.source == "POST_MARKET_DRAFT" }
         assertTrue("post-market idea saved", post.isNotEmpty())
         assertEquals(setOf(next.expiry!!.toEpochDay()), post.map { it.expiryEpochDay }.toSet())
         assertEquals("the page shows the same contract", next.expiry, repo.state.first().contract?.expiry)
+    }
+
+    /** Review 2026-12-29: stock futures trade until 15:45 on expiry day too. */
+    @Test fun theExpiringFutureIsUsedUntilItStopsTrading() {
+        val next = Instrument("HAL", InstrumentType.FUTURE, LocalDate.of(2027, 1, 25), lotSize = 150)
+        fun at(m: Int) = SignalRepository.tradableContract(listOf(fut.key, next.key), expiry.atTime(15, m).atZone(`in`.smkt.vimana.data.IST), 150)
+        assertEquals(expiry, at(44)?.expiry)
+        assertEquals(next.expiry, at(45)?.expiry)
+    }
+
+    /** Review 2026-12-29: working out ideas reads thousands of bars, and ran on the screen's own thread. */
+    @Test fun ideasAreWorkedOutOffTheCallersThread() = runTest {
+        val threads = mutableSetOf<Thread>()
+        val r = SignalRepository(db, cost = { 0L }, clock = { threads += Thread.currentThread(); now })
+        threads.clear() // building the repository reads the clock once, on this thread
+        r.update()
+        r.findLive()
+        assertTrue("clock was read", threads.isNotEmpty())
+        assertFalse("ran on the caller's thread", Thread.currentThread() in threads)
     }
 
     @Test fun liveSignalStartsWhenFoundNotAtTheEarlierBreakBar() = runTest {

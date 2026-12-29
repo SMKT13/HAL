@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.20.2 (2026-12-29): market hours since 7 December, and fixes from a full review
+- The app knows NSE's hours since 7 December 2026: HAL futures and options trade until 15:45, and the day's closing price comes from the closing auction, known by 15:50. Before, it used 15:30 for both, so it called the market closed while futures still traded and could store the day's price before the final close was known, which the 20/50 rule and the chart read.
+- The post-market idea now comes at 15:50 instead of 15:40, and on expiry day the current contract is used until 15:45 (extra tools only).
+- Prices after 15:30 no longer hide missing ones when an idea is scored.
+- "Added at a worse price while losing" works with the weighted average cost method too. Before, only FIFO showed it.
+- On expiry day an option's delta and theta count the hours left instead of treating the option as already ended. On other days they change very slightly.
+- A manual refresh, and working out ideas, no longer run on the screen's own thread.
+- Dates keep English month names whatever the phone's language, like the rest of the app.
+- Settling an expired contract says which price to enter: the settlement price on the contract note, which since 7 December is HAL's average price from 15:00 to 15:30 and not the day's close.
+- No change to stored data or the database version.
+
 ## 1.20.1 (2026-12-26): fixes from the end-to-end review
 - The Manage sheet of a holding scrolls, so "Remove position" and every trade's Edit can be reached however many trades there are.
 - The holiday list loads by itself when this year's is missing. Before, only a manual refresh loaded it, so from 1 January the app would have used the old year's list: 26 January would have counted as a trading day, and the trend rule would have read as out of date the day after. Until the new list is there, Market says that holidays are not known and one missing day is allowed.

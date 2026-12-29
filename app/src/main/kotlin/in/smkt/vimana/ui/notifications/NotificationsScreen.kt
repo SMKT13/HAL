@@ -39,6 +39,7 @@ import `in`.smkt.vimana.ui.common.EmptyState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun NotificationsScreen(factory: ViewModelProvider.Factory) {
@@ -73,7 +74,7 @@ fun NotificationsScreen(factory: ViewModelProvider.Factory) {
 
 @Composable
 private fun Inbox(items: List<`in`.smkt.vimana.data.db.NotificationEntity>) {
-    val fmt = remember { DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.of("Asia/Kolkata")) }
+    val fmt = remember { DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kolkata")) }
     if (items.isEmpty()) {
         EmptyState(
             "No notifications yet",

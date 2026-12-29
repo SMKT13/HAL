@@ -35,6 +35,7 @@ import `in`.smkt.vimana.ui.common.VimanaCard
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Top of Ideas in the desk layout: the time, the market state, the paper-only rule with how many ideas are scored so far,
@@ -214,9 +215,9 @@ internal fun paperText(p: PaperTest): String = buildString {
         else -> "; the true average could be anywhere from ${rs(lo)} to ${rs(hi)}, so a profit is not shown yet."
     })
 }
-private val STAMP = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'")
+private val STAMP = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'", Locale.ENGLISH)
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
-private val NEXT = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")
+private val NEXT = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH)
 private const val TAG_ALPHA = 0.12f
 private const val TICK_MS = 30_000L
 private const val TINT_ALPHA = 0.08f

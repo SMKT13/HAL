@@ -43,6 +43,14 @@ class LegsTest {
         assertNull(noIv.delta); assertTrue(noIv.deltaFormula.startsWith("Unavailable"))
     }
 
+    /** Review 2026-12-29: on expiry day the time left was counted as zero, so delta jumped to 0 or 1 while still trading. */
+    @Test fun anOptionStillHasTimeLeftOnExpiryDay() {
+        val pos = AccountingEngine().process(listOf(t(1, put, Side.BUY, 150, "60"))).openPositions.single()
+        val v = LegView.of(pos, p("20"), setOf("MANUAL"), p("4800"), 0.30, dec)
+        assertTrue(v.unitDelta!! in -0.55..-0.45, "${v.unitDelta}")
+        assertTrue(v.theta!! < 0, "${v.theta}")
+    }
+
     @Test fun realisedLedgerSeparatesPartialSquareOffAndRollover() {
         val d2 = d1.plusDays(1); val d3 = d1.plusDays(2)
         val txns = listOf(

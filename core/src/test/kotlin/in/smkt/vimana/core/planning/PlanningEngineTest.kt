@@ -122,6 +122,17 @@ class PlanningEngineTest {
         assertFalse(ActionKind.NAKED_SHORT_OPTION in kinds(input(listOf(shortPut, hedge), prices = pr + (longPut.key to p("25")))))
     }
 
+    /** Review 2026-12-29: weighted average merges lots into one, so the warning could never appear with that cost method. */
+    @Test fun addingToALoserIsFlaggedWithTheWeightedAverageMethodToo() {
+        val txns = listOf(Transaction(1, fut, Side.BUY, 150, p("5600"), today.minusDays(5), Paise.ZERO),
+            Transaction(2, fut, Side.BUY, 150, p("5500"), today.minusDays(1), Paise.ZERO))
+        CostMethod.entries.forEach { m ->
+            val s = PortfolioSummary.compute(txns, emptyList(), m, mapOf(fut.key to p("5400")))
+            val i = input().copy(summary = s, entries = PlanningInput.entriesOf(txns))
+            assertTrue(ActionKind.ADDED_TO_LOSER in kinds(i), "$m")
+        }
+    }
+
     @Test fun addedToLoserOnlyWhenLosingAndAddedWorse() {
         val d = today
         assertTrue(RuleChecks.addedToLoser(listOf(d.minusDays(2) to 5600.0, d to 5500.0), true, 5400.0, 5550.0))

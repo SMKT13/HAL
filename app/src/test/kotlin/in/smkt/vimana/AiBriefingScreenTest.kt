@@ -70,6 +70,7 @@ class AiBriefingScreenTest {
     @Test fun defaultBriefingFollowsTheSession() {
         assertEquals(BriefingKind.PRE_MARKET, defaultKind(LocalTime.of(8, 30)))
         assertEquals(BriefingKind.LIVE_CHECK, defaultKind(LocalTime.of(11, 0)))
+        assertEquals(BriefingKind.LIVE_CHECK, defaultKind(LocalTime.of(15, 44)))
         assertEquals(BriefingKind.POST_MARKET, defaultKind(LocalTime.of(15, 45)))
     }
 }

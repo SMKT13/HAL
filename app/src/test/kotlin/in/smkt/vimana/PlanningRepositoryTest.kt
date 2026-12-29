@@ -3,8 +3,14 @@ package `in`.smkt.vimana
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import `in`.smkt.vimana.core.accounting.CostMethod
+import `in`.smkt.vimana.core.accounting.Side
+import `in`.smkt.vimana.core.accounting.Transaction
+import `in`.smkt.vimana.core.market.Instrument
+import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketClock.Session
 import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.planning.ActionKind
 import `in`.smkt.vimana.core.planning.PlanningReport
 import `in`.smkt.vimana.data.IST
@@ -49,6 +55,22 @@ class PlanningRepositoryTest {
         db.market().upsertQuotes(listOf(QuoteEntity(MarketKeys.SPOT, 550000, 545000, null, null, null, "test", at(priceAt).toInstant().toEpochMilli())))
         val portfolio = PortfolioRepository(db, settings, flowOf(at(now).toLocalDate())).state
         return PlanningRepository(db, portfolio, TradePlanRepository(db).state, flowOf(AppSettings(holidays = holidays))) { at(now) }.report.first()
+    }
+
+    /** Review 2026-12-29: with weighted average the two buys become one lot, and the warning was lost. */
+    @Test fun addingToALosingPositionIsFlaggedWithTheWeightedAverageMethod() = runTest {
+        settings.setCostMethod(CostMethod.WEIGHTED_AVERAGE)
+        val today = LocalDate.of(2026, 12, 24)
+        val fut = Instrument("HAL", InstrumentType.FUTURE, LocalDate.of(2027, 1, 25), lotSize = 150)
+        val portfolio = PortfolioRepository(db, settings, flowOf(today))
+        listOf("5600" to 5L, "5500" to 1L).forEach { (price, daysAgo) ->
+            portfolio.add(Transaction(0, fut, Side.BUY, 150, Paise.of(price), today.minusDays(daysAgo), Paise.ZERO))
+        }
+        db.market().upsertQuotes(listOf(QuoteEntity(fut.key, 540000, null, null, null, null, "test", today.atTime(11, 0).atZone(IST).toInstant().toEpochMilli())))
+        val r = PlanningRepository(db, portfolio.state, TradePlanRepository(db).state, flowOf(AppSettings(holidays = christmas))) {
+            today.atTime(11, 0).atZone(IST)
+        }.report.first()
+        assertTrue("${r.actions}", r.actions.any { it.kind == ActionKind.ADDED_TO_LOSER })
     }
 
     private val PlanningReport.stale get() = actions.any { it.kind == ActionKind.STALE_PRICE }

@@ -5,6 +5,7 @@ import `in`.smkt.vimana.core.charges.FeeRates
 import `in`.smkt.vimana.core.charges.FeeSegment
 import `in`.smkt.vimana.core.charges.FnoCharges
 import `in`.smkt.vimana.core.market.Candle
+import `in`.smkt.vimana.core.market.MarketHours
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.strategy.Direction
 import java.time.Duration
@@ -142,8 +143,6 @@ enum class TrackerState(val label: String) {
  */
 object SignalScorer {
     val IST: ZoneId = ZoneId.of("Asia/Kolkata")
-    private val OPEN = LocalTime.of(9, 15)
-    private val CLOSE = LocalTime.of(15, 30)
 
     /**
      * [candles] are the bars the levels are read from (the future). For an option signal, [optionBars]
@@ -301,10 +300,11 @@ object SignalScorer {
     /**
      * Share of expected bars present between [from] and [to], counting only session minutes
      * (09:15–15:30 IST) on days that have at least one bar (holidays have none, so they are not expected).
+     * Futures trade a little past 15:30; those bars are left out, or they would make up for missing ones.
      * [barMinutes] is the bar length: a 30-minute session part expects 30 one-minute bars or one 30-minute bar.
      */
     fun completeness(candles: List<Candle>, from: Instant, to: Instant, barMinutes: Int = 1): Double {
-        val inRange = candles.filter { it.time >= from && it.time <= to }
+        val inRange = candles.filter { it.time >= from && it.time <= to && it.time.atZone(IST).toLocalTime() < MarketHours.CASH_CLOSE }
         val days = inRange.map { date(it.time) }.distinct()
         if (days.isEmpty()) return 0.0
         val step = barMinutes.coerceAtLeast(1).toLong()
@@ -316,8 +316,8 @@ object SignalScorer {
     }
 
     private fun sessionMinutes(d: LocalDate, from: Instant, to: Instant): Long {
-        val start = maxOf(d.atTime(OPEN).atZone(IST).toInstant(), from)
-        val stop = minOf(d.atTime(CLOSE).atZone(IST).toInstant(), to.plusSeconds(MINUTE))
+        val start = maxOf(d.atTime(MarketHours.OPEN).atZone(IST).toInstant(), from)
+        val stop = minOf(d.atTime(MarketHours.CASH_CLOSE).atZone(IST).toInstant(), to.plusSeconds(MINUTE))
         return Duration.between(start, stop).toMinutes().coerceAtLeast(0)
     }
 

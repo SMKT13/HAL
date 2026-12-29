@@ -27,8 +27,15 @@ class MarketCalendarTest {
     @Test fun statusByTime() {
         assertEquals(DayStatus.CLOSED, MarketCalendar.view(at(thu, 8, 59), holidays).status)
         assertEquals(DayStatus.PRE_OPEN, MarketCalendar.view(at(thu, 9, 5), holidays).status)
-        assertEquals(DayStatus.OPEN, MarketCalendar.view(at(thu, 15, 29), holidays).status)
-        assertEquals(DayStatus.CLOSED, MarketCalendar.view(at(thu, 15, 30), holidays).status)
+        // HAL futures and options trade until 15:45 since 7 December 2026 (15:30 before August 2026).
+        assertEquals(DayStatus.OPEN, MarketCalendar.view(at(thu, 15, 44), holidays).status)
+        assertEquals(DayStatus.CLOSED, MarketCalendar.view(at(thu, 15, 45), holidays).status)
+    }
+
+    /** Review 2026-12-29: the briefing was written at 15:40, with futures still trading and the share's close not yet set. */
+    @Test fun thePostMarketWindowStartsOnceTheClosingPriceIsKnown() {
+        assertNull(MarketCalendar.view(at(thu, 15, 49), holidays).window)
+        assertEquals(BriefingWindow.POST_MARKET, MarketCalendar.view(at(thu, 15, 50), holidays).window)
     }
 
     @Test fun holidayHasNoWindowsAndNextWindowSkipsIt() {

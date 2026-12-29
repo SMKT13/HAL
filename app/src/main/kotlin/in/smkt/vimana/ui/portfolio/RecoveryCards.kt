@@ -116,7 +116,7 @@ private fun PaceNotes(r: LossRecovery) {
 private fun MonthlyBars(months: List<Pair<YearMonth, Paise>>) {
     val colors = LocalVimanaColors.current
     val max = months.maxOf { kotlin.math.abs(it.second.value) }.coerceAtLeast(1)
-    val fmt = java.time.format.DateTimeFormatter.ofPattern("MMM")
+    val fmt = java.time.format.DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Realised by month", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         months.forEach { (ym, v) ->

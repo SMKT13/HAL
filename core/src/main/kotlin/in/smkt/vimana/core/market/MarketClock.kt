@@ -16,8 +16,8 @@ object MarketClock {
         val x = t.toLocalTime()
         return when {
             x < LocalTime.of(9, 0) -> Session.CLOSED
-            x < LocalTime.of(9, 15) -> Session.PRE_OPEN
-            x < LocalTime.of(15, 30) -> Session.OPEN
+            x < MarketHours.OPEN -> Session.PRE_OPEN
+            x < MarketHours.CASH_CLOSE -> Session.OPEN
             x < LocalTime.of(16, 0) -> Session.CLOSING
             else -> Session.CLOSED
         }

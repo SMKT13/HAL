@@ -52,8 +52,6 @@ import java.util.Locale
 /** Dashboard state and callbacks. */
 internal class DashboardUi(val filter: DashboardFilter, val onFilter: (DashboardFilter) -> Unit, val today: LocalDate = LocalDate.now(IST))
 
-/** Lab state and callbacks. */
-
 @Composable
 internal fun Chips(content: @Composable () -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }

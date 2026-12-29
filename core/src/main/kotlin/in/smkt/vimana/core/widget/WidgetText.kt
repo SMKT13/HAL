@@ -28,7 +28,7 @@ data class WidgetText(
 object WidgetTexts {
     private const val PCT = 100.0
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
-    private val DAY_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm")
+    private val DAY_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH)
     private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 
     /**

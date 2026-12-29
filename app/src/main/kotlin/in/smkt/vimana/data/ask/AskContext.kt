@@ -25,7 +25,7 @@ import java.util.Locale
  * produced by the shared engines; it calculates nothing new.
  */
 object AskContext {
-    private val TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'").withZone(ZoneId.of("Asia/Kolkata"))
+    private val TIME = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm 'IST'", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kolkata"))
     private fun at(ms: Long) = TIME.format(Instant.ofEpochMilli(ms))
     private fun rs(p: Paise, signed: Boolean = false) = IndianFormat.rupees(p, signed = signed)
     private fun d2(x: Double) = "%,.2f".format(Locale.ROOT, x)
