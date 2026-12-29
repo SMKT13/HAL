@@ -24,10 +24,11 @@ import `in`.smkt.vimana.ui.common.SectionCard
 import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 internal class BriefingUi(val calendar: CalendarView?, val finding: Boolean, val findLive: () -> Unit)
 
-private val DAY_HM = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")
+private val DAY_HM = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH)
 
 /** Every input the briefing used. Tap a row for its formula and time; stale or missing values are marked. */
 @Composable

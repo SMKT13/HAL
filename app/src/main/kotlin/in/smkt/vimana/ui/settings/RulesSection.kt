@@ -18,8 +18,9 @@ import `in`.smkt.vimana.ui.portfolio.SizingDialog
 import `in`.smkt.vimana.ui.portfolio.pct
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy")
+private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 
 /**
  * "Your rules" (1.12.0): the numbers your plan uses, in one place. Each one can still be changed where it is shown

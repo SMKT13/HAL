@@ -245,7 +245,7 @@ private fun IdeaFigure(label: String, value: String, modifier: Modifier, color: 
 }
 
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
-private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMM yyyy")
+private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 private const val PERCENT = 100.0
 private const val TAG_ALPHA = 0.12f
 private const val CAP_ALPHA = 0.7f

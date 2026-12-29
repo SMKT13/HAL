@@ -63,6 +63,7 @@ class PlanningRepository(
                 storedHigh = high,
                 monthlyLossCap = s.monthlyLossCapPaise?.let(::Paise),
                 targetDate = s.recoveryTargetEpochDay?.let(LocalDate::ofEpochDay),
+                entries = PlanningInput.entriesOf(p.transactions.map { it.toCore() }),
             ),
         )
     }.flowOn(Dispatchers.Default)

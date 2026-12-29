@@ -15,6 +15,7 @@ import java.time.LocalTime
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 import `in`.smkt.vimana.core.market.MarketCalendar
+import `in`.smkt.vimana.core.market.MarketHours
 import java.time.LocalDate
 
 /**
@@ -36,7 +37,7 @@ class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         /** End of the post-market briefing window. */
         private val WORK_TO: LocalTime = LocalTime.parse("16:30")
         private val LIVE_FROM: LocalTime = LocalTime.of(9, 0)
-        private val LIVE_TO: LocalTime = LocalTime.of(15, 45)
+        private val LIVE_TO: LocalTime = MarketHours.DERIVATIVES_CLOSE
 
         /** What Settings tells the owner, built from the windows above so the text can't drift from the schedule. */
         val scheduleText: String

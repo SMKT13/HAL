@@ -291,6 +291,6 @@ internal fun PivotStrip(levels: Levels?, session: LocalDate?) {
     }
 }
 
-private val PIVOT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+private val PIVOT_DAY = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private const val PIVOT_TILE_ALPHA = 0.5f
 private const val NEWS_TAG_ALPHA = 0.12f

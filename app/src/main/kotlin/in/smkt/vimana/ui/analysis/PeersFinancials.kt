@@ -58,8 +58,8 @@ import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.ui.common.ErrorText
 import java.time.LocalDate
 
-private val STAMP = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
-internal val MONTH = DateTimeFormatter.ofPattern("MMM yy")
+private val STAMP = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH).withZone(IST)
+internal val MONTH = DateTimeFormatter.ofPattern("MMM yy", Locale.ENGLISH)
 private const val UNAVAILABLE = "Unavailable"
 
 /** Defence peers. Tap a column heading to sort; tap again to reverse. HAL is highlighted. */

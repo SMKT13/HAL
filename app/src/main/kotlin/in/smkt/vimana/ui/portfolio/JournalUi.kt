@@ -53,8 +53,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
 
-private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy")
-private val DAY = DateTimeFormatter.ofPattern("EEE d MMM")
+private val MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
 
 /**
  * Journal: booked P&L by day on a month calendar, what each mistake tag cost, and the closed trades

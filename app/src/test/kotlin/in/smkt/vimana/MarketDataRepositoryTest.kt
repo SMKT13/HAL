@@ -116,7 +116,10 @@ class MarketDataRepositoryTest {
             baseUrl = "http://127.0.0.1:${server.address.port}"), clock = { LocalDate.of(2026, 12, 10).atTime(h, m).atZone(IST) })
         at(11, 0).refresh(includeSlow = false)
         assertTrue("a half-finished day is not a daily close", db.market().candles(MarketKeys.SPOT, "1d").isEmpty())
-        at(15, 30).refresh(includeSlow = false)
+        // Review 2026-12-29: the closing auction (15:30 to 15:45) sets the official close, so 15:30 is too early.
+        at(15, 44).refresh(includeSlow = false)
+        assertTrue("the closing auction is still running", db.market().candles(MarketKeys.SPOT, "1d").isEmpty())
+        at(15, 50).refresh(includeSlow = false)
         assertEquals(1, db.market().candles(MarketKeys.SPOT, "1d").size)
     }
 

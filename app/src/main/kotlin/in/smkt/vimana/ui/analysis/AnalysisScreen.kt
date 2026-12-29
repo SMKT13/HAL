@@ -43,7 +43,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-internal val TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
+internal val TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH).withZone(IST)
 internal fun stamp(source: String, millis: Long) = "$source · ${TIME.format(Instant.ofEpochMilli(millis))}"
 internal fun f2(x: Double) = "%,.2f".format(Locale.ROOT, x)
 
@@ -131,8 +131,8 @@ private fun LazyListScope.marketPage(
 /** Market's pages (1.12.0): the price and its levels, futures and options, and the company. */
 enum class MarketPage(val label: String) { PRICE("Price"), FNO("Options"), COMPANY("Company") }
 
-internal val DAY = DateTimeFormatter.ofPattern("d MMM yyyy").withZone(IST)
-internal val DAY_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(IST)
+internal val DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(IST)
+internal val DAY_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH).withZone(IST)
 
 @Composable
 internal fun Note(text: String) =

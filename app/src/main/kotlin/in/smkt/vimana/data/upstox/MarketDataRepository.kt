@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
+import `in`.smkt.vimana.core.market.MarketHours
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.upstox.UpstoxException
 import `in`.smkt.vimana.core.upstox.UpstoxParser
@@ -47,8 +48,6 @@ data class RefreshResult(
 
     companion object { const val ALL = "*"; const val QUOTES = "Quotes"; const val DAILY = "Daily prices"; const val HAL_DAILY = "HAL daily" }
 }
-
-private val SESSION_CLOSE: LocalTime = LocalTime.of(15, 30)
 
 /**
  * Pulls market data from Upstox into the local database. Screens only ever read the database,
@@ -376,10 +375,10 @@ class MarketDataRepository(
         UpstoxParser.candles(client.get("/v3/historical-candle/${enc(key)}/$unit/$interval/$to/$from"))
             .let { if (unit == "days") completed(it) else it }
 
-    /** Daily bars without today's until the 15:30 close: the trend signal and levels use finished sessions only. */
+    /** Daily bars without today's until its official close is known: the trend signal and levels use finished sessions only. */
     private fun completed(bars: List<Candle>): List<Candle> {
         val now = clock()
-        if (!now.toLocalTime().isBefore(SESSION_CLOSE)) return bars
+        if (!now.toLocalTime().isBefore(MarketHours.CLOSE_KNOWN)) return bars
         return bars.filter { it.time.atZone(IST).toLocalDate().isBefore(now.toLocalDate()) }
     }
 

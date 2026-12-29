@@ -42,6 +42,7 @@ import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 
 /** HAL and Nifty on one line, with the market's state and the prices' day under it. Tapping opens Market. */
@@ -135,6 +136,6 @@ private fun PaceLine(g: RecoveryGap) {
 }
 
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
-private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMM yyyy")
+private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 private const val PERCENT = 100.0
 private const val HIT_ALPHA = 0.12f

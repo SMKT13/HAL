@@ -11,6 +11,7 @@ import `in`.smkt.vimana.core.market.Candle
 import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketCalendar
+import `in`.smkt.vimana.core.market.MarketHours
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.signals.BacktestLab
@@ -57,6 +58,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 
 data class SignalsState(
@@ -171,7 +173,7 @@ class SignalRepository(
      * Backtest lab: the current rule (with NSE charges and slippage) over [period] of stored history.
      * Read-only: nothing is written to the forward-test ledger. Null when there is no contract or lot size yet.
      */
-    suspend fun lab(period: Period): LabResult? = kotlinx.coroutines.withContext(Dispatchers.Default) {
+    suspend fun lab(period: Period): LabResult? = withContext(Dispatchers.Default) {
         val today = clock().toLocalDate()
         val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return@withContext null
         val contract = nearestContract(db.market().allQuoteKeys(), today, lot) ?: return@withContext null
@@ -183,7 +185,7 @@ class SignalRepository(
 
     /** Backtest lab on a Custom window and candle length, from stored candles. Null without a stored HAL future. */
     suspend fun labWindow(w: LabWindow, interval: LabInterval): LabResult? =
-        kotlinx.coroutines.withContext(Dispatchers.Default) {
+        withContext(Dispatchers.Default) {
             val today = clock().toLocalDate()
             val lot = db.market().latestLotSize(MarketKeys.UNDERLYING) ?: return@withContext null
             val contract = nearestContract(db.market().allQuoteKeys(), today, lot) ?: return@withContext null
@@ -229,7 +231,7 @@ class SignalRepository(
     suspend fun removeTake(signalId: Long) = db.signalTakes().remove(signalId, System.currentTimeMillis())
 
     /** Called after each market refresh: issue today's pre-market and post-market ideas if due, then score open ones. */
-    suspend fun update() {
+    suspend fun update() = withContext(Dispatchers.Default) {
         // A failure here used to be swallowed by the caller, so the idea silently never appeared. Now it is reported.
         val status = try {
             issueToday()
@@ -249,12 +251,12 @@ class SignalRepository(
      * Live (paper) rule, on demand: looks once for an opening-range break now. At most one live idea per
      * day per kind, and only while no live idea of that kind is still active. Returns what happened.
      */
-    suspend fun findLive(): String {
+    suspend fun findLive(): String = withContext(Dispatchers.Default) {
         val now = clock()
         val t = now.toLocalTime()
         val today = now.toLocalDate()
         suspend fun liveCount() = db.signals().all().count { it.source == SignalSource.LIVE.name }
-        return when {
+        when {
             !tradingDay(today) -> "The market is closed today."
             !t.isAfter(LIVE_FROM) || !t.isBefore(LIVE_TO) -> "Live ideas can be looked for between 09:31 and 14:30."
             else -> {
@@ -328,7 +330,7 @@ class SignalRepository(
     }
 
     /**
-     * Post-market ideas (v3.1): after 15:40 on a trading day, the day's bars give levels for the next
+     * Post-market ideas (v3.1): after 15:50 on a trading day, the day's bars give levels for the next
      * session. Saved and tracked like the others, tagged Post-market; scoring starts from the next session.
      */
     private suspend fun issuePost() {
@@ -384,7 +386,6 @@ class SignalRepository(
         private val LIVE_FROM: LocalTime = LocalTime.of(9, 30)
         private val LIVE_TO: LocalTime = LocalTime.of(14, 31)
 
-        private val SESSION_CLOSE: LocalTime = LocalTime.of(15, 30)
         private const val MAX_ERRORS = 5
 
         /**
@@ -410,7 +411,7 @@ class SignalRepository(
 
         /** The nearest future that can still be traded at [now]: after the close on expiry day that is the next one. */
         fun tradableContract(keys: Collection<String>, now: ZonedDateTime, lotSize: Int): Instrument? =
-            nearestContract(keys, if (now.toLocalTime().isBefore(SESSION_CLOSE)) now.toLocalDate() else now.toLocalDate().plusDays(1), lotSize)
+            nearestContract(keys, if (now.toLocalTime().isBefore(MarketHours.DERIVATIVES_CLOSE)) now.toLocalDate() else now.toLocalDate().plusDays(1), lotSize)
 
         /** Nearest monthly HAL future that has not expired, with the lot size from the latest option chain. */
         fun nearestContract(keys: Collection<String>, today: LocalDate, lotSize: Int): Instrument? =

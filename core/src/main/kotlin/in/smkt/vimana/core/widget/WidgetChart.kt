@@ -1,6 +1,7 @@
 package `in`.smkt.vimana.core.widget
 
 import `in`.smkt.vimana.core.market.Candle
+import `in`.smkt.vimana.core.market.MarketHours
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -14,8 +15,8 @@ data class WidgetChart(val points: List<Point>, val previousCloseY: Float?, val 
     data class Point(val x: Float, val y: Float)
 
     companion object {
-        private val OPEN: LocalTime = LocalTime.of(9, 15)
-        private val CLOSE: LocalTime = LocalTime.of(15, 30)
+        private val OPEN: LocalTime = MarketHours.OPEN
+        private val CLOSE: LocalTime = MarketHours.CASH_CLOSE
         private val SESSION_MINUTES = Duration.between(OPEN, CLOSE).toMinutes().toFloat()
         private const val BAR_MINUTES = 5L
         /** With no bars for this long before the price, the line between them would be a guess. */

@@ -8,8 +8,8 @@ import `in`.smkt.vimana.core.accounting.Transaction
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.risk.Black76
+import `in`.smkt.vimana.core.risk.StressTest
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
@@ -38,7 +38,6 @@ data class LegView(
     val markFromEarlierDay: Boolean = false,
 ) {
     companion object {
-        private const val DAYS_PER_YEAR = 365.0
         private const val PCT = 100.0
 
         /**
@@ -72,7 +71,7 @@ data class LegView(
             val exp = p.instrument.expiry
             val strike = p.instrument.strike
             if (listOf(forward, iv, exp, strike).any { it == null }) return null
-            val years = maxOf(ChronoUnit.DAYS.between(today, exp!!), 0) / DAYS_PER_YEAR
+            val years = StressTest.yearsTo(exp!!, today)
             return Black76.sensitivities(forward!!.rupees, strike!!.rupees, years, iv!!)
         }
 
@@ -81,7 +80,7 @@ data class LegView(
             val strike = p.instrument.strike
             val missing = listOf(forward, iv, exp, strike).any { it == null }
             if (missing) return null to "Unavailable: needs the futures price and the option's IV from the chain"
-            val years = maxOf(ChronoUnit.DAYS.between(today, exp!!), 0) / DAYS_PER_YEAR
+            val years = StressTest.yearsTo(exp!!, today)
             val isCall = p.instrument.type == InstrumentType.CALL
             val d = Black76.greeks(isCall, forward!!.rupees, strike!!.rupees, years, iv!!, 0.0).delta
             return d to String.format(Locale.ROOT, "Black-76: F %.2f, K %.2f, %.3f yr, IV %.1f%%, rate 0 → %.3f per unit × %d",

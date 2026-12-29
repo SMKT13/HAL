@@ -66,8 +66,8 @@ import java.time.LocalDate
 import `in`.smkt.vimana.core.analysis.EventStudy
 import java.util.Locale
 
-internal val DAY = DateTimeFormatter.ofPattern("d MMM")
-internal val TIME = DateTimeFormatter.ofPattern("d MMM HH:mm")
+internal val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+internal val TIME = DateTimeFormatter.ofPattern("d MMM HH:mm", Locale.ENGLISH)
 internal const val PERCENT = 100
 
 @Composable
