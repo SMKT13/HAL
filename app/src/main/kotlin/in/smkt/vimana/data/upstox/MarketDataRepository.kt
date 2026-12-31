@@ -181,9 +181,24 @@ class MarketDataRepository(
         }
 
         // The trend signal and its alerts need these on every refresh; its own part, so a futures problem cannot stop it.
+        var halHistory = emptyList<Candle>()
         part(RefreshResult.HAL_DAILY) {
             val today = LocalDate.now(IST)
-            store(MarketKeys.SPOT, "1d", candles(r.equityKey, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today), now)
+            halHistory = candles(r.equityKey, "days", 1, today.minusDays(SIGNAL_SPOT_DAYS), today)
+            store(MarketKeys.SPOT, "1d", halHistory, now)
+        }
+
+        // Upstox adds a day to the daily history only the next morning, around 7. Until then its close comes from the intraday
+        // service, so the trend signal and the closing-price alert work the same evening. Kept at the history's time of day
+        // (midnight), so the history's own bar replaces it.
+        part("HAL close today") {
+            val t = clock()
+            if (t.toLocalTime().isBefore(MarketHours.CLOSE_KNOWN)) return@part
+            val today = t.toLocalDate()
+            if (halHistory.any { it.time.atZone(IST).toLocalDate() == today }) return@part
+            val bar = UpstoxParser.candles(client.get("/v3/historical-candle/intraday/${enc(r.equityKey)}/days/1"))
+                .lastOrNull { it.time.atZone(IST).toLocalDate() == today } ?: return@part
+            store(MarketKeys.SPOT, "1d", listOf(bar.copy(time = today.atStartOfDay(IST).toInstant())), now)
         }
 
         // The pre-market rule needs the previous session's daily bars even on quick background refreshes.

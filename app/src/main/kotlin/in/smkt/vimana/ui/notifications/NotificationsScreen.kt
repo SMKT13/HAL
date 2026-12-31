@@ -115,5 +115,6 @@ internal fun kindLabel(kind: String): String = when (kind) {
     "PLAN_EXIT" -> "Plan alert"
     `in`.smkt.vimana.data.AlertRepository.PRICE_ALERT -> "Price alert"
     `in`.smkt.vimana.data.AlertRepository.TREND_ALERT -> "Trend signal"
+    `in`.smkt.vimana.data.AlertRepository.CLOSE_ALERT -> "Closing price"
     else -> "News"
 }

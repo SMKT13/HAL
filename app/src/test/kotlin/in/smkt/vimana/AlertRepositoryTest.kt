@@ -137,4 +137,27 @@ class AlertRepositoryTest {
         assertEquals("Trend signal", `in`.smkt.vimana.ui.notifications.kindLabel(AlertRepository.TREND_ALERT))
         assertEquals("Price alert", `in`.smkt.vimana.ui.notifications.kindLabel(AlertRepository.PRICE_ALERT))
     }
+
+    /** 1.21.0: made-up levels. The alert fires once for the day, on the phone too, and comes from a stored daily close. */
+    @Test fun aCloseBelowYourExitAlertsOnceOnThePhone() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val phone = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val today = LocalDate.now(`in`.smkt.vimana.data.IST)
+        fun day(back: Long, close: Double) = `in`.smkt.vimana.data.db.CandleEntity(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d",
+            today.minusDays(back).atStartOfDay(`in`.smkt.vimana.data.IST).toInstant().toEpochMilli(), close, close, close, close, 1, null, "test", 0)
+        `in`.smkt.vimana.data.PortfolioRepository(db, `in`.smkt.vimana.data.settings.SettingsRepository(app)).import(
+            "date,type,expiry,strike,side,quantity,price,lot_size\n${today.minusDays(5)},FUT,${today.plusDays(20)},,BUY,150,1000,150")
+        val levels = `in`.smkt.vimana.core.strategy.ClosingLevels(Paise.of("900"), null, null, today.minusDays(5))
+        val a = AlertRepository(app, db, plans, closing = { `in`.smkt.vimana.data.closingStatus(db, levels, today) }) { true }
+        db.market().upsertCandles(listOf(day(2, 910.0)))
+        assertEquals(0, a.check().size)
+        db.market().upsertCandles(listOf(day(1, 895.0)))
+        val fired = a.check().single()
+        assertEquals(AlertRepository.CLOSE_ALERT, fired.kind)
+        assertEquals("HAL closed below your exit", fired.title)
+        assertEquals(1, phone.size())
+        assertTrue("once only", a.check().isEmpty())
+        assertEquals("Closing price", `in`.smkt.vimana.ui.notifications.kindLabel(AlertRepository.CLOSE_ALERT))
+    }
 }

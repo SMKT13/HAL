@@ -102,7 +102,7 @@ class SignalRepository(
     private val rules = RuleVersion.V3_1
 
     private val issueStatus = MutableStateFlow<IssueStatus?>(null)
-    private val scoring = SignalScoring(db, cost, nseCosts)
+    private val scoring = SignalScoring(db, cost, nseCosts) { clock().toInstant() }
 
     private val base: Flow<SignalsState> = combine(
         db.signals().observeAll(), db.market().observeAllCandles("1d"), db.market().observeQuotes(), db.market().observeLotSize(MarketKeys.UNDERLYING),

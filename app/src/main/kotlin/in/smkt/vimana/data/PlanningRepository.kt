@@ -13,6 +13,7 @@ import `in`.smkt.vimana.core.planning.PlanningEngine
 import `in`.smkt.vimana.core.planning.PlanningInput
 import `in`.smkt.vimana.core.planning.PlanningReport
 import `in`.smkt.vimana.core.planning.SpotInput
+import `in`.smkt.vimana.data.db.CandleEntity
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.db.toCore
@@ -38,14 +39,18 @@ class PlanningRepository(
     private val settings: Flow<AppSettings>,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now(IST) },
 ) {
+    private data class Stored(
+        val quotes: Map<String, QuoteEntity>, val daily: List<CandleEntity>, val technicals: TechnicalSnapshot?, val high: Double?,
+    )
+
     private val market = combine(db.market().observeQuotes(), db.market().observeCandles(MarketKeys.SPOT, "1d")) { q, c ->
         val core = c.map { it.toCore() }
-        Triple(q.associateBy { it.instrumentKey }, TechnicalSnapshot.of(core), core.maxOfOrNull { it.high })
+        Stored(q.associateBy { it.instrumentKey }, c, TechnicalSnapshot.of(core), core.maxOfOrNull { it.high })
     }
 
     val report: Flow<PlanningReport> = combine(portfolio, plans, settings, market, minuteTicks()) { p, pl, s, m, _ ->
         val now = clock()
-        val (quotes, tech, high) = m
+        val (quotes, daily, tech, high) = m
         val session = MarketClock.session(now, s.holidays)
         PlanningEngine.build(
             PlanningInput(
@@ -64,6 +69,7 @@ class PlanningRepository(
                 monthlyLossCap = s.monthlyLossCapPaise?.let(::Paise),
                 targetDate = s.recoveryTargetEpochDay?.let(LocalDate::ofEpochDay),
                 entries = PlanningInput.entriesOf(p.transactions.map { it.toCore() }),
+                closing = closingStatus(s.closingLevels, daily, p.transactions, now.toLocalDate()),
             ),
         )
     }.flowOn(Dispatchers.Default)

@@ -45,7 +45,7 @@ internal fun DoNext(items: List<ActionItem>, nav: TodayNav) {
 }
 
 private fun openFor(kind: ActionKind, nav: TodayNav) = when (kind) {
-    ActionKind.MONTHLY_CAP_HIT, ActionKind.MONTHLY_CAP_NEAR -> nav.onRecovery()
+    ActionKind.MONTHLY_CAP_HIT, ActionKind.MONTHLY_CAP_NEAR, ActionKind.CLOSE_EXIT -> nav.onRecovery()
     ActionKind.UNPRICED, ActionKind.STALE_PRICE -> nav.onTab(Tab.ANALYSIS)
     ActionKind.NEAR_STOP, ActionKind.NEAR_TARGET -> nav.onTool(PositionTool.PLANS)
     else -> nav.onTab(Tab.PORTFOLIO)

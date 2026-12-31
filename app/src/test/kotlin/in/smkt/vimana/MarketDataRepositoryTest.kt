@@ -33,6 +33,9 @@ class MarketDataRepositoryTest {
     /** Before 09:15 Upstox has no intraday session yet; simulate the call failing. */
     @Volatile private var intradayFails = false
     @Volatile private var futureDailyFails = false
+    /** Upstox adds a day to its daily history only the next morning; until then the day is in the intraday service alone. */
+    @Volatile private var historyLags = false
+    @Volatile private var intradayClose = 4801.0
 
     private fun nextFuture() = nextExpiry?.let {
         """,{"name":"HAL","segment":"NSE_FO","exchange":"NSE","instrument_key":"NSE_FO|22222","trading_symbol":"HAL FUT",
@@ -59,6 +62,9 @@ class MarketDataRepositoryTest {
              "put_options":{"market_data":{"ltp":10.0,"volume":500,"oi":90000,"prev_oi":75000},"option_greeks":{"iv":36.5}}}]}"""
         intradayFails && path.contains("historical-candle/intraday") -> 400 to """{"status":"error","errors":[{"message":"no intraday data"}]}"""
         futureDailyFails && "NSE_FO" in path && "/days/" in path -> 400 to """{"status":"error","errors":[{"message":"no data"}]}"""
+        path.contains("historical-candle/intraday") && path.endsWith("/days/1") -> 200 to
+            """{"status":"success","data":{"candles":[["2026-12-10T09:15:00+05:30",4790,4850,4770,$intradayClose,1900,0]]}}"""
+        historyLags && "/days/" in path -> 200 to """{"status":"success","data":{"candles":[["2026-12-09T00:00:00+05:30",4780,4800,4760,4790.5,1500,0]]}}"""
         path.contains("historical-candle") -> 200 to """{"status":"success","data":{"candles":[["2026-12-10T00:00:00+05:30",4790,4850,4770,4805.2,2000,0]]}}"""
         path.contains("key-ratios") -> 200 to """{"status":"success","data":[{"name":"P/E","company_value":38.2}]}"""
         path.contains("income-statement") -> 200 to """{"status":"success","data":{}}"""
@@ -121,6 +127,24 @@ class MarketDataRepositoryTest {
         assertTrue("the closing auction is still running", db.market().candles(MarketKeys.SPOT, "1d").isEmpty())
         at(15, 50).refresh(includeSlow = false)
         assertEquals(1, db.market().candles(MarketKeys.SPOT, "1d").size)
+    }
+
+    /** 1.21.0: closing-price alerts would otherwise wait for the next morning. */
+    @Test fun todaysCloseIsStoredTheSameEveningAndCorrectedByTheHistoryLater() = runTest {
+        historyLags = true
+        fun at(day: Int, h: Int, m: Int) = MarketDataRepository(db, UpstoxClient(token = { "test-token-abcdefghijklmnopqrstuvwxyz" },
+            baseUrl = "http://127.0.0.1:${server.address.port}"), clock = { LocalDate.of(2026, 12, day).atTime(h, m).atZone(IST) })
+        suspend fun closes() = db.market().candles(MarketKeys.SPOT, "1d").map { it.close }
+        at(10, 15, 44).refresh(includeSlow = false)
+        assertEquals("the close is not known yet", listOf(4790.5), closes())
+        at(10, 15, 50).refresh(includeSlow = false)
+        assertEquals(listOf(4790.5, 4801.0), closes())
+        intradayClose = 4803.0
+        at(10, 16, 5).refresh(includeSlow = false)
+        assertEquals("a later price for the same evening replaces it", listOf(4790.5, 4803.0), closes())
+        historyLags = false
+        at(11, 8, 15).refresh(includeSlow = false)
+        assertEquals("one bar for the day, now with the official close", listOf(4790.5, 4805.2), closes())
     }
 
     @Test fun holidaysAreFetchedAndPeersThatCannotBeFoundAreSkipped() = runTest {

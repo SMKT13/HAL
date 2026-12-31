@@ -19,6 +19,8 @@ internal class SignalScoring(
     private val db: VimanaDatabase,
     private val cost: suspend () -> Long,
     private val nseCosts: suspend () -> CostModel,
+    /** The time contracts are checked for expiry against; the repository's own clock. */
+    private val now: () -> Instant,
 ) {
     suspend fun score() {
         val rows = db.signals().all()
@@ -34,14 +36,14 @@ internal class SignalScoring(
             val levels = s.levelsOn ?: s.instrument
             SignalScorer.score(s, bars[levels.key].orEmpty(), optionBars = if (s.isOption) bars[s.instrument.key].orEmpty() else emptyList(),
                 costModel = if (s.rules.costs == CostRule.CHARGES_AND_SLIPPAGE) nse else flat,
-                asOf = Instant.now())
+                asOf = now())
         }
-        val now = System.currentTimeMillis()
+        val at = System.currentTimeMillis()
         val byId = rows.associateBy { it.id }
         for (r in resolved) {
             val row = byId.getValue(r.signal.id)
             if (row.lockedAtMillis != null) continue
-            persist(row.id, r.outcome, now)
+            persist(row.id, r.outcome, at)
         }
     }
 

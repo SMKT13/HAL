@@ -14,6 +14,8 @@ import androidx.core.content.ContextCompat
 import `in`.smkt.vimana.R
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.strategy.ClosingRules
+import `in`.smkt.vimana.core.strategy.ClosingStatus
 import `in`.smkt.vimana.core.strategy.Compliance
 import `in`.smkt.vimana.core.strategy.ExitAlerts
 import `in`.smkt.vimana.core.strategy.ExitReason
@@ -46,6 +48,8 @@ class AlertRepository(
     private val trend: suspend () -> TrendSignal? = { null },
     /** Headline labels by news id; null while news sorting is off. */
     private val newsLabels: suspend () -> Map<String, NewsLabel>? = { null },
+    /** HAL's closes against the owner's exit price; null without one or without a long position. */
+    private val closing: suspend () -> ClosingStatus? = { null },
     private val phoneAlertsEnabled: suspend () -> Boolean,
 ) {
     private val lock = Mutex()
@@ -96,6 +100,11 @@ class AlertRepository(
         // Trend rule: once per cross and position direction (see TrendAlerts), from daily closes only.
         trend()?.let { TrendAlerts.of(it) { x -> IndianFormat.price(Paise.ofRupees(x)) } }?.let { a ->
             add(NotificationEntity(atMillis = nowMillis, kind = TREND_ALERT, title = a.title, body = a.body, dedupeKey = a.key))
+        }
+
+        // The owner's exit price: once per day and level, from finished days only (see ClosingRules).
+        closing()?.let { ClosingRules.alerts(it, IndianFormat::price) }.orEmpty().forEach { a ->
+            add(NotificationEntity(atMillis = nowMillis, kind = CLOSE_ALERT, title = a.title, body = a.body, dedupeKey = a.key))
         }
 
         // News published in the last 24 hours, once each, in the app only.
@@ -171,7 +180,8 @@ class AlertRepository(
         const val CHANNEL = "plan_alerts"
         const val PRICE_ALERT = "PRICE_ALERT"
         const val TREND_ALERT = "TREND_ALERT"
-        private val PHONE_KINDS = setOf("PLAN_EXIT", PRICE_ALERT, TREND_ALERT)
+        const val CLOSE_ALERT = "CLOSE_ALERT"
+        private val PHONE_KINDS = setOf("PLAN_EXIT", PRICE_ALERT, TREND_ALERT, CLOSE_ALERT)
         private const val DAY = 24 * 3600 * 1000L
         private const val LABEL_WAIT_MS = 120_000L
     }
