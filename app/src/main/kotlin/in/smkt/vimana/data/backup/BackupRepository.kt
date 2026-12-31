@@ -7,6 +7,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import `in`.smkt.vimana.core.accounting.CostMethod
 import `in`.smkt.vimana.core.backup.BackupCrypto
 import `in`.smkt.vimana.core.backup.BackupException
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.strategy.ClosingLevels
 import `in`.smkt.vimana.data.db.VimanaDatabase
 import `in`.smkt.vimana.data.settings.SettingsRepository
 import `in`.smkt.vimana.data.settings.ThemeMode
@@ -30,6 +32,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import android.database.sqlite.SQLiteDatabase
+import java.time.LocalDate
 import java.util.Base64
 import kotlinx.serialization.json.JsonElement
 
@@ -93,6 +96,16 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
                 s.tradingCapitalPaise?.let { put("tradingCapitalPaise", it) }
                 put("riskPerTradeBps", s.riskPerTradeBps)
                 put("showExtras", s.showExtras)
+                // Always written, empty when off, so a backup from before 1.21.0 can be told apart.
+                put("closingLevels", buildJsonObject {
+                    s.closingLevels?.let { l ->
+                        l.exitBelow?.let { put("exitBelowPaise", it.value) }
+                        l.stepUpAbove?.let { put("stepUpAbovePaise", it.value) }
+                        l.exitAfterStepUp?.let { put("exitAfterStepUpPaise", it.value) }
+                        put("setOnEpochDay", l.setOn.toEpochDay())
+                    }
+                })
+                put("myRules", s.myRules.orEmpty())
             })
             put("tables", buildJsonObject { TABLES.forEach { t -> put(t, dumpTable(t)) } })
         }
@@ -214,6 +227,15 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
         // Older backups have neither: the capital is cleared and risk goes back to 1%, as for any absent setting.
         settings.setSizing(str("tradingCapitalPaise")?.toLongOrNull(), str("riskPerTradeBps")?.toIntOrNull() ?: DEFAULT_RISK_BPS)
         // Backups made before 1.13.1 don't have it: the switch stays as it is.
+        // Nor these before 1.21.0: an old backup must not switch the closing-price alert off without a word.
+        (s["closingLevels"] as? JsonObject)?.let { l ->
+            fun long(k: String) = l[k]?.jsonPrimitive?.longOrNull
+            settings.setClosingLevels(long("setOnEpochDay")?.let { on ->
+                ClosingLevels(long("exitBelowPaise")?.let(::Paise), long("stepUpAbovePaise")?.let(::Paise),
+                    long("exitAfterStepUpPaise")?.let(::Paise), LocalDate.ofEpochDay(on))
+            })
+        }
+        str("myRules")?.let { settings.setMyRules(it) }
         str("showExtras")?.toBooleanStrictOrNull()?.let { settings.setShowExtras(it) }
     }
 }

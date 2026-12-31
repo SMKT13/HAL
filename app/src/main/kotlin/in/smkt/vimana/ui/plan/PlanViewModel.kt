@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import `in`.smkt.vimana.AppContainer
 import `in`.smkt.vimana.core.analysis.MoveRanges
 import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.planning.PlanningReport
+import `in`.smkt.vimana.core.strategy.ClosingLevels
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.PortfolioState
 import `in`.smkt.vimana.data.db.QuoteEntity
@@ -16,9 +19,11 @@ import `in`.smkt.vimana.data.settings.AppSettings
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.portfolio.trendSignal
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -63,5 +68,22 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setMonthlyLossCap(paise: Long?) = viewModelScope.launch { c.settings.setMonthlyLossCap(paise) }
+    /**
+     * Closes count from the last session, so a day that has just ended is checked at once. Saving the same prices again keeps the
+     * days already counted; after a new entry they count from that entry.
+     */
+    fun setClosingLevels(exitBelow: Paise?, stepUpAbove: Paise?, exitAfterStepUp: Paise?) = viewModelScope.launch {
+        val s = c.settings.settings.first()
+        val new = ClosingLevels(exitBelow, stepUpAbove, exitAfterStepUp, MarketCalendar.sessionOf(ZonedDateTime.now(IST), s.holidays))
+        val old = s.closingLevels
+        val same = old != null && old.copy(setOn = new.setOn) == new
+        val held = (report.value as? Loadable.Ready)?.value?.closing?.heldSince
+        c.settings.setClosingLevels(when {
+            exitBelow == null -> null
+            same -> old.copy(setOn = maxOf(old.setOn, held ?: old.setOn))
+            else -> new
+        })
+    }
+    fun setMyRules(text: String?) = viewModelScope.launch { c.settings.setMyRules(text) }
     fun setRecoveryTarget(date: LocalDate?) = viewModelScope.launch { c.settings.setRecoveryTarget(date?.toEpochDay()) }
 }

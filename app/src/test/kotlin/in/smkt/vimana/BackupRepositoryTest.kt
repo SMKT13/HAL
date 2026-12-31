@@ -106,6 +106,25 @@ class BackupRepositoryTest {
         assertEquals(null, s.settings.first().recoveryTargetEpochDay)
     }
 
+    @Test fun closingLevelsAndRulesRoundTripAndAnOlderBackupLeavesThemAlone() = runTest {
+        val s = SettingsRepository(ApplicationProvider.getApplicationContext())
+        val levels = `in`.smkt.vimana.core.strategy.ClosingLevels(Paise.of("900"), Paise.of("1100"), Paise.of("1000"), LocalDate.of(2026, 6, 1))
+        try {
+            s.setClosingLevels(levels); s.setMyRules("Two lots at most\nOne put per lot")
+            portfolio.import(csv)
+            val file = backup.export(pw, "test")
+            s.setClosingLevels(null); s.setMyRules(null)
+            assertEquals(null, s.settings.first().closingLevels)
+            val root = backup.read(file, pw).second
+            backup.restore(root)
+            assertEquals(levels, s.settings.first().closingLevels)
+            assertEquals("Two lots at most\nOne put per lot", s.settings.first().myRules)
+            val old = kotlinx.serialization.json.JsonObject(root + ("settings" to kotlinx.serialization.json.JsonObject(emptyMap())))
+            backup.restore(old)
+            assertEquals("a backup from before 1.21.0 must not switch the alert off", levels, s.settings.first().closingLevels)
+        } finally { s.setClosingLevels(null); s.setMyRules(null) }
+    }
+
     @Test fun sizingSettingsRoundTripThroughABackup() = runTest {
         val s = SettingsRepository(ApplicationProvider.getApplicationContext())
         s.setSizing(1_000_000_00, 150) // ₹10 lakh, 1.5%

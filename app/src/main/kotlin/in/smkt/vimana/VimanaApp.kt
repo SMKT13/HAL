@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.data.attempt
+import `in`.smkt.vimana.data.closingStatus
 import java.time.LocalDate
 import `in`.smkt.vimana.core.signals.CostModel
 import `in`.smkt.vimana.core.signals.RuleVersion
@@ -106,7 +107,9 @@ class AppContainer(
             val bars = `in`.smkt.vimana.core.analysis.splitAdjustedBars(
                 database.market().observeCandles(`in`.smkt.vimana.core.market.MarketKeys.SPOT, "1d").first().map { it.toCore() }, IST)
             trendOf(bars, TrendView.exposure(portfolio.state.first()).first, LocalDate.now(IST), settings.settings.first().holidays)
-        }, newsLabels = { news.labels.first() }) { settings.settings.first().phoneAlerts }
+        }, newsLabels = { news.labels.first() }, closing = {
+            closingStatus(database, settings.settings.first().closingLevels, LocalDate.now(IST))
+        }) { settings.settings.first().phoneAlerts }
     }
     val live by lazy {
         LiveFeed(database, upstox, market,

@@ -7,17 +7,16 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasScrollAction
@@ -39,7 +38,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.performScrollTo
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -294,6 +292,33 @@ class ScreensTest {
         rule.onNodeWithText("Set lifetime loss").assertIsDisplayed()
     }
 
+    /** 1.21.0: the page behind "Still to recover" starts with where you are now, and your exit is set there. */
+    @Test fun yourExitIsSetOnTheStoryPageAndShowsTheLevel() {
+        waitForText("Still to recover")
+        rule.onNodeWithText("Set your lifetime loss", substring = true).performClick()
+        waitForText("Recovery details")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Your exit"))
+        rule.onNodeWithText("Your exit").performClick()
+        waitForText("Exit on a closing price")
+        rule.onAllNodes(hasSetTextAction())[0].performTextInput("4100")
+        rule.onAllNodes(hasSetTextAction())[1].performTextInput("4000")
+        waitForText("Fill in both step-up prices")
+        rule.onAllNodes(hasSetTextAction())[1].performTextClearance()
+        rule.onNodeWithText("Save").performClick()
+        waitForText("Close below 4,100")
+        rule.onNodeWithText("Your exit").performClick()
+        waitForText("Turn off")
+        rule.onNode(hasSetTextAction() and hasText("4100")).assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Write your rules"))
+        rule.onNodeWithText("Write your rules").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("Two lots at most")
+        rule.onNodeWithText("Save").performClick()
+        waitForText("Two lots at most")
+        assertClickablesLabelled()
+        runBlocking { container.settings.setClosingLevels(null); container.settings.setMyRules(null) } // the store outlives this test
+    }
+
     @Test fun ideasTabIsLabelledExperimentalAndSaysWhatItNeeds() {
         rule.onNodeWithText("Ideas").performClick()
         waitForText("Experimental")
@@ -440,7 +465,7 @@ class ScreensTest {
     @Test fun settingsGathersYourRules() {
         rule.onNodeWithContentDescription("Settings").performClick()
         waitForText("Your rules")
-        for (row in listOf("Monthly loss cap", "Recovery target month", "Trading capital")) rule.onNodeWithText(row).assertExists()
+        for (row in listOf("Monthly loss cap", "Recovery target month", "Exit on a closing price", "Trading capital")) rule.onNodeWithText(row).assertExists()
         // The risk value itself is not checked: the settings store is shared by tests in one run, and another test may change it.
         rule.onNodeWithText("risk per trade", substring = true).assertExists()
         assertClickablesLabelled()

@@ -233,6 +233,27 @@ class ScreenshotTest {
     @Test fun sizeTradeDark() = render(ThemeMode.DARK, "size-trade-dark", "Position", scrollTo = "Size a new trade", tap = "Size a new trade",
         thenScrollTo = "Loss at your stop")
     @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Indicators", tap = "Indicators", thenScrollTo = "RSI")
+    /** 1.21.0: Your HAL story with made-up levels near the sample prices, and a few made-up rules. */
+    private suspend fun seedStory(c: AppContainer) {
+        val close = db.market().candles(MarketKeys.SPOT, "1d").last().close
+        val day = java.time.LocalDate.now(ZoneId.of("Asia/Kolkata"))
+        c.settings.setClosingLevels(`in`.smkt.vimana.core.strategy.ClosingLevels(Paise.ofRupees((close * 0.98).toLong()),
+            Paise.ofRupees((close * 1.1).toLong()), Paise.ofRupees((close * 1.02).toLong()), day))
+        c.settings.setMyRules("1. Two lots at most.\n2. One put for every lot.\n3. No other HAL trades.")
+        c.settings.setRecoveryTarget(day.plusMonths(6).toEpochDay())
+    }
+    @Test fun storyDark() = render(ThemeMode.DARK, "story-dark", tap = "Still to recover", thenScrollTo = "Your exit", extra = ::seedStory)
+    @Test fun storyLight() = render(ThemeMode.LIGHT, "story-light", tap = "Still to recover", thenScrollTo = "Your exit", extra = ::seedStory)
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun storyNarrowDark() = render(ThemeMode.DARK, "story-320-dark", tap = "Still to recover", thenScrollTo = "Your exit", extra = ::seedStory)
+    @Test fun storyUnsetDark() = render(ThemeMode.DARK, "story-unset-dark", tap = "Still to recover", thenScrollTo = "Your exit",
+        extra = { it.settings.setClosingLevels(null); it.settings.setMyRules(null) })
+    @Test fun storyExitDark() = render(ThemeMode.DARK, "story-exit-dark", tap = "Still to recover", thenScrollTo = "Your exit", extra = {
+        seedStory(it)
+        val s = it.settings.settings.first().closingLevels!!
+        it.settings.setClosingLevels(s.copy(exitBelow = Paise.ofRupees((s.exitBelow!!.rupees * 1.05).toLong()), stepUpAbove = null, exitAfterStepUp = null,
+            setOn = s.setOn.minusDays(4)))
+    })
     @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", tap = "Still to recover", thenScrollTo = "Recovery details")
     @Test fun marketSessionLight() = render(ThemeMode.LIGHT, "market-session-light", "Market", scrollTo = "Futures, Nifty and VIX", tap = "Futures, Nifty and VIX",
         thenScrollTo = "Latest prices")

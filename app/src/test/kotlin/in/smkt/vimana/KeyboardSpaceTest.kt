@@ -114,7 +114,7 @@ class KeyboardSpaceTest {
             val gap = gapDp(rule.onNode(field))
             assertTrue("$label: gap $gap dp", gap >= 0f)
             rule.onNodeWithContentDescription("Back").performClick()
-            rule.waitUntil(WAIT) { rule.onAllNodesWithText("Your rules").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(WAIT) { rule.onAllNodesWithText(label).fetchSemanticsNodes().isEmpty() }
         }
     }
 

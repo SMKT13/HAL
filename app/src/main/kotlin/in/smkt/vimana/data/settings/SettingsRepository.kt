@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import `in`.smkt.vimana.core.accounting.CostMethod
+import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.strategy.ClosingLevels
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -54,12 +56,17 @@ data class AppSettings(
     val appLock: Boolean = false,
     /** NSE F&O trading holidays from the broker; null until first fetched. */
     val holidays: Map<LocalDate, String>? = null,
+    /** The owner's HAL closing prices to exit on (1.21.0); null = off. */
+    val closingLevels: ClosingLevels? = null,
+    /** The owner's trading rules in their own words, one per line; null = none written. */
+    val myRules: String? = null,
 )
 
 const val DEFAULT_SLIPPAGE_TICKS = 1
 const val DEFAULT_RISK_BPS = 100
 const val MAX_RISK_BPS = 500
 const val MAX_SLIPPAGE_TICKS = 20
+const val MAX_RULES_CHARS = 2_000
 
 const val DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
 
@@ -90,6 +97,11 @@ class SettingsRepository(private val context: Context) {
         val extras = booleanPreferencesKey("show_extras")
         val newsSorting = booleanPreferencesKey("news_sorting")
         val appLock = booleanPreferencesKey("app_lock")
+        val closeExit = androidx.datastore.preferences.core.longPreferencesKey("close_exit_paise")
+        val closeStep = androidx.datastore.preferences.core.longPreferencesKey("close_step_paise")
+        val closeThen = androidx.datastore.preferences.core.longPreferencesKey("close_exit_after_step_paise")
+        val closeSetOn = androidx.datastore.preferences.core.longPreferencesKey("close_set_on_epoch_day")
+        val myRules = stringPreferencesKey("my_rules")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -116,6 +128,10 @@ class SettingsRepository(private val context: Context) {
             showExtras = p[K.extras] ?: false,
             newsSorting = p[K.newsSorting] ?: false,
             appLock = p[K.appLock] ?: false,
+            closingLevels = p[K.closeExit]?.let { exit ->
+                ClosingLevels(Paise(exit), p[K.closeStep]?.let(::Paise), p[K.closeThen]?.let(::Paise), LocalDate.ofEpochDay(p[K.closeSetOn] ?: 0))
+            },
+            myRules = p[K.myRules],
         )
     }
 
@@ -151,6 +167,19 @@ class SettingsRepository(private val context: Context) {
     suspend fun setWidgetShowsMine(v: Boolean) = context.dataStore.edit { it[K.widgetMine] = v }
     suspend fun setNewsSorting(v: Boolean) = context.dataStore.edit { it[K.newsSorting] = v }
     suspend fun setAppLock(v: Boolean) = context.dataStore.edit { it[K.appLock] = v }
+    /** All of it or nothing; null, or levels without an exit, turns the rule off. */
+    suspend fun setClosingLevels(l: ClosingLevels?) = context.dataStore.edit {
+        listOf(K.closeExit, K.closeStep, K.closeThen, K.closeSetOn).forEach { k -> it.remove(k) }
+        val exit = l?.exitBelow ?: return@edit
+        it[K.closeExit] = exit.value
+        l.stepUpAbove?.let { p -> it[K.closeStep] = p.value }
+        l.exitAfterStepUp?.let { p -> it[K.closeThen] = p.value }
+        it[K.closeSetOn] = l.setOn.toEpochDay()
+    }
+    suspend fun setMyRules(text: String?) = context.dataStore.edit {
+        val t = text?.trim().orEmpty().take(MAX_RULES_CHARS)
+        if (t.isEmpty()) it.remove(K.myRules) else it[K.myRules] = t
+    }
     suspend fun setShowExtras(v: Boolean) = context.dataStore.edit { it[K.extras] = v }
 
     suspend fun setGemini(connected: Boolean, model: String? = null) = context.dataStore.edit {

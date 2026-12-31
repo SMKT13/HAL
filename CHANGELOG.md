@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.21.0 (2026-12-31): your HAL story, and an alert on the closing price
+- The page behind "Still to recover" is now "Your HAL story". It starts with where you are today (booked and open together), then your exit, how many lots have a put and until when, and the trend rule.
+- New: exit on a closing price. Enter the HAL close to get out below and, if you like, a higher close that moves that exit up. Vimana checks once a day after the close, alerts you on the phone, and puts it first under Do next while the position is open. Prices during the day never trigger it. No levels are built in.
+- Closes count from when you save the levels or open the position, whichever is later. Rolling to the next month on the same day changes nothing.
+- "Your rules": write your trading rules in your own words on the same page.
+- HAL's closing price is stored the same evening. Upstox adds a day to its daily prices only the next morning, so the trend rule and its alerts used to be a day behind with Upstox; both now work from about 15:50. The next morning's official price replaces it.
+- The monthly loss cap, target month and full recovery figures are still on the page, below. The exit levels are also in Settings, Your rules.
+- An idea is checked for expiry against the app's own clock everywhere (extra tools only; no visible change).
+- Backups include the levels and your rules. Restoring an older backup leaves them as they are. No change to the database version.
+
 ## 1.20.2 (2026-12-29): market hours since 7 December, and fixes from a full review
 - The app knows NSE's hours since 7 December 2026: HAL futures and options trade until 15:45, and the day's closing price comes from the closing auction, known by 15:50. Before, it used 15:30 for both, so it called the market closed while futures still traded and could store the day's price before the final close was known, which the 20/50 rule and the chart read.
 - The post-market idea now comes at 15:50 instead of 15:40, and on expiry day the current contract is used until 15:45 (extra tools only).

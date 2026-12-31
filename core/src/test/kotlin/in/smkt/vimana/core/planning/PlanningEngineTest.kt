@@ -231,4 +231,14 @@ class PlanningEngineTest {
         assertTrue("deliver" in detail(fut, Side.SELL), detail(fut, Side.SELL))
         assertTrue("in the money" in detail(put, Side.BUY), detail(put, Side.BUY))
     }
+
+    @Test fun aCloseBelowYourExitComesFirstWhileThePositionIsOpen() {
+        val levels = `in`.smkt.vimana.core.strategy.ClosingLevels(p("900"), null, null, today.minusDays(3))
+        fun bar(c: Double) = `in`.smkt.vimana.core.analysis.DayBar(today.minusDays(1), c, c, c, c, 1)
+        fun actions(c: Double) = PlanningEngine.build(
+            input().copy(closing = `in`.smkt.vimana.core.strategy.ClosingRules.status(levels, listOf(bar(c)), today.minusDays(3)))).actions
+        assertEquals(ActionKind.CLOSE_EXIT, actions(890.0).first().kind)
+        assertEquals(Severity.ALERT, actions(890.0).first().severity)
+        assertTrue(actions(910.0).none { it.kind == ActionKind.CLOSE_EXIT })
+    }
 }

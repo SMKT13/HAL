@@ -44,12 +44,17 @@ import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.portfolio.RecoveryCard
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
 
-/** Everything about the lifetime loss: what is left, the target month and pace, this month's cap and the full figures. One tap from Today. */
+/**
+ * "Your HAL story": where you are now, your exit, cover and trend rule, your rules in your own words, then this month's cap, the
+ * target month and the full recovery figures. One tap from Today.
+ */
 @Composable
-fun RecoveryScreen(factory: ViewModelProvider.Factory) {
+fun StoryScreen(factory: ViewModelProvider.Factory, onTrend: () -> Unit, onPosition: () -> Unit) {
     val vm: PlanViewModel = viewModel(factory = factory)
     val state by vm.report.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -61,6 +66,9 @@ fun RecoveryScreen(factory: ViewModelProvider.Factory) {
     val p = (portfolio as? Loadable.Ready)?.value
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
+    val trend by vm.trend.collectAsStateWithLifecycle()
+    var editExit by rememberSaveable { mutableStateOf(false) }
+    var editRules by rememberSaveable { mutableStateOf(false) }
     var settingLoss by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(pvm) { for (m in pvm.messages) snackbar.showSnackbar(m) }
@@ -69,18 +77,27 @@ fun RecoveryScreen(factory: ViewModelProvider.Factory) {
     Box(Modifier.fillMaxSize()) {
         when (val s = state) {
             Loadable.Loading -> LoadingSkeleton()
-            is Loadable.Ready -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { RecoveryHero(s.value, p?.lossRecovery, target) }
-                item {
+            is Loadable.Ready -> {
+                val details = @Composable {
                     RecoveryDetails(s.value, p?.lossRecovery, { settingLoss = true }, { editCap = true }, p?.summary?.realisedEvents.orEmpty()) {
-                        PaceRows(s.value, { editTarget = true }, lot, moves)
+                        PaceRows(s.value, target, { editTarget = true }, lot, moves)
                     }
+                }
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Before a lifetime loss is entered, that comes first: Today's link leads here for it.
+                    val unset = p?.lossRecovery?.startingLoss?.value == 0L
+                    if (unset) item { details() }
+                    item { NowCard(s.value, p, settings.closingLevels, trend, settings.phoneAlerts, NowNav({ editExit = true }, onPosition, onTrend)) }
+                    item { RulesCard(settings.myRules) { editRules = true } }
+                    if (!unset) item { details() }
                 }
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
     if (settingLoss) SetLossDialog(p, onDismiss = { settingLoss = false }) { d, a, n -> pvm.setCarriedLoss(d, a, n); settingLoss = false }
+    if (editExit) ClosingLevelsDialog(settings.closingLevels, onDismiss = { editExit = false }) { a, b, c -> vm.setClosingLevels(a, b, c); editExit = false }
+    if (editRules) RulesDialog(settings.myRules, onDismiss = { editRules = false }) { vm.setMyRules(it); editRules = false }
     if (editCap) CapDialog(settings.monthlyLossCapPaise?.let(::Paise), onDismiss = { editCap = false }) { vm.setMonthlyLossCap(it?.value); editCap = false }
     if (editTarget) TargetDialog(target, onDismiss = { editTarget = false }) { vm.setRecoveryTarget(it); editTarget = false }
 }
@@ -100,7 +117,7 @@ private fun SetLossDialog(p: PortfolioState?, onDismiss: () -> Unit, onSave: (Lo
 
 internal const val DETAILS_TITLE = "Recovery details"
 
-/** This month against the cap, the target pace and the full recovery figures, in one card under the hero. */
+/** This month against the cap, the target pace and the full recovery figures, in one card. */
 @Composable
 private fun RecoveryDetails(
     r: PlanningReport, recovery: LossRecovery?, onSetLoss: () -> Unit, onEditCap: () -> Unit, events: List<RealisedEvent>,
@@ -110,15 +127,16 @@ private fun RecoveryDetails(
     if (recovery == null) {
         SectionCard(DETAILS_TITLE, trailing = "Market: ${r.session.label}") { month(); pace() }
     } else {
-        RecoveryCard(recovery, onSet = onSetLoss, showHeadline = false, events = events, title = DETAILS_TITLE,
+        RecoveryCard(recovery, onSet = onSetLoss, showHeadline = true, events = events, title = DETAILS_TITLE,
             trailing = "Market: ${r.session.label}", top = month, extra = pace)
     }
 }
 
 /** Target pace, shown inside the Loss recovery card. */
 @Composable
-private fun PaceRows(r: PlanningReport, onEditTarget: () -> Unit, lot: Int?, moves: MoveRanges?) {
+private fun PaceRows(r: PlanningReport, target: LocalDate?, onEditTarget: () -> Unit, lot: Int?, moves: MoveRanges?) {
     val g = r.gap
+    target?.let { ValueRow("Target month", it.format(MONTH_YEAR)) }
     g.neededPerMonth?.let {
         ValueRow("Needed per month to target", rs(it))
         ValueRow("Per trading day (≈${RecoveryPlanner.SESSIONS_PER_MONTH} a month)", g.neededPerSession?.let(::rs))
@@ -143,3 +161,4 @@ private fun MonthRows(r: PlanningReport, onEditCap: () -> Unit) {
     HorizontalDivider(color = colors.cardBorder)
 }
 
+private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)

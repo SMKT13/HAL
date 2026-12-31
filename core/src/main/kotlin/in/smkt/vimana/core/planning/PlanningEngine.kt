@@ -13,6 +13,7 @@ import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.portfolio.Settlement
+import `in`.smkt.vimana.core.strategy.ClosingStatus
 import `in`.smkt.vimana.core.strategy.Direction
 import java.time.LocalDate
 import java.time.YearMonth
@@ -50,6 +51,8 @@ data class PlanningInput(
     val targetDate: LocalDate?,
     /** The buys (or sells) still open on each contract, by instrument key; see [entriesOf]. Positions not listed use their lots. */
     val entries: Map<String, List<Pair<LocalDate, Double>>> = emptyMap(),
+    /** HAL's closes against the owner's own exit price; null without one or without a long position. */
+    val closing: ClosingStatus? = null,
 ) {
     companion object {
         /**
@@ -66,7 +69,7 @@ enum class Severity { ALERT, WARN, INFO }
 
 enum class ActionKind {
     MONTHLY_CAP_HIT, MONTHLY_CAP_NEAR, NO_STOP_PLAN, NAKED_SHORT_OPTION, ADDED_TO_LOSER,
-    NEAR_STOP, NEAR_TARGET, EXPIRY_NEAR, EXPIRED_UNSETTLED, UNPRICED, STALE_PRICE,
+    NEAR_STOP, NEAR_TARGET, EXPIRY_NEAR, EXPIRED_UNSETTLED, UNPRICED, STALE_PRICE, CLOSE_EXIT,
 }
 
 data class ActionItem(val kind: ActionKind, val severity: Severity, val title: String, val detail: String, val instrumentKey: String? = null)
@@ -105,6 +108,7 @@ data class PlanningReport(
     val zones: List<PriceZone>,
     /** Why zones are missing, when they are. */
     val zonesUnavailable: String?,
+    val closing: ClosingStatus? = null,
 )
 
 /**
@@ -133,6 +137,7 @@ object PlanningEngine {
                     "No support or resistance found around the current price in stored history."
                 else -> null
             },
+            closing = input.closing,
         )
     }
 
@@ -172,7 +177,8 @@ object PlanningEngine {
         val (expired, open) = input.summary.valuations.filter { it.position.isOpen }
             .partition { it.position.instrument.expiry?.isBefore(input.today) == true }
         val withStop = input.openPlans.filter { it.stopLoss != null }.map { it.instrumentKey }.toSet()
-        return guardActions(guard) +
+        return listOfNotNull(input.closing?.let(RuleChecks::closeExit)) +
+            guardActions(guard) +
             expired.map(::expiredAction) +
             open.flatMap { positionActions(it, withStop, input) } +
             RuleChecks.nakedShorts(open) +
@@ -256,6 +262,15 @@ object PlanningEngine {
 
 /** Checks of the owner's rules against open positions. */
 internal object RuleChecks {
+    /** The owner's exit price was broken by a finished day and the position is still open. */
+    fun closeExit(s: ClosingStatus): ActionItem? {
+        val on = s.exitOn
+        val close = s.exitClose
+        if (on == null || close == null) return null
+        return ActionItem(ActionKind.CLOSE_EXIT, Severity.ALERT, "HAL closed below your exit",
+            "Close ${IndianFormat.price(close)} on $on, your exit ${IndianFormat.price(s.exitLevel)}. Your rule says close the position.")
+    }
+
     /** True when price is past [level] in the given direction, or within [PlanningEngine.NEAR_PCT] of it. */
     fun towardOrPast(price: Paise, level: Paise, falling: Boolean): Boolean {
         val gapPct = (if (falling) price.value - level.value else level.value - price.value) * PlanningEngine.PERCENT / level.value

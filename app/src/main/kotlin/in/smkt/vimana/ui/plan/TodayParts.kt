@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,28 +26,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import `in`.smkt.vimana.core.accounting.LossRecovery
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.planning.GuardStatus
 import `in`.smkt.vimana.core.planning.MonthGuard
-import `in`.smkt.vimana.core.planning.PlanningReport
 import `in`.smkt.vimana.core.signals.ScoredSignal
 import `in`.smkt.vimana.core.strategy.Direction
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.SignalsState
 import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.Pill
-import `in`.smkt.vimana.ui.common.RollingText
-import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.VimanaCard
-import `in`.smkt.vimana.ui.common.fillIn
-import `in`.smkt.vimana.ui.common.signColor
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -60,98 +52,6 @@ data class TodayIdea(val status: String?, val issued: Boolean, val signal: Score
             val status = s.issueStatus?.let { "${it.text} Checked ${it.checkedAt.atZone(IST).format(HM)}." }
             return TodayIdea(status, s.issueStatus?.issued == true || todays != null, todays)
         }
-    }
-}
-
-/**
- * Top of Today in the desk layout: what is still to recover in large figures, the share recovered as a bar, what would be
- * left if everything were closed now, the target pace and this month's loss cap as a bar.
- */
-@Composable
-internal fun RecoveryHero(r: PlanningReport, recovery: LossRecovery?, target: LocalDate? = null) {
-    val colors = LocalVimanaColors.current
-    val g = r.gap
-    VimanaCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (r.guard.status == GuardStatus.HIT) {
-                Pill("Stop trading this month: your loss cap is reached", colors.loss, colors.loss.copy(alpha = HIT_ALPHA))
-            }
-            if (g.goalReached) {
-                Pill("Goal reached: lifetime loss is zero", colors.gain, colors.gainSoft)
-            } else {
-                Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Still to recover", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    RollingText(g.remainingRealised.value, rs(g.remainingRealised), MaterialTheme.typography.headlineLarge.merge(NumberStyle),
-                        fontWeight = FontWeight.Bold,
-                        color = if (g.remainingRealised.value > 0) MaterialTheme.colorScheme.onSurface else colors.gain)
-                    recovery?.takeIf { it.startingLoss.value > 0 }?.let { StartLine(it) }
-                }
-            }
-            val progress = if (g.goalReached) 1.0 else recovery?.progress
-            progress?.let { RecoveredBar(it) }
-            HeroRows(r, target)
-            if (r.guard.cap != null) HorizontalDivider(color = colors.cardBorder)
-            CapBar(r.guard)
-        }
-    }
-}
-
-/** "Starting loss ₹X · recovered so far +₹Y", with only the amounts in mono so the words wrap like text. */
-@Composable
-private fun StartLine(lr: LossRecovery) {
-    val mono = NumberStyle.toSpanStyle()
-    Text(
-        buildAnnotatedString {
-            append("Starting loss ")
-            withStyle(mono) { append(rs(lr.startingLoss)) }
-            append(" · recovered so far ")
-            withStyle(mono.copy(color = signColor(lr.recoveredSoFar.value.toDouble()))) {
-                append(IndianFormat.rupees(lr.recoveredSoFar, showPaise = false, signed = true))
-            }
-        },
-        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-/** "Recovered" and the share, over a bar that fills in when Today opens. */
-@Composable
-private fun RecoveredBar(progress: Double) {
-    val label = "%.1f%%".format(Locale.ROOT, progress * PERCENT)
-    Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "$label recovered" }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Recovered", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f))
-            Text(label, style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        val shown by fillIn(progress.coerceIn(0.0, 1.0).toFloat())
-        Meter(shown, LocalVimanaColors.current.gain)
-    }
-}
-
-/** If everything were closed now, the target month and the pace needed, each on its own row. */
-@Composable
-private fun HeroRows(r: PlanningReport, target: LocalDate?) {
-    val colors = LocalVimanaColors.current
-    val g = r.gap
-    if (g.goalReached) return
-    HorizontalDivider(color = colors.cardBorder)
-    val ifClosed = g.remainingIncludingOpen
-    ValueRow(
-        "If you closed everything now",
-        ifClosed?.let { if (it.value <= 0) "Nothing left" else "${rs(it)} left" },
-        ifClosed?.let { c ->
-            when {
-                c.value < g.remainingRealised.value -> colors.gain
-                c.value > g.remainingRealised.value -> colors.loss
-                else -> null
-            }
-        },
-    )
-    target?.let { ValueRow("Target month", it.format(MONTH_YEAR)) }
-    g.neededPerMonth?.let { ValueRow("Needed per month", rs(it)) }
-    g.onPace?.let {
-        Text(if (it) "On pace for your target" else "Behind pace for your target", style = MaterialTheme.typography.labelMedium,
-            color = if (it) colors.gain else colors.warning)
     }
 }
 
@@ -245,10 +145,6 @@ private fun IdeaFigure(label: String, value: String, modifier: Modifier, color: 
 }
 
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
-private val MONTH_YEAR = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
-private const val PERCENT = 100.0
 private const val TAG_ALPHA = 0.12f
 private const val CAP_ALPHA = 0.7f
 private val METER = 6.dp
-
-private const val HIT_ALPHA = 0.12f
