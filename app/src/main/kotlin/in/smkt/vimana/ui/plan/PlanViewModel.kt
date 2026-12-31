@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import `in`.smkt.vimana.AppContainer
 import `in`.smkt.vimana.core.analysis.MoveRanges
 import `in`.smkt.vimana.core.analysis.PriceHistory
+import `in`.smkt.vimana.core.fundamentals.Financials
+import `in`.smkt.vimana.core.fundamentals.FundamentalValue
 import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
@@ -19,6 +21,7 @@ import `in`.smkt.vimana.data.settings.AppSettings
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.portfolio.trendSignal
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZonedDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,10 +45,20 @@ class PlanViewModel(private val c: AppContainer) : ViewModel() {
     val portfolio: StateFlow<PortfolioState?> = c.portfolio.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val settings: StateFlow<AppSettings> = c.settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
-    /** Typical HAL moves from the stored daily bars, for the recovery pace check; null with under about a year of them. */
-    val moves: StateFlow<MoveRanges?> = c.database.market().observeCandles(MarketKeys.SPOT, "1d")
-        .map { rows -> PriceHistory.of(rows.map { it.toCore() }, IST)?.let(MoveRanges::of) }
+    /** HAL's stored daily prices, split-adjusted, for the range on Ahead; null with under about a year of them. */
+    val history: StateFlow<PriceHistory?> = c.database.market().observeCandles(MarketKeys.SPOT, "1d")
+        .map { rows -> PriceHistory.of(rows.map { it.toCore() }, IST) }
         .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Typical HAL moves from the same prices, for the recovery pace check. */
+    val moves: StateFlow<MoveRanges?> = history.map { it?.let(MoveRanges::of) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The newest quarter whose results are stored, so results that are already out are not shown as due. */
+    val latestResults: StateFlow<YearMonth?> = c.database.derivatives().observeFundamentals()
+        .map { rows -> Financials.latestQuarter(rows.map { FundamentalValue(it.metric, it.period, it.value) }) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The Exit and re-entry signal, shown as one line on Today. Read only. */

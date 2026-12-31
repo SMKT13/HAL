@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.23.0 (2026-12-31): Ahead, how far HAL could move and what that leaves
+- "Your HAL story" has a third view, Ahead. Slide HAL to any price and see what would be left to recover if you closed everything when your last contract ends.
+- For each day a contract of yours ends, it shows where the middle 8 of 10 past outcomes would put HAL, how often HAL ended below your exit, and how often it reached the price that brings you back to zero. This counts HAL's own moves over the same number of trading days in the stored prices. It is not a forecast.
+- The line now runs on past today with that range. The part you are looking at is drawn strong, the rest faint.
+- Dates that matter: when your contracts end, Budget day (its usual date) and the legal deadline for HAL's next results.
+- It assumes you hold everything and ignores your exit rule. A bought option that ends earlier counts as ended worthless, and a later one without its time value.
+- No change to stored data or the database version.
+
 ## 1.22.0 (2026-12-31): Past, your result as one line
 - "Your HAL story" now opens on one line: your booked result from the first trade, the lowest point, and a dot for today. The dot counts open positions when all of them have a price.
 - New: Past, beside Now. It shows how much you have booked back since the lowest point, the kind of trade that made most and the one that lost most in a financial year, and what all your puts came to. Tap a row for Year by year or Every trade.
