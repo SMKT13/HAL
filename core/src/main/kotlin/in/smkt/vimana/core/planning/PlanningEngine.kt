@@ -210,7 +210,9 @@ object PlanningEngine {
         val out = mutableListOf<ActionItem>()
         // A long option's loss is capped at its premium, so only futures and short options need a stop plan.
         val definedRisk = p.instrument.type.isOption && p.isLong
-        if (key !in withStop && !definedRisk) out += ActionItem(ActionKind.NO_STOP_PLAN, Severity.WARN, "$label has no stop-loss plan",
+        // The owner's exit on a closing price covers a long in futures or shares, with its own alert.
+        val closingExit = input.closing != null && p.isLong && !p.instrument.type.isOption
+        if (key !in withStop && !definedRisk && !closingExit) out += ActionItem(ActionKind.NO_STOP_PLAN, Severity.WARN, "$label has no stop-loss plan",
             "Add a trade plan with a stop to get alerts.", key)
         if (v.price == null) out += ActionItem(ActionKind.UNPRICED, Severity.INFO, "$label has no price",
             "Refresh on Market; until then your open P&L is incomplete.", key)

@@ -28,6 +28,23 @@ class UpstoxParserTest {
         assertEquals(0, UpstoxParser.news(empty).size)
     }
 
+    /** Review 2026-12-31: a null list inside "data" is empty too. The backtest lab closed the app on one. */
+    @Test fun nullListsInsideDataAreEmpty() {
+        fun ok(data: String) = """{"status":"success","data":$data}"""
+        assertEquals(0, UpstoxParser.candles(ok("""{"candles":null}""")).size)
+        assertEquals(0, UpstoxParser.incomeStatement(ok("""{"income_statement":null}""")).size)
+        assertEquals(0, UpstoxParser.incomeStatement(ok("""{"income_statement":[{"category":"revenue","history":null}]}""")).size)
+        assertEquals(0, UpstoxParser.fullStatement(ok("""{"full_statement":null}""")).size)
+        assertEquals(0, UpstoxParser.fullStatement(ok("""{"full_statement":[{"particular":"EPS - Basic","history":null}]}""")).size)
+        assertEquals(0, UpstoxParser.shareHoldings(ok("null")).size)
+        assertEquals(0, UpstoxParser.news(ok("""{"NSE_EQ|X":null}""")).size)
+    }
+
+    @Test fun anOptionChainWithoutAnExpirySaysSo() {
+        val body = """{"status":"success","data":[{"strike_price":4400,"underlying_spot_price":4805.2}]}"""
+        assertFailsWith<UpstoxException> { UpstoxParser.optionChain(body, "HAL", 150, java.time.Instant.EPOCH) }
+    }
+
     @Test fun errorStatusThrows() {
         val e = assertFailsWith<UpstoxException> { UpstoxParser.quotes("""{"status":"error","errors":[{"errorCode":"UDAPI100050","message":"Invalid token used to access API"}]}""") }
         assertEquals("Invalid token used to access API", e.message)

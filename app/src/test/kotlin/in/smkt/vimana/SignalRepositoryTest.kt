@@ -131,6 +131,20 @@ class SignalRepositoryTest {
         assertEquals("one per day per kind", "No live setup right now.", repo.findLive())
     }
 
+    /** Review 2026-12-31: a minute that is still running has no close yet, so it can't be the close that breaks the range. */
+    @Test fun aMinuteStillRunningIsNotABreak() = runTest {
+        seed()
+        now = day.atTime(LocalTime.of(10, 0, 30)).atZone(`in`.smkt.vimana.data.IST)
+        fun bars(n: Int) = (0 until n).map { i ->
+            val p = if (i < 45) 5030.0 else 5060.0
+            c(fut.key, "1m", ms(day, 9, 15) + 60_000L * i, 5030.0, maxOf(p, 5040.0), 5020.0, p)
+        }
+        db.market().upsertCandles(bars(46)) // the last one is 10:00
+        assertEquals("No live setup right now.", repo.findLive())
+        now = now.plusSeconds(30)
+        assertEquals("Live idea added.", repo.findLive())
+    }
+
     @Test fun findLiveRefusesOutsideHoursAndOnHolidays() = runTest {
         seed()
         now = day.atTime(LocalTime.of(15, 0)).atZone(`in`.smkt.vimana.data.IST)

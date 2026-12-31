@@ -109,7 +109,7 @@ object UpstoxParser {
 
     /** Candles arrive newest first as [timestamp, open, high, low, close, volume, oi]; returned oldest first. */
     fun candles(body: String): List<Candle> {
-        val arr = dataObject(body)["candles"]?.jsonArray ?: return emptyList()
+        val arr = dataObject(body)["candles"] as? JsonArray ?: return emptyList()
         return arr.mapNotNull { row ->
             val a = row.jsonArray
             if (a.size < 6) return@mapNotNull null
@@ -129,7 +129,8 @@ object UpstoxParser {
         val rows = dataArray(body).map { it.jsonObject }
         if (rows.isEmpty()) return null
         val first = rows.first()
-        val expiry = LocalDate.parse(first.s("expiry")!!.take(10))
+        val expiry = first.s("expiry")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+            ?: throw UpstoxException("Option chain has no expiry date")
         val spot = rupees(first.d("underlying_spot_price")) ?: throw UpstoxException("Option chain has no underlying price")
         fun side(o: JsonObject?): List<Any?> {
             val md = o?.get("market_data") as? JsonObject
@@ -161,10 +162,10 @@ object UpstoxParser {
 
     fun incomeStatement(body: String): List<Statement> {
         val data = dataObject(body)
-        return data["income_statement"]?.jsonArray.orEmpty().flatMap { c ->
+        return (data["income_statement"] as? JsonArray).orEmpty().flatMap { c ->
             val o = c.jsonObject
             val cat = o.s("category") ?: return@flatMap emptyList()
-            o["history"]?.jsonArray.orEmpty().mapNotNull { h ->
+            (o["history"] as? JsonArray).orEmpty().mapNotNull { h ->
                 val ho = h.jsonObject
                 Statement(cat, ho.s("period") ?: return@mapNotNull null, ho.d("value") ?: ho.s("value")?.replace(",", "")?.toDoubleOrNull() ?: return@mapNotNull null)
             }
@@ -173,15 +174,15 @@ object UpstoxParser {
 
     /** Annual line items from income-statement with fs=true (e.g. "EPS - Basic"); category = the particular. */
     fun fullStatement(body: String): List<Statement> =
-        dataObject(body)["full_statement"]?.jsonArray.orEmpty().flatMap { c -> history(c.jsonObject, "particular") }
+        (dataObject(body)["full_statement"] as? JsonArray).orEmpty().flatMap { c -> history(c.jsonObject, "particular") }
 
     /** Share holdings by category (promoters, fii, mutual_funds, other_dii, retail_and_other); value = % of shares. */
     fun shareHoldings(body: String): List<Statement> =
-        root(body)["data"]?.jsonArray.orEmpty().flatMap { c -> history(c.jsonObject, "category") }
+        (root(body)["data"] as? JsonArray).orEmpty().flatMap { c -> history(c.jsonObject, "category") }
 
     private fun history(o: JsonObject, nameKey: String): List<Statement> {
         val name = o.s(nameKey) ?: return emptyList()
-        return o["history"]?.jsonArray.orEmpty().mapNotNull { h ->
+        return (o["history"] as? JsonArray).orEmpty().mapNotNull { h ->
             val ho = h.jsonObject
             val value = ho.d("value") ?: ho.s("value")?.replace(",", "")?.toDoubleOrNull()
             val period = ho.s("period")
@@ -189,7 +190,7 @@ object UpstoxParser {
         }
     }
 
-    fun news(body: String): List<NewsItem> = dataObject(body).values.flatMap { it.jsonArray }.mapNotNull { e ->
+    fun news(body: String): List<NewsItem> = dataObject(body).values.flatMap { (it as? JsonArray).orEmpty() }.mapNotNull { e ->
         val o = e.jsonObject
         NewsItem(o.s("heading")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null, o.s("summary"), o.s("article_link"), o.l("published_time") ?: return@mapNotNull null)
     }.distinctBy { it.heading.lowercase().filter(Char::isLetterOrDigit) }.sortedByDescending { it.publishedMillis }

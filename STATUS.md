@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.23.0 (versionCode 87) |
+| Version | 1.23.1 (versionCode 88) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-31, 1.23.1 (fixes from a full review of 1.23.0: the exit stays moved up when a price is changed, stop-loss warning with a closing-price exit, missing data in Upstox replies, percentage questions in Ask, unfinished minutes in live ideas): `:core:test` 449 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 410, all passed, 0 skipped; six of the new tests were run on 1.23.0 first and failed there; `detekt` passes; lint 0 errors, 7 warnings, the same as an unchanged 1.23.0 today; release APK versionCode 88 signed with the existing key, v2 and v3 verified, zipaligned. Not checked on a phone.
 - 2026-12-31, 1.23.0 (Ahead view: range from past moves, price slider, dates): `:core:test` 443 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 406, all passed; `detekt` passes; lint 0 errors, 6 warnings; release APK built and signature checked. The range and shares match a separate script on the same closes. Not checked on a phone.
 - 2026-12-31, 1.22.0 (Past view and result line on Your HAL story): `:core:test` 432 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 398, all passed; `detekt` passes; lint 0 errors, 6 warnings; release APK built and signature checked. Not checked on a phone.
 - 2026-12-31, 1.21.0 (Your HAL story in place of Recovery, exit on a closing price with a phone alert, your rules in your own words, the day's close from Upstox's intraday service the same evening): `:core:test` 422 passed; `:app:testDebugUnitTest` run once in full with `-Pscreenshots=true`, 390 tests, 4 failed: the new dialog picture (dropped: Robolectric's native graphics never settles on any dialog here, the older ones included), a keyboard test that expected the settings list to stay at the top, and two SignalRepositoryTest cases that compared a 29 December contract with the real date and also fail on 1.20.2 (scoring now uses the repository's clock); the last three pass when run again; `detekt` passes. Not checked on a phone.
@@ -163,7 +164,7 @@ See docs/AUDIT.md. Fixed: D1 position removal voided completed cycles; D2 lifeti
 - None known.
 
 ## Risks
-- Keystore key loss makes the database unreadable and the app fails at start; no in-app recovery yet (would need a data reset; owner decision). Keep encrypted backups.
+- Keystore key loss makes the database unreadable. Since 1.6.3 the app then shows a recovery screen instead of failing at start, but the records come back only from a backup. Keep encrypted backups.
 - Option quotes carry fetch time (the chain API gives no trade time), so they don't turn "stale" after the close.
 
 ## Known limitations

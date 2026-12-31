@@ -103,6 +103,7 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
                         l.stepUpAbove?.let { put("stepUpAbovePaise", it.value) }
                         l.exitAfterStepUp?.let { put("exitAfterStepUpPaise", it.value) }
                         put("setOnEpochDay", l.setOn.toEpochDay())
+                        l.steppedUpOn?.let { put("steppedUpOnEpochDay", it.toEpochDay()) }
                     }
                 })
                 put("myRules", s.myRules.orEmpty())
@@ -232,7 +233,8 @@ class BackupRepository(private val db: VimanaDatabase, private val settings: Set
             fun long(k: String) = l[k]?.jsonPrimitive?.longOrNull
             settings.setClosingLevels(long("setOnEpochDay")?.let { on ->
                 ClosingLevels(long("exitBelowPaise")?.let(::Paise), long("stepUpAbovePaise")?.let(::Paise),
-                    long("exitAfterStepUpPaise")?.let(::Paise), LocalDate.ofEpochDay(on))
+                    long("exitAfterStepUpPaise")?.let(::Paise), LocalDate.ofEpochDay(on),
+                    long("steppedUpOnEpochDay")?.let(LocalDate::ofEpochDay))
             })
         }
         str("myRules")?.let { settings.setMyRules(it) }

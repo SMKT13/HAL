@@ -48,6 +48,27 @@ class ClosingRulesTest {
         assertEquals(d(4), status(2 to 1101.0, 3 to 1050.0, 4 to 990.0)!!.exitOn)
     }
 
+    @Test fun anExitThatMovedUpEarlierStaysUpForThatPositionOnly() {
+        val l = levels.copy(setOn = d(5), steppedUpOn = d(2))
+        val s = status(2 to 1101.0, 5 to 1050.0, 6 to 990.0, l = l)!!
+        assertEquals(p("1000"), s.exitLevel)
+        assertEquals(d(6), s.exitOn)
+        assertNull(s.stepUpAbove)
+        assertEquals(p("900"), status(5 to 1050.0, l = l, heldSince = d(3))!!.exitLevel, "a new entry starts from the first exit")
+    }
+
+    @Test fun savingKeepsOrDropsTheStepUp() {
+        val now = status(2 to 1101.0, 3 to 1050.0)
+        fun saved(new: ClosingLevels) = ClosingRules.saved(new.copy(setOn = d(5)), levels, now)
+        assertNull(saved(levels.copy(exitBelow = null)))
+        assertEquals(levels, saved(levels), "the same prices keep the days already counted")
+        assertEquals(d(2), saved(levels.copy(exitBelow = p("910")))!!.steppedUpOn)
+        assertEquals(d(2), saved(levels.copy(stepUpAbove = p("1090")))!!.steppedUpOn)
+        assertNull(saved(levels.copy(stepUpAbove = p("1200")))!!.steppedUpOn)
+        assertNull(saved(levels.copy(stepUpAbove = null, exitAfterStepUp = null))!!.steppedUpOn)
+        assertEquals(d(4), ClosingRules.saved(levels.copy(setOn = d(5)), levels, status(4 to 950.0, heldSince = d(4)))!!.setOn, "a new entry")
+    }
+
     @Test fun withoutAStepUpTheOldExitStays() {
         val s = status(2 to 1200.0, 3 to 990.0, l = levels.copy(stepUpAbove = null, exitAfterStepUp = null))!!
         assertNull(s.stepUpOn); assertNull(s.exitOn)

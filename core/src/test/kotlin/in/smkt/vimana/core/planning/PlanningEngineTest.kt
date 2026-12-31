@@ -12,6 +12,8 @@ import `in`.smkt.vimana.core.market.Instrument
 import `in`.smkt.vimana.core.market.InstrumentType
 import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.money.Paise
+import `in`.smkt.vimana.core.strategy.ClosingLevels
+import `in`.smkt.vimana.core.strategy.ClosingRules
 import `in`.smkt.vimana.core.strategy.Direction
 import java.time.LocalDate
 import `in`.smkt.vimana.core.accounting.RecoveryPlanner
@@ -89,6 +91,16 @@ class PlanningEngineTest {
         assertFalse(ActionKind.NO_STOP_PLAN in kinds(input(t, prices = pr, plans = listOf(plan))))
         assertFalse(ActionKind.NO_STOP_PLAN in kinds(input(t, prices = pr, plans = listOf(plan.copy(planId = 10)))))
         assertTrue(ActionKind.NO_STOP_PLAN in kinds(input(t, prices = pr, plans = listOf(plan.copy(stopLoss = null)))))
+    }
+
+    /** Review 2026-12-31: the futures were still said to have no exit after one on a closing price was set. */
+    @Test fun aLongWithAnExitOnAClosingPriceIsNotFlagged() {
+        val closing = ClosingRules.status(ClosingLevels(p("5300"), null, null, today), emptyList(), today)
+        fun flagged(side: Side, i: Instrument) = ActionKind.NO_STOP_PLAN in
+            kinds(input(listOf(Transaction(1, i, side, 150, p("5500"), today, p("20"))), prices = mapOf(i.key to p("5490"))).copy(closing = closing))
+        assertFalse(flagged(Side.BUY, fut))
+        assertTrue(flagged(Side.SELL, fut), "the rule is only for a long")
+        assertTrue(flagged(Side.SELL, call))
     }
 
     @Test fun longOptionsNeedNoStopPlanButShortOptionsDo() {

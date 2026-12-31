@@ -31,8 +31,9 @@ fun AlertBlockNotice(block: AlertBlock) {
     val ctx = LocalContext.current
     Text(
         when (block) {
-            AlertBlock.APP -> "Android is blocking Vimana's notifications, so stop, target, price and trend alerts will not reach your phone."
-            AlertBlock.CHANNEL -> "The \"Trade plan alerts\" category is off in Android, so stop, target, price and trend alerts will not reach your phone."
+            AlertBlock.APP -> "Android is blocking Vimana's notifications, so stop, target, price, closing and trend alerts will not reach your phone."
+            AlertBlock.CHANNEL -> "The \"Trade plan alerts\" category is off in Android, " +
+                "so stop, target, price, closing and trend alerts will not reach your phone."
         },
         style = MaterialTheme.typography.bodySmall, color = LocalVimanaColors.current.warning,
     )

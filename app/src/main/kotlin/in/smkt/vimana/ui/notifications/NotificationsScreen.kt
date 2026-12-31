@@ -78,7 +78,8 @@ private fun Inbox(items: List<`in`.smkt.vimana.data.db.NotificationEntity>) {
     if (items.isEmpty()) {
         EmptyState(
             "No notifications yet",
-            "Stop-loss, T1 and T2 alerts for your open trade plans, and news from the last day, appear here. Alerts only inform; Vimana never trades.",
+            "Alerts for your trade plans, price levels, closing-price exit and the trend rule, and news from the last day, " +
+                "appear here. Alerts only inform; Vimana never trades.",
         )
         return
     }
