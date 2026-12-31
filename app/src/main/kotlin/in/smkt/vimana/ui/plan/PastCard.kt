@@ -1,27 +1,15 @@
 package `in`.smkt.vimana.ui.plan
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import `in`.smkt.vimana.core.journal.ResultGroup
 import `in`.smkt.vimana.core.journal.ResultStory
@@ -34,69 +22,11 @@ import `in`.smkt.vimana.ui.common.VimanaCard
 import `in`.smkt.vimana.ui.common.pnlColor
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
-import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Where the rows of [PastCard] lead. */
 internal class PastNav(val onYears: () -> Unit, val onTrades: () -> Unit)
-
-/** The line through Your HAL story: the booked result from the first trade, and a dot for today ([now] counts open positions too). */
-@Composable
-internal fun StoryLineCard(s: ResultStory, now: Paise?, today: LocalDate) {
-    val colors = LocalVimanaColors.current
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val ink = MaterialTheme.colorScheme.onSurface
-    val label = MaterialTheme.typography.labelSmall
-    val measurer = rememberTextMeasurer()
-    val first = s.points.first().date
-    val end = maxOf(today, s.points.last().date)
-    val dot = now ?: s.points.last().total
-    val words = "Your booked result from ${first.format(DAY_YEAR)}, now ${signed(s.points.last().total)}." +
-        (s.lowest?.let { " Lowest ${signed(it.total)} on ${it.date.format(DAY_YEAR)}." } ?: "") +
-        (now?.let { " With open positions ${signed(it)}." } ?: "")
-    VimanaCard {
-        Column(Modifier.padding(16.dp).semantics(mergeDescendants = true) { contentDescription = words }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Canvas(Modifier.fillMaxWidth().height(CHART_HEIGHT.dp)) {
-                val totals = s.points.map { it.total.value } + dot.value + 0L
-                val hi = totals.max().toFloat()
-                val span = (hi - totals.min()).takeIf { it > 0f } ?: 1f
-                val days = (end.toEpochDay() - first.toEpochDay()).coerceAtLeast(1)
-                // Room for the words above the zero line, for the lowest point's label below, and for half the dot at the right edge.
-                val top = LABEL_ROOM.dp.toPx()
-                val right = size.width - DOT.dp.toPx()
-                fun x(d: LocalDate) = right * (d.toEpochDay() - first.toEpochDay()) / days
-                fun y(v: Long) = top + (size.height - 2 * top) * (hi - v) / span
-
-                val zero = y(0)
-                drawLine(colors.gain, Offset(0f, zero), Offset(size.width, zero), 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-                val zeroText = measurer.measure("Zero", label)
-                drawText(zeroText, colors.gain, Offset(size.width - zeroText.size.width, zero - zeroText.size.height))
-
-                val line = Path().apply {
-                    moveTo(0f, zero)
-                    var last = zero
-                    s.points.forEach { p -> lineTo(x(p.date), last); last = y(p.total.value); lineTo(x(p.date), last) }
-                    lineTo(right, last)
-                }
-                drawPath(line, ink, style = Stroke(STROKE.dp.toPx()))
-
-                s.lowest?.let { low ->
-                    val at = Offset(x(low.date), y(low.total.value))
-                    drawCircle(colors.loss, DOT.dp.toPx() - 1.dp.toPx(), at)
-                    val t = measurer.measure("Lowest ${rupees(low.total)}", label)
-                    drawText(t, ink, Offset((at.x - t.size.width / 2f).coerceIn(0f, size.width - t.size.width), at.y + DOT.dp.toPx()))
-                }
-                drawCircle(colors.warning, DOT.dp.toPx(), Offset(right, y(dot.value)))
-            }
-            Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(first.format(MONTH), style = label, color = muted)
-                Text(if (now == null) "Today" else "Today, with open positions", style = label, color = colors.warning)
-            }
-        }
-    }
-}
 
 /** What was won back since the lowest point, then what worked, what hurt and what the puts came to. */
 @Composable
@@ -167,8 +97,3 @@ private fun words(g: ResultGroup): String {
 private fun rupees(p: Paise) = IndianFormat.rupees(p, showPaise = false)
 private fun signed(p: Paise) = IndianFormat.rupees(p, showPaise = false, signed = true)
 private val DAY_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
-private val MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
-private const val CHART_HEIGHT = 180
-private const val LABEL_ROOM = 20
-private const val DOT = 5
-private const val STROKE = 2

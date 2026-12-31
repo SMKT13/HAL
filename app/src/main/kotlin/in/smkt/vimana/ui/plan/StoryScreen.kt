@@ -3,9 +3,11 @@ package `in`.smkt.vimana.ui.plan
 import `in`.smkt.vimana.data.PortfolioState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -33,6 +35,7 @@ import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.planning.GuardStatus
 import `in`.smkt.vimana.core.planning.PlanningReport
+import `in`.smkt.vimana.data.settings.AppSettings
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
@@ -52,15 +55,16 @@ import java.util.Locale
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
 
 /** The views of Your HAL story. */
-internal enum class StoryView(val label: String) { PAST("Past"), NOW("Now") }
+internal enum class StoryView(val label: String) { PAST("Past"), NOW("Now"), AHEAD("Ahead") }
 
 /** Where the rows of Your HAL story lead. */
 class StoryNav(val onTrend: () -> Unit, val onPosition: () -> Unit, val onYears: () -> Unit, val onTrades: () -> Unit)
 
 /**
- * "Your HAL story": your result as one line, then one of two views. Past is what was won back and what helped or hurt.
+ * "Your HAL story": your result as one line, then one of three views. Past is what was won back and what helped or hurt.
  * Now is where you are, your exit, cover and trend rule, your rules in your own words, then this month's cap, the
- * target month and the full recovery figures. One tap from Today.
+ * target month and the full recovery figures. Ahead is how far HAL could move by the end of your contracts and what that leaves.
+ * One tap from Today.
  */
 @Composable
 fun StoryScreen(factory: ViewModelProvider.Factory, nav: StoryNav) {
@@ -74,6 +78,7 @@ fun StoryScreen(factory: ViewModelProvider.Factory, nav: StoryNav) {
     val portfolio by pvm.state.collectAsStateWithLifecycle()
     val p = (portfolio as? Loadable.Ready)?.value
     val story = remember(p?.summary?.realisedEvents, p?.realised) { storyOf(p) }
+    val ahead = rememberAhead(vm, p, settings)
     var view by rememberSaveable { mutableStateOf(StoryView.NOW) }
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
@@ -96,17 +101,15 @@ fun StoryScreen(factory: ViewModelProvider.Factory, nav: StoryNav) {
                 }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { PillTabs(StoryView.entries, view, { it.label }, { view = it }) }
-                    if (story != null && p != null) item { StoryLineCard(story, p.lossRecovery.lifetimeNet, p.today) }
-                    if (view == StoryView.PAST) {
-                        item { PastView(story, PastNav(nav.onYears, nav.onTrades)) }
+                    if (story != null && p != null) item { StoryLineCard(story, p.lossRecovery.lifetimeNet, p.today, ahead?.ranges.orEmpty(), view) }
+                    if (view != StoryView.NOW) {
+                        item { if (view == StoryView.PAST) PastView(story, PastNav(nav.onYears, nav.onTrades)) else AheadView(ahead) }
                         return@LazyColumn
                     }
-                    // Before a lifetime loss is entered, that comes first: Today's link leads here for it.
-                    val unset = p?.lossRecovery?.startingLoss?.value == 0L
-                    if (unset) item { details() }
-                    item { NowCard(s.value, p, settings.closingLevels, trend, settings.phoneAlerts, NowNav({ editExit = true }, nav.onPosition, nav.onTrend)) }
-                    item { RulesCard(settings.myRules) { editRules = true } }
-                    if (!unset) item { details() }
+                    nowItems(detailsFirst = p?.lossRecovery?.startingLoss?.value == 0L, details) {
+                        NowCard(s.value, p, settings.closingLevels, trend, settings.phoneAlerts, NowNav({ editExit = true }, nav.onPosition, nav.onTrend))
+                        RulesCard(settings.myRules) { editRules = true }
+                    }
                 }
             }
         }
@@ -117,6 +120,22 @@ fun StoryScreen(factory: ViewModelProvider.Factory, nav: StoryNav) {
     if (editRules) RulesDialog(settings.myRules, onDismiss = { editRules = false }) { vm.setMyRules(it); editRules = false }
     if (editCap) CapDialog(settings.monthlyLossCapPaise?.let(::Paise), onDismiss = { editCap = false }) { vm.setMonthlyLossCap(it?.value); editCap = false }
     if (editTarget) TargetDialog(target, onDismiss = { editTarget = false }) { vm.setRecoveryTarget(it); editTarget = false }
+}
+
+/** The Now view. Before a lifetime loss is entered the recovery [details] come first: Today's link leads here for it. */
+private fun LazyListScope.nowItems(detailsFirst: Boolean, details: @Composable () -> Unit, cards: @Composable () -> Unit) {
+    if (detailsFirst) item { details() }
+    item { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { cards() } }
+    if (!detailsFirst) item { details() }
+}
+
+@Composable
+private fun rememberAhead(vm: PlanViewModel, p: PortfolioState?, settings: AppSettings): AheadState? {
+    val report by vm.report.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
+    val results by vm.latestResults.collectAsStateWithLifecycle()
+    val exit = (report as? Loadable.Ready)?.value?.closing?.exitLevel ?: settings.closingLevels?.exitBelow
+    return remember(p, history, settings.holidays, exit, results) { aheadOf(p, history, settings.holidays, exit, results) }
 }
 
 private fun storyOf(p: PortfolioState?): ResultStory? = p?.let { ResultStory.of(it.summary.realisedEvents, it.realised) }

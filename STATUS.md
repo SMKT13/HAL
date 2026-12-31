@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.22.0 (versionCode 86) |
+| Version | 1.23.0 (versionCode 87) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2026-12-31, 1.23.0 (Ahead view: range from past moves, price slider, dates): `:core:test` 443 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 406, all passed; `detekt` passes; lint 0 errors, 6 warnings; release APK built and signature checked. The range and shares match a separate script on the same closes. Not checked on a phone.
 - 2026-12-31, 1.22.0 (Past view and result line on Your HAL story): `:core:test` 432 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 398, all passed; `detekt` passes; lint 0 errors, 6 warnings; release APK built and signature checked. Not checked on a phone.
 - 2026-12-31, 1.21.0 (Your HAL story in place of Recovery, exit on a closing price with a phone alert, your rules in your own words, the day's close from Upstox's intraday service the same evening): `:core:test` 422 passed; `:app:testDebugUnitTest` run once in full with `-Pscreenshots=true`, 390 tests, 4 failed: the new dialog picture (dropped: Robolectric's native graphics never settles on any dialog here, the older ones included), a keyboard test that expected the settings list to stay at the top, and two SignalRepositoryTest cases that compared a 29 December contract with the real date and also fail on 1.20.2 (scoring now uses the repository's clock); the last three pass when run again; `detekt` passes. Not checked on a phone.
 - 2026-12-29, 1.20.2 (NSE hours since 7 December 2026 and fixes from a full review: worse-price warning with weighted average, option time on expiry day, refresh and ideas off the screen's thread, English month names, settlement price hint): `:core:test` 406 passed; `:app:testDebugUnitTest` 377 run with `-Pscreenshots=true`, 0 skipped, 0 failures; 10 new or changed tests failed before the fixes (the month name and weighted average wiring tests were added after theirs); one GreeksRolloverTest expectation now uses the app's own time to expiry; the first full run failed in BackupRepositoryTest because AskViewModelTest closed its database while the screen still read it, fixed in that test's teardown; `detekt` passes; `:app:lintRelease` 0 errors, 7 warnings, the same as 1.20.1; release APK versionCode 84 signed with the existing key, v2 and v3 verified, zipaligned. Not checked on a phone.
@@ -97,6 +98,7 @@ Single authoritative status. Updated after each increment.
 - 1.2.0 Journal (P&L calendar, trade tags) and the v11→v12 upgrade on the phone (covered by an automated migration test).
 - 1.3.0 Payoff screen and what-if sliders.
 - 1.4.0 Ask suggestions and follow-ups; folding Market cards.
+- 1.23.0 on the phone: the Ahead view and its slider.
 - 1.22.0 on the phone: the Past view with a full trade history.
 - 1.21.0 on the phone: the closing-price alert, and whether the day's price from Upstox's intraday service already holds the closing auction's price at 15:50 (hours taken from published reports of the NSE change).
 - 1.20.1 on the phone. The feed reconnect was tested against a mock server, and the change of year with controlled dates.

@@ -259,6 +259,13 @@ class ScreenshotTest {
     @Test fun storyPastLight() = render(ThemeMode.LIGHT, "story-past-light", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Past", extra = ::seedHistory)
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
     @Test fun storyPastNarrowDark() = render(ThemeMode.DARK, "story-past-320-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Past", extra = ::seedHistory)
+    /** 1.23.0: the Ahead view, from the sample position and prices. */
+    @Test fun storyAheadDark() = render(ThemeMode.DARK, "story-ahead-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Ahead", extra = ::seedAhead)
+    @Test fun storyAheadLight() = render(ThemeMode.LIGHT, "story-ahead-light", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Ahead", extra = ::seedAhead)
+    @Config(qualifiers = "w320dp-h1900dp-xxhdpi")
+    @Test fun storyAheadNarrowDark() = render(ThemeMode.DARK, "story-ahead-320-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Ahead",
+        extra = ::seedAhead)
+    private suspend fun seedAhead(c: AppContainer) { seedStory(c); seedHistory(c) }
     @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", tap = "Still to recover", thenScrollTo = "Recovery details")
     @Test fun marketSessionLight() = render(ThemeMode.LIGHT, "market-session-light", "Market", scrollTo = "Futures, Nifty and VIX", tap = "Futures, Nifty and VIX",
         thenScrollTo = "Latest prices")

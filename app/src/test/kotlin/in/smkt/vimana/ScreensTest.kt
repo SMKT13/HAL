@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -335,6 +336,21 @@ class ScreensTest {
         assertClickablesLabelled()
         rule.onNodeWithText("What hurt").performClick()
         waitForText("2025-26")
+    }
+
+    /** 1.23.0: Ahead answers for the price on the slider, from the open position. */
+    @Test fun aheadSaysWhatIsLeftAtThePriceOnTheSlider() {
+        waitForText("Still to recover")
+        rule.onNodeWithText("Set your lifetime loss", substring = true).performClick()
+        waitForText("Ahead")
+        rule.onNodeWithText("Ahead").performClick()
+        waitForText("If HAL is at 4,810")
+        rule.onNodeWithContentDescription("HAL price").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(5000f) }
+        waitForText("If HAL is at 5,000")
+        // 300 futures from 4,927.35 make 21,795; the puts, 8,835, end worthless.
+        waitForText("Zero, plus ₹12,960")
+        waitForText("Needs about a year of daily HAL prices")
+        assertClickablesLabelled()
     }
 
     @Test fun ideasTabIsLabelledExperimentalAndSaysWhatItNeeds() {
