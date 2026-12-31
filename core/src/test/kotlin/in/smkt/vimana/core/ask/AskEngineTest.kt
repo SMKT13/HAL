@@ -42,6 +42,12 @@ class AskEngineTest {
         assertTrue(p.endsWith("QUESTION: Outlook?"))
     }
 
+    /** Review 2026-12-31: "%" was a keyword that could never match. Only a signed move is a what-if; "up 2% today" asks for the price. */
+    @Test fun aSignedPercentageIsAStressQuestion() {
+        for (q in listOf("What happens at -10%?", "My P&L at +5 %", "P&L at \u22127.5%")) assertTrue(Topic.STRESS in AskEngine.topicsFor(q, AskMode.STANDARD), q)
+        assertFalse(Topic.STRESS in AskEngine.topicsFor("Is HAL up 2% today?", AskMode.STANDARD))
+    }
+
     @Test fun exitAndReEntryQuestionsReachThePrivateTrendTopic() {
         listOf("Should I exit HAL now?", "When to re-enter HAL?", "How many shares should I buy for my position size?").forEach { q ->
             kotlin.test.assertTrue(Topic.TREND in AskEngine.topicsFor(q, AskMode.STANDARD), q)

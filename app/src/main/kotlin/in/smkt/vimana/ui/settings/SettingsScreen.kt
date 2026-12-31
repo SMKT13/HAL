@@ -78,7 +78,7 @@ private fun dataLinks(s: AppSettings, onOpen: (SettingsPage) -> Unit): List<Link
 private fun phoneLinks(s: AppSettings, onOpen: (SettingsPage) -> Unit): List<Link> {
     val blocked = alertBlock(s.phoneAlerts) != null
     return listOf(
-        Link(SettingsPage.ALERTS.title, if (blocked) "Android is blocking Vimana's alerts" else "Stops, targets, price and trend alerts",
+        Link(SettingsPage.ALERTS.title, if (blocked) "Android is blocking Vimana's alerts" else "Stops, targets, price, closing and trend alerts",
             when { blocked -> "Blocked"; s.phoneAlerts -> "On"; else -> "Off" },
             LocalVimanaColors.current.warning.takeIf { blocked }) { onOpen(SettingsPage.ALERTS) },
         Link(SettingsPage.LOCK.title, "Fingerprint or phone PIN", if (s.appLock) "On" else "Off") { onOpen(SettingsPage.LOCK) },

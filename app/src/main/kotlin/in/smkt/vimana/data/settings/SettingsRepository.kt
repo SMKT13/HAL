@@ -101,6 +101,7 @@ class SettingsRepository(private val context: Context) {
         val closeStep = androidx.datastore.preferences.core.longPreferencesKey("close_step_paise")
         val closeThen = androidx.datastore.preferences.core.longPreferencesKey("close_exit_after_step_paise")
         val closeSetOn = androidx.datastore.preferences.core.longPreferencesKey("close_set_on_epoch_day")
+        val closeStepped = androidx.datastore.preferences.core.longPreferencesKey("close_stepped_on_epoch_day")
         val myRules = stringPreferencesKey("my_rules")
     }
 
@@ -129,7 +130,8 @@ class SettingsRepository(private val context: Context) {
             newsSorting = p[K.newsSorting] ?: false,
             appLock = p[K.appLock] ?: false,
             closingLevels = p[K.closeExit]?.let { exit ->
-                ClosingLevels(Paise(exit), p[K.closeStep]?.let(::Paise), p[K.closeThen]?.let(::Paise), LocalDate.ofEpochDay(p[K.closeSetOn] ?: 0))
+                ClosingLevels(Paise(exit), p[K.closeStep]?.let(::Paise), p[K.closeThen]?.let(::Paise), LocalDate.ofEpochDay(p[K.closeSetOn] ?: 0),
+                    p[K.closeStepped]?.let(LocalDate::ofEpochDay))
             },
             myRules = p[K.myRules],
         )
@@ -169,12 +171,13 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAppLock(v: Boolean) = context.dataStore.edit { it[K.appLock] = v }
     /** All of it or nothing; null, or levels without an exit, turns the rule off. */
     suspend fun setClosingLevels(l: ClosingLevels?) = context.dataStore.edit {
-        listOf(K.closeExit, K.closeStep, K.closeThen, K.closeSetOn).forEach { k -> it.remove(k) }
+        listOf(K.closeExit, K.closeStep, K.closeThen, K.closeSetOn, K.closeStepped).forEach { k -> it.remove(k) }
         val exit = l?.exitBelow ?: return@edit
         it[K.closeExit] = exit.value
         l.stepUpAbove?.let { p -> it[K.closeStep] = p.value }
         l.exitAfterStepUp?.let { p -> it[K.closeThen] = p.value }
         it[K.closeSetOn] = l.setOn.toEpochDay()
+        l.steppedUpOn?.let { d -> it[K.closeStepped] = d.toEpochDay() }
     }
     suspend fun setMyRules(text: String?) = context.dataStore.edit {
         val t = text?.trim().orEmpty().take(MAX_RULES_CHARS)

@@ -150,9 +150,11 @@ class SignalRepository(
             .groupBy({ date(Instant.ofEpochMilli(it.publishedAtMillis)) }, { it.title })
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val inputsFlow: Flow<BriefingInputs> = combine(
         db.market().observeQuotes(), db.market().observeCandles(MarketKeys.SPOT, "1d"),
-        db.derivatives().observeLatestChain(MarketKeys.UNDERLYING, clock().toLocalDate().toEpochDay()), db.transactions().observeActive(),
+        istDates(clock).flatMapLatest { db.derivatives().observeLatestChain(MarketKeys.UNDERLYING, it.toEpochDay()) },
+        db.transactions().observeActive(),
     ) { quotes, spotDaily, chain, txns -> buildInputs(quotes, spotDaily, chain, txns) }
 
     val state: Flow<SignalsState> = combine(base, db.signalTakes().observeActive(), sessions, events, inputsFlow) { st, takes, (live, post), ev, inp ->
@@ -276,6 +278,7 @@ class SignalRepository(
         val strikes = db.derivatives().latestStrikes(MarketKeys.UNDERLYING, contract.expiry!!.toEpochDay()).map(::Paise)
         val daily = prior(contract.key)
         val minute = db.market().candles(contract.key, "1m").map { it.toCore() }
+            .filter { !it.time.plusSeconds(60).isAfter(now.toInstant()) } // the minute still running has no close yet
         if (!dailyIsCurrent(daily, minute, today)) return
         val plan = PreMarketPlan.build(0, contract, daily, prior(MarketKeys.SPOT), now.toInstant(), rules)
         val r = LiveRule.find(contract, minute, today, plan.bias, plan.regime, strikes, 0, rules)

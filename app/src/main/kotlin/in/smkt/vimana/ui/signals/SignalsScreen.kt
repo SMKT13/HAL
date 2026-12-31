@@ -244,7 +244,7 @@ private fun TargetTile(label: String, target: Paise, edge: Long, risk: Long, mod
 internal fun status(o: Outcome) = TrackerState.of(o).label
 
 internal fun rs(v: Double) = IndianFormat.price(Paise.ofRupees(v))
-internal fun pct(v: Double) = "${(v * PERCENT).toInt()}%"
+internal fun pct(v: Double) = "${Math.round(v * PERCENT)}%"
 internal fun rr(reward: Long, risk: Long) = if (risk > 0) String.format(Locale.ROOT, "%.1fR", reward.toDouble() / risk) else "—"
 
 

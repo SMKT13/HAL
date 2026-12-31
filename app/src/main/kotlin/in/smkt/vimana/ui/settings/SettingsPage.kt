@@ -115,7 +115,8 @@ private fun AlertsSection(vm: SettingsViewModel, s: AppSettings) {
     SectionCard("Alerts and widget") {
         ToggleRow(
             "Phone notifications",
-            "Stop-loss, T1 and T2 alerts for open trade plans, your price alerts and trend signals. All alerts also appear under Notifications.",
+            "Stop-loss, T1 and T2 alerts for open trade plans, your price alerts, your exit on a closing price and trend signals. " +
+                "All alerts also appear under Notifications.",
             s.phoneAlerts,
             { on ->
                 if (on && !PhoneAlerts.permitted(ctx)) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else vm.setPhoneAlerts(on)

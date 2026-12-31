@@ -156,7 +156,6 @@ class PortfolioRepositoryTest {
         assertTrue(!db.transactions().byId(settlement.id)!!.voided)
     }
 
-    /** Review 2026-12-17, finding 11: settlement charges (e.g. STT on exercise) are recorded and count in realised P&L. */
     /** Review 2026-12-17, finding 12: re-importing a row whose trade was removed says so instead of "already imported". */
     @Test fun reimportOfARemovedTradeIsReportedApart() = runTest {
         val csv = "date,type,expiry,side,quantity,price,lot_size\n${LocalDate.now().minusDays(2)},FUT,${LocalDate.now().plusDays(20)},BUY,150,100,150\n" +

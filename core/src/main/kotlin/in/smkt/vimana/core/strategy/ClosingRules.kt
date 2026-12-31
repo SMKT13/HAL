@@ -19,6 +19,8 @@ data class ClosingLevels(
     val stepUpAbove: Paise?,
     val exitAfterStepUp: Paise?,
     val setOn: LocalDate,
+    /** The day the exit moved up, kept when a price is changed later: [setOn] is then after that day. Null when it hasn't, or not before [setOn]. */
+    val steppedUpOn: LocalDate? = null,
 ) {
     /** Why these can't be saved together, or null when they can. */
     fun problem(): String? = when {
@@ -66,17 +68,10 @@ object ClosingRules {
     fun status(l: ClosingLevels, bars: List<DayBar>, heldSince: LocalDate?): ClosingStatus? {
         val first = l.exitBelow
         if (first == null || heldSince == null) return null
-        val from = maxOf(l.setOn, heldSince)
         val step = l.stepUpAbove?.let { above -> l.exitAfterStepUp?.let { above to it } }
-        var exit: Paise = first
-        var stepOn: LocalDate? = null
-        var out: DayBar? = null
-        for (b in bars.filter { !it.date.isBefore(from) }) {
-            val c = Paise.ofRupees(b.close)
-            if (c < exit) { out = b; break }
-            // Moves the exit for the days after this one.
-            if (stepOn == null && step != null && c > step.first) { stepOn = b.date; exit = step.second }
-        }
+        // A new position starts again from the first exit.
+        val steppedBefore = l.steppedUpOn?.takeIf { !it.isBefore(heldSince) }
+        val (exit, stepOn, out) = walk(first, step, steppedBefore, bars.filter { !it.date.isBefore(maxOf(l.setOn, heldSince)) })
         val last = bars.lastOrNull()
         val close = last?.let { Paise.ofRupees(it.close) }
         return ClosingStatus(
@@ -85,6 +80,39 @@ object ClosingRules {
             exitOn = out?.date, exitClose = out?.let { Paise.ofRupees(it.close) },
             heldSince = heldSince, setBeforePosition = l.setOn.isBefore(heldSince), stepLevel = l.stepUpAbove,
         )
+    }
+
+    private data class Walk(val exit: Paise, val stepOn: LocalDate?, val out: DayBar?)
+
+    /** Goes through the days in order until one closes below the exit in force. [step] is the close to beat and the exit after it. */
+    private fun walk(first: Paise, step: Pair<Paise, Paise>?, steppedBefore: LocalDate?, bars: List<DayBar>): Walk {
+        if (step == null) return Walk(first, null, bars.firstOrNull { Paise.ofRupees(it.close) < first })
+        var stepOn = steppedBefore
+        var exit = if (stepOn == null) first else step.second
+        var out: DayBar? = null
+        for (b in bars) {
+            val c = Paise.ofRupees(b.close)
+            if (c < exit) { out = b; break }
+            // Moves the exit for the days after this one.
+            if (stepOn == null && c > step.first) { stepOn = b.date; exit = step.second }
+        }
+        return Walk(exit, stepOn, out)
+    }
+
+    /**
+     * What to store when the owner saves [new] over [old], whose standing is [now]. The same prices keep the days already counted,
+     * from the present position's entry on. Changed prices count from the last session, but an exit that has moved up stays up,
+     * unless the step-up is taken away or raised: that asks for a close HAL may not have had yet.
+     */
+    fun saved(new: ClosingLevels, old: ClosingLevels?, now: ClosingStatus?): ClosingLevels? = when {
+        new.exitBelow == null -> null
+        old == null -> new
+        old.copy(setOn = new.setOn, steppedUpOn = new.steppedUpOn) == new -> old.copy(setOn = maxOf(old.setOn, now?.heldSince ?: old.setOn))
+        else -> {
+            val before = old.stepUpAbove
+            val after = new.stepUpAbove
+            new.copy(steppedUpOn = now?.stepUpOn?.takeIf { before != null && after != null && after <= before })
+        }
     }
 
     /** The exit first, then the step-up. Both may be due when several days arrive at once. */

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.23.1 (2026-12-31): fixes from a full review
+- Exit on a closing price: once a close above your step-up price has moved the exit up, changing one of the prices keeps it up. Before, any change put the exit back at the first, lower price without saying so. It still starts again from the first exit when you raise or remove the step-up price, or open a new position.
+- Saving the same prices from Settings after a new entry now counts closes from that entry, as it already did from Your HAL story.
+- "Has no stop-loss plan" no longer shows for long HAL futures or shares when an exit on a closing price is set.
+- The settings, the blocked alerts notice and the empty Notifications page now name the closing-price alert too.
+- Ask: "What happens at -10%?" brings up the stress test.
+- Empty lists or a missing expiry date in Upstox's replies are handled as missing data. The backtest page could close the app on one (extra tools only).
+- Live ideas wait for a one-minute bar to finish before calling it a break, win rates are rounded instead of cut, and the option chain behind an idea follows the date past midnight (extra tools only).
+- Backups include the day the exit moved up; older backups still restore. No change to the database version.
+
 ## 1.23.0 (2026-12-31): Ahead, how far HAL could move and what that leaves
 - "Your HAL story" has a third view, Ahead. Slide HAL to any price and see what would be left to recover if you closed everything when your last contract ends.
 - For each day a contract of yours ends, it shows where the middle 8 of 10 past outcomes would put HAL, how often HAL ended below your exit, and how often it reached the price that brings you back to zero. This counts HAL's own moves over the same number of trading days in the stored prices. It is not a forecast.

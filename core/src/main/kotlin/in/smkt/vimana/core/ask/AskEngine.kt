@@ -28,6 +28,10 @@ enum class AskMode { STANDARD, DEEP_RESEARCH }
 data class Section(val topic: Topic, val lines: List<String>, val stamp: String? = null)
 
 object AskEngine {
+    /** Up to this length a keyword must stand alone: "sma" is not in "small". */
+    private const val SHORT_WORD = 3
+    /** "-10%" or "+5 %": a what-if. A plain "2%" can be about anything. */
+    private val SIGNED_MOVE = Regex("""\s[-+\u2212]\s?\d+(\.\d+)?\s?%""")
     private val keywords: Map<Topic, List<String>> = mapOf(
         Topic.PRICE to listOf("price", "quote", "trading at", "ltp", "spot", "nifty", "vix", "today", "now", "level", "cmp", "close"),
         Topic.TECHNICALS to listOf("rsi", "macd", "ema", "sma", "moving average", "support", "resistance", "trend", "momentum", "technical", "volume", "indicator", "chart", "breakout"),
@@ -42,7 +46,7 @@ object AskEngine {
         ),
         Topic.PORTFOLIO to listOf("my position", "portfolio", "p&l", "pnl", "profit and loss", "loss", "gain", "holding", "my trade", "open position", "realised", "realized", "lifetime", "charges", "i hold", "i have", "i own", "am i"),
         Topic.HEDGE to listOf("hedge", "protect", "coverage", "break-even", "breakeven", "break even", "max loss", "maximum loss", "downside", "put protection", "worst case"),
-        Topic.STRESS to listOf("stress", "scenario", "what if", "falls", "drops", "crash", "rally", "rises", "move", "%"),
+        Topic.STRESS to listOf("stress", "scenario", "what if", "falls", "drops", "crash", "rally", "rises", "move"),
         Topic.RECOVERY to listOf("recover", "recovery", "get back", "breakeven price", "make back", "back to zero"),
         Topic.TREND to listOf(
             "exit", "re-enter", "reenter", "re-entry", "reentry", "get out", "buy back", "when to sell", "when should i sell",
@@ -55,7 +59,9 @@ object AskEngine {
     fun topicsFor(question: String, mode: AskMode): Set<Topic> {
         if (mode == AskMode.DEEP_RESEARCH) return Topic.entries.toSet()
         val q = " " + question.lowercase() + " "
-        val hit = keywords.filter { (_, words) -> words.any { w -> if (w.length <= 3) Regex("\\b${Regex.escape(w)}\\b").containsMatchIn(q) else w in q } }.keys
+        fun asks(w: String) = if (w.length <= SHORT_WORD) Regex("\\b${Regex.escape(w)}\\b").containsMatchIn(q) else w in q
+        val named = keywords.filter { (_, words) -> words.any(::asks) }.keys
+        val hit = if (SIGNED_MOVE.containsMatchIn(q)) named + Topic.STRESS else named
         return hit.ifEmpty { setOf(Topic.PRICE, Topic.ASSESSMENT) }
     }
 

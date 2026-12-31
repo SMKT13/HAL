@@ -108,7 +108,8 @@ class BackupRepositoryTest {
 
     @Test fun closingLevelsAndRulesRoundTripAndAnOlderBackupLeavesThemAlone() = runTest {
         val s = SettingsRepository(ApplicationProvider.getApplicationContext())
-        val levels = `in`.smkt.vimana.core.strategy.ClosingLevels(Paise.of("900"), Paise.of("1100"), Paise.of("1000"), LocalDate.of(2026, 6, 1))
+        val levels = `in`.smkt.vimana.core.strategy.ClosingLevels(Paise.of("900"), Paise.of("1100"), Paise.of("1000"), LocalDate.of(2026, 6, 1),
+            steppedUpOn = LocalDate.of(2026, 5, 20))
         try {
             s.setClosingLevels(levels); s.setMyRules("Two lots at most\nOne put per lot")
             portfolio.import(csv)
