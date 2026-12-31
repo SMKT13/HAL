@@ -254,6 +254,11 @@ class ScreenshotTest {
         it.settings.setClosingLevels(s.copy(exitBelow = Paise.ofRupees((s.exitBelow!!.rupees * 1.05).toLong()), stepUpAbove = null, exitAfterStepUp = null,
             setOn = s.setOn.minusDays(4)))
     })
+    /** 1.22.0: the Past view, from made-up trades. */
+    @Test fun storyPastDark() = render(ThemeMode.DARK, "story-past-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Past", extra = ::seedHistory)
+    @Test fun storyPastLight() = render(ThemeMode.LIGHT, "story-past-light", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Past", extra = ::seedHistory)
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun storyPastNarrowDark() = render(ThemeMode.DARK, "story-past-320-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Past", extra = ::seedHistory)
     @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", tap = "Still to recover", thenScrollTo = "Recovery details")
     @Test fun marketSessionLight() = render(ThemeMode.LIGHT, "market-session-light", "Market", scrollTo = "Futures, Nifty and VIX", tap = "Futures, Nifty and VIX",
         thenScrollTo = "Latest prices")

@@ -28,6 +28,7 @@ import `in`.smkt.vimana.ui.common.Motion
 import `in`.smkt.vimana.ui.common.reduceMotion
 import `in`.smkt.vimana.ui.notifications.NotificationsScreen
 import `in`.smkt.vimana.ui.plan.PlanScreen
+import `in`.smkt.vimana.ui.plan.StoryNav
 import `in`.smkt.vimana.ui.plan.StoryScreen
 import `in`.smkt.vimana.ui.plan.TodayNav
 import `in`.smkt.vimana.ui.portfolio.JournalPage
@@ -100,7 +101,9 @@ internal fun Screens(
         PositionTool.entries.forEach { tool -> composable(tool.route) { PositionToolScreen(factory, tool) } }
         composable(Tab.SIGNALS.route) { SignalsScreen(factory) }
         composable(Tab.PLAN.route) { PlanScreen(factory, TodayNav(goTo, { nav.navigate(it.route) }, { nav.navigate(RECOVERY) })) }
-        composable(RECOVERY) { StoryScreen(factory, onTrend = { nav.navigate(PositionTool.TREND.route) }, onPosition = { goTo(Tab.PORTFOLIO) }) }
+        composable(RECOVERY) { StoryScreen(factory, StoryNav(
+            onTrend = { nav.navigate(PositionTool.TREND.route) }, onPosition = { goTo(Tab.PORTFOLIO) },
+            onYears = { nav.navigate(JournalPage.YEARS.route) }, onTrades = { nav.navigate(JournalPage.TRADES.route) })) }
         composable(Tab.JOURNAL.route) {
             JournalScreen(factory, onOpenPage = { nav.navigate(it.route) }, onOpenPlans = { nav.navigate(PositionTool.PLANS.route) })
         }
