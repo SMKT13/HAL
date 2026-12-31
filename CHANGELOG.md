@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.22.0 (2026-12-31): Past, your result as one line
+- "Your HAL story" now opens on one line: your booked result from the first trade, the lowest point, and a dot for today. The dot counts open positions when all of them have a price.
+- New: Past, beside Now. It shows how much you have booked back since the lowest point, the kind of trade that made most and the one that lost most in a financial year, and what all your puts came to. Tap a row for Year by year or Every trade.
+- Booked results only, after charges. What open positions were worth on past days is not known, so the line does not show it. A lifetime loss entered as one figure counts on its own date and is named below.
+- No change to stored data or the database version.
+
 ## 1.21.0 (2026-12-31): your HAL story, and an alert on the closing price
 - The page behind "Still to recover" is now "Your HAL story". It starts with where you are today (booked and open together), then your exit, how many lots have a put and until when, and the trend rule.
 - New: exit on a closing price. Enter the HAL close to get out below and, if you like, a higher close that moves that exit up. Vimana checks once a day after the close, alerts you on the phone, and puts it first under Do next while the position is open. Prices during the day never trigger it. No levels are built in.

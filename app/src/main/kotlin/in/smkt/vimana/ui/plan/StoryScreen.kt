@@ -28,6 +28,7 @@ import `in`.smkt.vimana.core.accounting.LossRecovery
 import `in`.smkt.vimana.core.accounting.RealisedEvent
 import `in`.smkt.vimana.core.accounting.RecoveryPlanner
 import `in`.smkt.vimana.core.analysis.MoveRanges
+import `in`.smkt.vimana.core.journal.ResultStory
 import `in`.smkt.vimana.core.money.IndianFormat
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.planning.GuardStatus
@@ -35,6 +36,7 @@ import `in`.smkt.vimana.core.planning.PlanningReport
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
+import `in`.smkt.vimana.ui.common.PillTabs
 import `in`.smkt.vimana.ui.common.SectionCard
 import `in`.smkt.vimana.ui.common.ValueRow
 import `in`.smkt.vimana.ui.common.pnlColor
@@ -49,12 +51,19 @@ import java.util.Locale
 
 private fun rs(p: Paise) = IndianFormat.rupees(p, showPaise = false)
 
+/** The views of Your HAL story. */
+internal enum class StoryView(val label: String) { PAST("Past"), NOW("Now") }
+
+/** Where the rows of Your HAL story lead. */
+class StoryNav(val onTrend: () -> Unit, val onPosition: () -> Unit, val onYears: () -> Unit, val onTrades: () -> Unit)
+
 /**
- * "Your HAL story": where you are now, your exit, cover and trend rule, your rules in your own words, then this month's cap, the
+ * "Your HAL story": your result as one line, then one of two views. Past is what was won back and what helped or hurt.
+ * Now is where you are, your exit, cover and trend rule, your rules in your own words, then this month's cap, the
  * target month and the full recovery figures. One tap from Today.
  */
 @Composable
-fun StoryScreen(factory: ViewModelProvider.Factory, onTrend: () -> Unit, onPosition: () -> Unit) {
+fun StoryScreen(factory: ViewModelProvider.Factory, nav: StoryNav) {
     val vm: PlanViewModel = viewModel(factory = factory)
     val state by vm.report.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -64,6 +73,8 @@ fun StoryScreen(factory: ViewModelProvider.Factory, onTrend: () -> Unit, onPosit
     val pvm: PortfolioViewModel = viewModel(factory = factory)
     val portfolio by pvm.state.collectAsStateWithLifecycle()
     val p = (portfolio as? Loadable.Ready)?.value
+    val story = remember(p?.summary?.realisedEvents, p?.realised) { storyOf(p) }
+    var view by rememberSaveable { mutableStateOf(StoryView.NOW) }
     var editCap by rememberSaveable { mutableStateOf(false) }
     var editTarget by rememberSaveable { mutableStateOf(false) }
     val trend by vm.trend.collectAsStateWithLifecycle()
@@ -84,10 +95,16 @@ fun StoryScreen(factory: ViewModelProvider.Factory, onTrend: () -> Unit, onPosit
                     }
                 }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { PillTabs(StoryView.entries, view, { it.label }, { view = it }) }
+                    if (story != null && p != null) item { StoryLineCard(story, p.lossRecovery.lifetimeNet, p.today) }
+                    if (view == StoryView.PAST) {
+                        item { PastView(story, PastNav(nav.onYears, nav.onTrades)) }
+                        return@LazyColumn
+                    }
                     // Before a lifetime loss is entered, that comes first: Today's link leads here for it.
                     val unset = p?.lossRecovery?.startingLoss?.value == 0L
                     if (unset) item { details() }
-                    item { NowCard(s.value, p, settings.closingLevels, trend, settings.phoneAlerts, NowNav({ editExit = true }, onPosition, onTrend)) }
+                    item { NowCard(s.value, p, settings.closingLevels, trend, settings.phoneAlerts, NowNav({ editExit = true }, nav.onPosition, nav.onTrend)) }
                     item { RulesCard(settings.myRules) { editRules = true } }
                     if (!unset) item { details() }
                 }
@@ -101,6 +118,8 @@ fun StoryScreen(factory: ViewModelProvider.Factory, onTrend: () -> Unit, onPosit
     if (editCap) CapDialog(settings.monthlyLossCapPaise?.let(::Paise), onDismiss = { editCap = false }) { vm.setMonthlyLossCap(it?.value); editCap = false }
     if (editTarget) TargetDialog(target, onDismiss = { editTarget = false }) { vm.setRecoveryTarget(it); editTarget = false }
 }
+
+private fun storyOf(p: PortfolioState?): ResultStory? = p?.let { ResultStory.of(it.summary.realisedEvents, it.realised) }
 
 @Composable
 private fun SetLossDialog(p: PortfolioState?, onDismiss: () -> Unit, onSave: (LocalDate, Paise, String) -> Unit) {

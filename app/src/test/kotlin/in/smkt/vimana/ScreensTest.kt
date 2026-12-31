@@ -319,6 +319,24 @@ class ScreensTest {
         runBlocking { container.settings.setClosingLevels(null); container.settings.setMyRules(null) } // the store outlives this test
     }
 
+    /** 1.22.0: Past has a view of its own, which says so while nothing is booked and otherwise leads on to the journal. */
+    @Test fun pastShowsWhatIsBookedAndLeadsToTheJournal() {
+        waitForText("Still to recover")
+        rule.onNodeWithText("Set your lifetime loss", substring = true).performClick()
+        waitForText("Past")
+        rule.onNodeWithText("Past").performClick()
+        waitForText("Nothing booked yet")
+        runBlocking {
+            container.portfolio.import("date,type,expiry,strike,side,quantity,price,charges,lot_size,notes,ref\n" +
+                "2025-05-12,FUT,2025-05-29,,BUY,150,4700,0,150,Sample,p-B\n2025-05-23,FUT,2025-05-29,,SELL,150,4690,0,150,Sample,p-S")
+        }
+        waitForText("Your lowest point so far")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("What hurt"))
+        assertClickablesLabelled()
+        rule.onNodeWithText("What hurt").performClick()
+        waitForText("2025-26")
+    }
+
     @Test fun ideasTabIsLabelledExperimentalAndSaysWhatItNeeds() {
         rule.onNodeWithText("Ideas").performClick()
         waitForText("Experimental")
