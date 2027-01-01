@@ -8,6 +8,9 @@ import `in`.smkt.vimana.core.ai.BriefingKind
 import `in`.smkt.vimana.core.ai.ParsedBriefing
 import `in`.smkt.vimana.data.ask.AiBriefingRepository
 import `in`.smkt.vimana.data.ask.BriefingDataBuilder
+import java.time.LocalDate
+import `in`.smkt.vimana.data.closingStatus
+import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.ask.BriefingOutcome
 import `in`.smkt.vimana.data.ask.ShareChoice
 import `in`.smkt.vimana.data.db.AiBriefingEntity
@@ -46,7 +49,10 @@ class AiBriefingViewModel(private val c: AppContainer) : ViewModel() {
                 // Read once, when asked: nothing is watched in the background.
                 val analysis = analysisStateFlow(c.database, flowOf(ChartRange.M3)).first()
                 val data = withContext(Dispatchers.Default) {
-                    BriefingDataBuilder.build(analysis, c.portfolio.state.first(), c.plans.state.first(), c.signals.state.first().inputs)
+                    val levels = c.settings.settings.first().closingLevels
+                    val today = LocalDate.now(IST)
+                    BriefingDataBuilder.build(analysis, c.portfolio.state.first(), c.plans.state.first(), c.signals.state.first().inputs,
+                        today, levels, closingStatus(c.database, levels, today))
                 }
                 message.value = when (val o = c.aiBriefings.generate(kind, focus, c.settings.settings.first(), data, choice)) {
                     is BriefingOutcome.Saved -> null

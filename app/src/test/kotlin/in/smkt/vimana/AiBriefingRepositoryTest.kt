@@ -177,4 +177,13 @@ class AiBriefingRepositoryTest {
     private companion object {
         const val PLAN = """{"side":"LONG","entryLow":5070,"entryHigh":5090,"stop":5040,"target1":5150,"target2":5200,"invalidation":"Close below 5,040"}"""
     }
+
+    /** Review 2027-01-01: the briefing knew the trend rule but not your own exit. It stays in a section sent only with consent. */
+    @Test fun theBriefingKnowsYourExitOnAClosingPrice() {
+        val levels = `in`.smkt.vimana.core.strategy.ClosingLevels(Paise.of("900"), null, null, java.time.LocalDate.of(2026, 12, 1))
+        val s = `in`.smkt.vimana.data.ask.BriefingDataBuilder.build(null, null, null, null, levels = levels).sections
+            .getValue(`in`.smkt.vimana.core.ask.Topic.TREND)
+        assertTrue(s.topic.private)
+        assertTrue(s.lines.first(), s.lines.first().startsWith("Your exit on a closing price: Close below 900."))
+    }
 }

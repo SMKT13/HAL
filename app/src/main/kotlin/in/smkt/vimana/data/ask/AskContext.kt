@@ -2,7 +2,11 @@ package `in`.smkt.vimana.data.ask
 
 import `in`.smkt.vimana.core.ask.Section
 import `in`.smkt.vimana.core.ask.Topic
+import `in`.smkt.vimana.core.accounting.LossRecovery
+import `in`.smkt.vimana.core.strategy.ClosingLevels
+import `in`.smkt.vimana.core.strategy.ClosingStatus
 import `in`.smkt.vimana.core.strategy.TrendSignal
+import `in`.smkt.vimana.ui.plan.exitText
 import `in`.smkt.vimana.ui.portfolio.TrendView
 import `in`.smkt.vimana.ui.portfolio.gapSentence
 import `in`.smkt.vimana.ui.portfolio.trendOf
@@ -30,13 +34,28 @@ object AskContext {
     private fun rs(p: Paise, signed: Boolean = false) = IndianFormat.rupees(p, signed = signed)
     private fun d2(x: Double) = "%,.2f".format(Locale.ROOT, x)
 
-    fun build(a: AnalysisState?, p: PortfolioState?, plans: PlansState?): Map<Topic, Section> {
+    /** [levels] is the owner's exit on a closing price, and [closing] where HAL's closes stand against it. */
+    fun build(
+        a: AnalysisState?, p: PortfolioState?, plans: PlansState?, levels: ClosingLevels? = null, closing: ClosingStatus? = null,
+    ): Map<Topic, Section> {
         val out = mutableMapOf<Topic, Section>()
         a?.let { analysis(it, out) }
         p?.let { portfolio(it, out) }
         plans?.let { plans(it, out) }
-        trend(a?.trendBars, p, LocalDate.now(ZoneId.of("Asia/Kolkata")))?.let { out[Topic.TREND] = it }
+        val trend = trend(a?.trendBars, p, LocalDate.now(ZoneId.of("Asia/Kolkata")))
+        withOwnExit(trend, levels, closing)?.let { out[Topic.TREND] = it }
         return out
+    }
+
+    /** The owner's own exit goes before the trend rule, which knows nothing of it and may say "hold" after it was reached. */
+    private fun withOwnExit(trend: Section?, levels: ClosingLevels?, closing: ClosingStatus?): Section? {
+        if (levels?.exitBelow == null) return trend
+        val own = listOfNotNull(
+            "Your exit on a closing price: " + exitText(levels, closing, phoneAlerts = true).detail,
+            if (closing?.exitOn != null) "The trend rule is a separate signal and does not cancel your exit." else null,
+        )
+        val rule = trend?.lines ?: listOf("Trend rule: not available, it needs at least 51 stored daily HAL prices.")
+        return Section(Topic.TREND, own + rule, trend?.stamp)
     }
 
     /** The Exit and re-entry card's words, from the same daily closes and the book's direction. */
@@ -163,11 +182,24 @@ object AskContext {
             } + st.assumptions.map { "Assumption: $it" }
             out[Topic.STRESS] = Section(Topic.STRESS, l)
         }
+        val recovery = lossLeft(p.lossRecovery, open.isNotEmpty()).toMutableList()
         if (p.recovery.isNotEmpty()) {
-            out[Topic.RECOVERY] = Section(Topic.RECOVERY, listOf(
-                "HAL price at expiry needed to recover the lifetime realised loss of ${rs(p.summary.lifetimeRealised, true)}: " + p.recovery.joinToString { IndianFormat.price(it) },
-            ))
+            recovery += "HAL price at expiry needed to recover the lifetime realised loss of ${rs(p.summary.lifetimeRealised, true)}: " +
+                p.recovery.joinToString { IndianFormat.price(it) }
         }
+        if (recovery.isNotEmpty()) out[Topic.RECOVERY] = Section(Topic.RECOVERY, recovery)
+    }
+
+    /** The Recovery page's figures; empty when no loss was ever recorded. */
+    private fun lossLeft(r: LossRecovery, anyOpen: Boolean): List<String> {
+        if (r.remainingRealised.value == 0L && r.startingLoss.value == 0L) return emptyList()
+        val openLine = r.remainingIncludingOpen?.let { "Left with open trades at current prices ${rs(it)}" } ?: "Open trades not counted: a price is missing"
+        return listOfNotNull(
+            "Loss left to recover ${rs(r.remainingRealised)} (booked, after charges)",
+            openLine.takeIf { anyOpen },
+            r.startDate?.takeIf { r.startingLoss.value > 0 }
+                ?.let { "Booked since the starting loss of ${rs(r.startingLoss)} on $it: ${rs(r.recoveredSoFar, true)}" },
+        )
     }
 
     private fun plans(ps: PlansState, out: MutableMap<Topic, Section>) {

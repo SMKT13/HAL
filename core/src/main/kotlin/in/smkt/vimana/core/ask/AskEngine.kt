@@ -95,7 +95,7 @@ object AskEngine {
         Topic.PORTFOLIO -> "no transactions recorded."
         Topic.HEDGE -> "no open futures exposure with priced legs."
         Topic.STRESS -> "needs open positions and a current underlying price."
-        Topic.RECOVERY -> "needs a lifetime loss and an open futures position."
+        Topic.RECOVERY -> "no loss to recover is recorded."
         Topic.PLANS -> "no trade plans recorded."
         Topic.TREND -> "needs at least 51 stored daily HAL prices."
     }
