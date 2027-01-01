@@ -47,7 +47,7 @@ fun SettingsScreen(factory: ViewModelProvider.Factory, vm: SettingsViewModel, on
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { SectionHeader("Your rules") }
-            item { RulesLinks(s, planVm, portfolioVm) { onOpen(SettingsPage.COST) } }
+            item { RulesLinks(s, planVm, portfolioVm) }
             item { SectionHeader("Data") }
             item { LinkRows(dataLinks(s, onOpen)) }
             // Sample rows moved here from Portfolio (1.12.0); the card shows only while there are some.
@@ -71,6 +71,7 @@ private fun dataLinks(s: AppSettings, onOpen: (SettingsPage) -> Unit): List<Link
         Link(SettingsPage.AI.title, "Optional AI answers, and what may be shared",
             when { !s.geminiConnected -> "Not set"; s.externalAiEnabled -> "On"; else -> "Off" }) { onOpen(SettingsPage.AI) },
         Link(SettingsPage.BACKUP.title, "One password-protected file") { onOpen(SettingsPage.BACKUP) },
+        Link(SettingsPage.COST.title, "How realised P&L is matched", costName(s.costMethod)) { onOpen(SettingsPage.COST) },
     )
 }
 

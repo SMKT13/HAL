@@ -36,18 +36,23 @@ import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.common.EmptyState
 import `in`.smkt.vimana.ui.common.Link
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
+import `in`.smkt.vimana.ui.plan.EXIT_TITLE
+import `in`.smkt.vimana.ui.plan.ExitText
+import `in`.smkt.vimana.ui.plan.ExitTone
+import `in`.smkt.vimana.ui.plan.lotsCovered
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import java.util.Locale
 
-/** The pages one tap under Position. Each holds the cards that used to be on Positions, Risk and Plans. */
+/** The pages one tap under Position. */
 enum class PositionTool(val route: String, val title: String) {
     TREND("position/trend", "Exit and re-entry"),
     WHAT_IF("position/what-if", "What if HAL moves"),
+    /** One tap under [WHAT_IF], not in Position's own list. */
+    PAYOFF("position/payoff", "Payoff chart and table"),
     HEDGE("position/hedge", "Hedge"),
     ROLL("position/roll", "Roll to a later month"),
     SIZE("position/size", "Size a new trade"),
-    GREEKS("position/greeks", "Greeks and exposure"),
-    LEGS("position/legs", "How each leg is doing"),
+    DETAILS("position/details", "Position details"),
     PLANS("position/plans", "Trade plans"),
 }
 
@@ -57,42 +62,62 @@ internal fun toolsFor(p: PortfolioState): List<PositionTool> = buildList {
     if (p.hedge != null || p.finder != null) add(PositionTool.HEDGE)
     if (p.legs.any { it.position.instrument.type == InstrumentType.FUTURE }) add(PositionTool.ROLL)
     add(PositionTool.SIZE)
-    if (p.legs.isNotEmpty() || p.transactions.isNotEmpty()) add(PositionTool.GREEKS)
-    if (p.summary.pricedCount > 0) add(PositionTool.LEGS)
+    if (p.legs.isNotEmpty() || p.transactions.isNotEmpty()) add(PositionTool.DETAILS)
     add(PositionTool.PLANS)
 }
 
-internal fun toolLinks(p: PortfolioState, plans: PlansState?, onOpen: (PositionTool) -> Unit): List<Link> = toolsFor(p).map { t ->
+/** The question each group of pages answers, in the order Position shows them. */
+private val TOOL_GROUPS = listOf(
+    "Look closer" to setOf(PositionTool.WHAT_IF, PositionTool.DETAILS, PositionTool.PLANS),
+    "Change your position" to setOf(PositionTool.HEDGE, PositionTool.ROLL, PositionTool.SIZE),
+)
+
+/** [toolLinks] under their headings; a heading with no page to lead to is left out. */
+internal fun toolGroups(p: PortfolioState, plans: PlansState?, onOpen: (PositionTool) -> Unit): List<Pair<String, List<Link>>> {
+    val tools = toolsFor(p)
+    return TOOL_GROUPS.map { (title, group) -> title to toolLinks(tools.filter { it in group }, p, plans, onOpen) }.filter { it.second.isNotEmpty() }
+}
+
+private fun toolLinks(tools: List<PositionTool>, p: PortfolioState, plans: PlansState?, onOpen: (PositionTool) -> Unit): List<Link> = tools.map { t ->
     val (sub, value) = when (t) {
-        PositionTool.WHAT_IF -> "Payoff chart and −20% to +20% table" to null
-        PositionTool.HEDGE -> "Cost, cover and other puts" to p.hedge?.let(::coverText)
-        PositionTool.ROLL -> null to null
+        PositionTool.WHAT_IF -> "What would be left at any price, and the dates ahead" to null
+        PositionTool.HEDGE -> (lotsCovered(p)?.detail ?: "Cost, cover and other puts") to (lotsCovered(p)?.value ?: p.hedge?.let(::coverText))
+        PositionTool.ROLL -> "Move your futures to the next contract" to null
         PositionTool.SIZE -> "Lots that fit your capital and risk" to null
-        PositionTool.GREEKS -> "Delta, theta, premium and lifetime totals" to null
-        PositionTool.LEGS -> "Best, worst and return on each" to null
+        PositionTool.DETAILS -> "Totals, each leg, last 30 days and Greeks" to null
         PositionTool.PLANS -> "Stops, targets and how well you kept them" to
             plans?.plans?.count { it.openQty > 0 }?.takeIf { it > 0 }?.let { "$it open" }
-        PositionTool.TREND -> null to null
+        PositionTool.TREND, PositionTool.PAYOFF -> null to null
     }
     Link(t.title, sub, value) { onOpen(t) }
 }
 
-/** "Your exit": the trend rule, then an exit level for each futures or share holding. */
+/** The exit on a closing price as Position shows it, and what opens its form. */
+internal class CloseExit(val text: ExitText, val onEdit: () -> Unit)
+
+/** "Your exit": the closing price, an any-time alert for each futures or share holding, then the trend rule. */
 @Composable
 internal fun exitLinks(
-    p: PortfolioState, plans: List<PlanView>, trend: TrendSignal?, onOpen: (PositionTool) -> Unit, onSetLevel: (Position) -> Unit,
+    p: PortfolioState, plans: List<PlanView>, trend: TrendSignal?, close: CloseExit?, onOpen: (PositionTool) -> Unit, onSetLevel: (Position) -> Unit,
 ): List<Link> {
     val colors = LocalVimanaColors.current
+    val onClose = close?.let { c ->
+        Link(EXIT_TITLE, c.text.detail, c.text.value, when (c.text.tone) {
+            ExitTone.OUT -> colors.loss
+            ExitTone.NEAR -> colors.warning
+            ExitTone.PLAIN -> if (c.text.unset) colors.info else null
+        }, onClick = c.onEdit)
+    }
     val rule = trend?.let { s ->
         Link("Trend rule: " + trendTag(s).lowercase(), ruleReason(s),
             titleColor = trendColor(s)) { onOpen(PositionTool.TREND) }
     }
     val levels = p.summary.valuations.map { it.position }.filter { it.instrument.type in LINEAR && it !in p.expiredOpen }.map { pos ->
         val e = exitLevel(pos, plans, p.alerts, p.alertIssues.keys)
-        Link("${plainName(pos.instrument)} exit level", e?.second ?: "Alerts you when HAL reaches it",
+        Link("${plainName(pos.instrument)} price alert", e?.second ?: "Tells you as soon as HAL reaches a price, at any time of day",
             e?.first?.let { IndianFormat.price(it) } ?: "Set", if (e == null) colors.info else null) { onSetLevel(pos) }
     }
-    return listOfNotNull(rule) + levels
+    return listOfNotNull(onClose) + levels + listOfNotNull(rule)
 }
 
 /** Cover with its end date when the puts end before the futures, so "100%" is never read as lasting for the whole trade. */
@@ -131,7 +156,7 @@ private class ToolState(
 /** One of the pages under Position, with the forms its cards can open. */
 @Composable
 fun PositionToolScreen(factory: ViewModelProvider.Factory, tool: PositionTool) {
-    if (tool == PositionTool.WHAT_IF) { PayoffScreen(factory); return }
+    if (tool == PositionTool.PAYOFF) { PayoffScreen(factory); return }
     val vm: PortfolioViewModel = viewModel(factory = factory)
     val state by vm.state.collectAsStateWithLifecycle()
     val plans by vm.plans.collectAsStateWithLifecycle()
@@ -176,13 +201,17 @@ private fun LazyListScope.toolCards(tool: PositionTool, p: PortfolioState, s: To
             val sizing = Sizing(s.settings.tradingCapitalPaise?.let { Paise(it).rupees }, s.settings.riskPerTradeBps / BPS, s.lotSize)
             SizeTradeCard(s.trend, sizing, onEditSizing = s.onSizing, liveLot = s.lotSize)
         }
-        PositionTool.GREEKS -> { item { TotalsCard(p) }; item { ExposureCard(p) } }
-        PositionTool.LEGS -> item { LegsCard(p) }
+        PositionTool.DETAILS -> {
+            item { TotalsCard(p) }
+            if (p.summary.pricedCount > 0) item { LegsCard(p) }
+            item { MtmSparklineCard(p.mtmHistory) }
+            item { ExposureCard(p) }
+        }
         PositionTool.PLANS -> {
             item { PlansCard(s.plans, onNew = s.onNewPlan, onExit = s.onExit, onNote = s.onNote) }
             item { PerformanceCard(s.plans) }
         }
-        PositionTool.WHAT_IF -> Unit // PayoffScreen, its own page
+        PositionTool.WHAT_IF, PositionTool.PAYOFF -> Unit // AheadScreen and PayoffScreen, pages of their own
     }
 }
 

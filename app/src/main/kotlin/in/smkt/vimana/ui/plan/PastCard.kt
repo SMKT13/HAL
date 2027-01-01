@@ -30,7 +30,7 @@ internal class PastNav(val onYears: () -> Unit, val onTrades: () -> Unit)
 
 /** What was won back since the lowest point, then what worked, what hurt and what the puts came to. */
 @Composable
-private fun PastCard(s: ResultStory, nav: PastNav) {
+internal fun PastCard(s: ResultStory, nav: PastNav) {
     val colors = LocalVimanaColors.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val head = pastHead(s)
@@ -47,16 +47,6 @@ private fun PastCard(s: ResultStory, nav: PastNav) {
         }
         HorizontalDivider(color = colors.cardBorder)
         Text(pastNote(s), style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(16.dp))
-    }
-}
-
-/** The Past view: [PastCard], or a line saying nothing is booked yet. */
-@Composable
-internal fun PastView(s: ResultStory?, nav: PastNav) {
-    if (s != null) return PastCard(s, nav)
-    VimanaCard {
-        Text("Nothing booked yet. Once you close a trade or import your history, your result over time shows here.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
     }
 }
 

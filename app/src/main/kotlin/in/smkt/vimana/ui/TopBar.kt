@@ -152,7 +152,7 @@ private fun titleOf(route: String?): String = when (route) {
     SETTINGS -> "Settings"
     NOTIFICATIONS -> "Alerts"
     ASK -> "Ask"
-    RECOVERY -> "Your HAL story"
+    RECOVERY -> "Recovery"
     else -> Tab.entries.firstOrNull { it.route == route }?.label ?: PositionTool.entries.firstOrNull { it.route == route }?.title
         ?: JournalPage.entries.firstOrNull { it.route == route }?.title
         ?: MarketTopic.entries.firstOrNull { it.route == route }?.title

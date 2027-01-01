@@ -20,7 +20,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import `in`.smkt.vimana.core.accounting.LossRecovery
 import `in`.smkt.vimana.core.market.MarketCalendar
 import `in`.smkt.vimana.core.market.MarketClock
 import `in`.smkt.vimana.core.money.IndianFormat
@@ -29,6 +28,7 @@ import `in`.smkt.vimana.core.planning.GuardStatus
 import `in`.smkt.vimana.core.planning.PlanningReport
 import `in`.smkt.vimana.core.planning.RecoveryGap
 import `in`.smkt.vimana.data.IST
+import `in`.smkt.vimana.data.PortfolioState
 import `in`.smkt.vimana.data.db.QuoteEntity
 import `in`.smkt.vimana.ui.common.LabelValue
 import `in`.smkt.vimana.ui.common.Pill
@@ -80,7 +80,8 @@ private fun priceText(name: String, q: QuoteEntity?): AnnotatedString {
 
 /** The loss still to recover, how much is back, and the pace it needs. Tapping opens the full figures. */
 @Composable
-internal fun RecoveryGlance(r: PlanningReport, recovery: LossRecovery?, target: LocalDate?, onOpen: () -> Unit) {
+internal fun RecoveryGlance(r: PlanningReport, p: PortfolioState?, target: LocalDate?, onOpen: () -> Unit) {
+    val recovery = p?.lossRecovery
     val colors = LocalVimanaColors.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val g = r.gap
@@ -91,6 +92,7 @@ internal fun RecoveryGlance(r: PlanningReport, recovery: LossRecovery?, target: 
             RollingText(g.remainingRealised.value, rs(g.remainingRealised), MaterialTheme.typography.headlineLarge.merge(NumberStyle),
                 fontWeight = FontWeight.Bold,
                 color = if (g.remainingRealised.value > 0) MaterialTheme.colorScheme.onSurface else colors.gain)
+            p?.let(::openMtmText)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = muted) }
             val start = recovery?.startingLoss?.takeIf { it.value > 0 }
             if (start == null && !g.goalReached) {
                 Text("Set your lifetime loss to track it back to zero ›", style = MaterialTheme.typography.labelLarge, color = colors.info)
@@ -106,6 +108,20 @@ internal fun RecoveryGlance(r: PlanningReport, recovery: LossRecovery?, target: 
             PaceLine(g)
         }
     }
+}
+
+/** What is left once open trades count too; null with nothing open or nothing to recover. Without every price it says so instead of guessing. */
+internal fun openMtmText(p: PortfolioState): String? = when {
+    p.summary.valuations.isEmpty() -> null
+    // Nothing to recover either way: the line would only repeat the zero above it.
+    p.lossRecovery.remainingRealised.value == 0L && p.lossRecovery.remainingIncludingOpen?.value == 0L -> null
+    else -> openMtmText(p.lossRecovery.remainingIncludingOpen)
+}
+
+internal fun openMtmText(left: Paise?): String = when {
+    left == null -> "Open MTM not counted: a price is missing"
+    left.value == 0L -> "Nothing left with open MTM"
+    else -> "${rs(left)} with open MTM"
 }
 
 /** "₹25,260 back of ₹1,85,000", or how much deeper it is when results since the start are negative. */

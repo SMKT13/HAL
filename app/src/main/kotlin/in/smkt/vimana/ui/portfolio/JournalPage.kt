@@ -31,7 +31,6 @@ enum class JournalPage(val route: String, val title: String) {
     YEARS("journal/years", "Year by year"),
     DAYS("journal/days", "Day calendar"),
     COST("journal/cost", "What cost you most"),
-    OPEN_PNL("journal/open-pnl", "Open profit, last 30 days"),
     TRADES("journal/trades", "Every trade"),
 }
 
@@ -68,7 +67,6 @@ fun JournalPageScreen(factory: ViewModelProvider.Factory, page: JournalPage) {
                     JournalPage.YEARS -> yearByYear(p.realised)
                     JournalPage.DAYS -> item { JournalSection(p.realised, tags, p.today, vm::setTag) }
                     JournalPage.COST -> item { CostCard(p.realised, tags, "all closed trades") }
-                    JournalPage.OPEN_PNL -> item { MtmSparklineCard(p.mtmHistory) }
                     JournalPage.TRADES -> {
                         latestImport?.let { i -> item { UndoImportCard(i, vm::undoImport) } }
                         everyTrade(p, year?.let(::FinancialYear), showTrades, TradeListActions(

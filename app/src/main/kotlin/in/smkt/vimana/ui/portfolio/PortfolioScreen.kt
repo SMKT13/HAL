@@ -45,6 +45,9 @@ import `in`.smkt.vimana.data.db.instrument
 import `in`.smkt.vimana.ui.Loadable
 import `in`.smkt.vimana.ui.common.CardAction
 import `in`.smkt.vimana.ui.common.LoadingSkeleton
+import `in`.smkt.vimana.ui.plan.ClosingLevelsDialog
+import `in`.smkt.vimana.ui.plan.PlanViewModel
+import `in`.smkt.vimana.ui.plan.exitText
 import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.LocalDate
@@ -65,6 +68,11 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenTool: (PositionToo
     val state by vm.state.collectAsStateWithLifecycle()
     val plans by vm.plans.collectAsStateWithLifecycle()
     val trend by vm.trend.collectAsStateWithLifecycle()
+    val planVm: PlanViewModel = viewModel(factory = factory)
+    val settings by planVm.settings.collectAsStateWithLifecycle()
+    val report by planVm.report.collectAsStateWithLifecycle()
+    var editExit by rememberSaveable { mutableStateOf(false) }
+    val close = CloseExit(exitText(settings.closingLevels, (report as? Loadable.Ready)?.value?.closing, settings.phoneAlerts)) { editExit = true }
     var planning by rememberSaveable { mutableStateOf(false) }
     var planHeld by rememberSaveable { mutableStateOf<String?>(null) }
     // Open forms are kept by id, so they come back after the app lock closes and opens (LockGate).
@@ -99,7 +107,7 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenTool: (PositionToo
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                openPosition(p, plans, trend, onOpenTool, OpenActions(
+                openPosition(p, plans, trend, close, onOpenTool, OpenActions(
                     onAdd = { adding = true },
                     onImport = { picker.launch(arrayOf("text/*", "application/vnd.ms-excel", "application/octet-stream")) },
                     onSettle = { settling = it }, onSetLevel = { alerting = it },
@@ -116,6 +124,9 @@ fun PortfolioScreen(factory: ViewModelProvider.Factory, onOpenTool: (PositionToo
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
     }
 
+    if (editExit) ClosingLevelsDialog(settings.closingLevels, onDismiss = { editExit = false }) { a, b, c ->
+        planVm.setClosingLevels(a, b, c); editExit = false
+    }
     if (adding) TransactionDialog(onDismiss = { adding = false }, onSave = { d, _ -> vm.add(d).also { if (it.isEmpty()) adding = false } })
     prefill?.let { (title, draft) ->
         TransactionDialog(onDismiss = { prefill = null }, onSave = { d, _ -> vm.add(d).also { if (it.isEmpty()) prefill = null } },

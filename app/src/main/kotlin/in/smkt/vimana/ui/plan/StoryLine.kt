@@ -31,8 +31,11 @@ import java.util.Locale
 
 private class LineColors(val past: Color, val low: Color, val zero: Color, val today: Color, val ahead: Color, val muted: Color)
 
+/** What [StoryLineCard] is about on the page it is on. */
+internal enum class StoryView { PAST, AHEAD }
+
 /**
- * The line through Your HAL story: the booked result from the first trade, a dot for today ([now] counts open positions too) and
+ * Your result as one line, on Journal and on What if HAL moves: the booked result from the first trade, a dot for today ([now] counts open positions too) and
  * the range [ahead] of it. The part that [view] is about is drawn strong, the rest faint.
  */
 @Composable

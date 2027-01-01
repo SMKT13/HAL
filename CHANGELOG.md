@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.24.0 (2027-01-01): every section reviewed, one home for each thing
+- Today: "Still to recover" now also says what is left with your open trades counted. When a price is missing it says so instead of guessing. The trend rule shows here only when it asks for something, or when its prices are old; otherwise it stays on Position.
+- "Your HAL story" is gone as a page of its own. Its parts moved to where you would look for them:
+  - Past, your result as one line, opens Journal.
+  - Ahead, with the price slider and the dates, is Position > What if HAL moves. The payoff chart, the −20% to +20% table and the stress test are one tap further.
+  - "Still to recover" opens Recovery: the figures, target month, this month against your loss cap, and your lifetime loss.
+- Position: everything about getting out is under Your exit. "Exit on a closing price" is set there, and the any-time alert is now called a price alert, so the two no longer share a name.
+- The pages under Position are in two groups: Look closer and Change your position. Hedge shows how many lots have a put. Position details joins totals, returns by leg, open profit over 30 days and Greeks.
+- Journal no longer repeats the loss cap, open profit and trade plans. The cap is on Recovery, the others under Position.
+- Settings: your rules in your own words moved to Your rules, and Cost method to your data.
+- Nothing you entered changes, and no feature is removed. No change to stored data or the database version.
+
 ## 1.23.1 (2026-12-31): fixes from a full review
 - Exit on a closing price: once a close above your step-up price has moved the exit up, changing one of the prices keeps it up. Before, any change put the exit back at the first, lower price without saying so. It still starts again from the first exit when you raise or remove the step-up price, or open a new position.
 - Saving the same prices from Settings after a new entry now counts closes from that entry, as it already did from Your HAL story.

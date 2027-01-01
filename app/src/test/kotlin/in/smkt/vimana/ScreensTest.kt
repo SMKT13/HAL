@@ -1,6 +1,7 @@
 package `in`.smkt.vimana
 
 import `in`.smkt.vimana.core.market.MarketKeys
+import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.data.db.CandleEntity
 import android.app.Application
 import androidx.compose.ui.semantics.SemanticsActions
@@ -164,8 +165,8 @@ class ScreensTest {
         rule.onNodeWithText("Position").performClick()
         waitForText("42,480")
         assertTrue(rule.onAllNodesWithText("Trade history").fetchSemanticsNodes().isEmpty())
-        for ((tool, card) in listOf("What if HAL moves" to "Stress test", "Hedge" to "Maximum expiry loss", "Roll to a later month" to "No roll due yet",
-            "Greeks and exposure" to "Net theta (₹ per day)", "How each leg is doing" to "How your legs are doing", "Trade plans" to "New plan with entry")) {
+        for ((tool, card) in listOf("What if HAL moves" to "Payoff chart and table", "Hedge" to "Maximum expiry loss", "Roll to a later month" to "No roll due yet",
+            "Position details" to "Net theta (₹ per day)", "Trade plans" to "New plan with entry")) {
             openTool(tool)
             rule.waitUntil(10_000) { rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() &&
                 runCatching { rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText(card)) }.isSuccess }
@@ -177,7 +178,7 @@ class ScreensTest {
         assertClickablesLabelled()
         // Everything that was on the long Journal page is one tap under the new tab.
         for ((page, card) in listOf("Year by year" to "No closed trades yet", "Day calendar" to "P&L calendar", "What cost you most" to "all closed trades",
-            "Open profit, last 30 days" to "30-day mark-to-market", "Every trade" to "Trade history", "Trade plans" to "New plan with entry")) {
+            "Every trade" to "Trade history")) {
             openTool(page)
             waitForText(card)
             assertClickablesLabelled()
@@ -227,7 +228,7 @@ class ScreensTest {
             """.trimIndent())
         }
         rule.onNodeWithText("Journal").performClick()
-        waitForText("Month by month")
+        waitForText("Your lowest point so far")
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("What went wrong? Add a tag", substring = true))
         rule.onNodeWithText("What went wrong? Add a tag", substring = true).performClick()
         waitForText("Tag this trade")
@@ -275,8 +276,8 @@ class ScreensTest {
     @Test fun theFuturesExitLevelCanBeSetFromPosition() {
         rule.onNodeWithText("Position").performClick()
         waitForText("42,480")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("exit level", substring = true))
-        rule.onNodeWithText("exit level", substring = true).performClick()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("price alert", substring = true))
+        rule.onNodeWithText("price alert", substring = true).performClick()
         waitForText("Price alert for")
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("4700")
         rule.onNodeWithText("Save").performClick()
@@ -287,50 +288,50 @@ class ScreensTest {
     @Test fun lossRecoveryLivesOnTodayTab() {
         waitForText("Still to recover")
         rule.onNodeWithText("Set your lifetime loss", substring = true).performClick()
-        waitForText("Recovery details")
+        waitForText("Loss recovery")
         // The card is taller than what is left of a small test screen under the desk header, so bring its button into view too.
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Set lifetime loss"))
         rule.onNodeWithText("Set lifetime loss").assertIsDisplayed()
+        openTool("How you got here")
+        waitForText("Month by month")
     }
 
-    /** 1.21.0: the page behind "Still to recover" starts with where you are now, and your exit is set there. */
-    @Test fun yourExitIsSetOnTheStoryPageAndShowsTheLevel() {
+    /** 1.24.0: the open trades, 42,480 down here, count towards what is left on a line of their own. */
+    @Test fun todaySaysWhatIsLeftWithOpenTradesCounted() {
         waitForText("Still to recover")
-        rule.onNodeWithText("Set your lifetime loss", substring = true).performClick()
-        waitForText("Recovery details")
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Your exit"))
-        rule.onNodeWithText("Your exit").performClick()
-        waitForText("Exit on a closing price")
+        waitForText("₹42,480 with open MTM") // nothing booked yet
+        runBlocking { container.portfolio.addAdjustment(LocalDate.now().minusDays(1), Paise.of("-100000"), "Sample loss") }
+        waitForText("₹1,00,000")
+        waitForText("₹1,42,480 with open MTM")
+    }
+
+    /** 1.24.0: every way out of the trade is set in one place, on Position. */
+    @Test fun yourClosingPriceExitIsSetOnPosition() {
+        rule.onNodeWithText("Position").performClick()
+        waitForText("42,480")
+        openTool("Exit on a closing price")
+        waitForText("Save")
         rule.onAllNodes(hasSetTextAction())[0].performTextInput("4100")
         rule.onAllNodes(hasSetTextAction())[1].performTextInput("4000")
         waitForText("Fill in both step-up prices")
         rule.onAllNodes(hasSetTextAction())[1].performTextClearance()
         rule.onNodeWithText("Save").performClick()
         waitForText("Close below 4,100")
-        rule.onNodeWithText("Your exit").performClick()
+        rule.onNodeWithText("Exit on a closing price").performClick()
         waitForText("Turn off")
         rule.onNode(hasSetTextAction() and hasText("4100")).assertExists()
         rule.onNodeWithText("Cancel").performClick()
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Write your rules"))
-        rule.onNodeWithText("Write your rules").performClick()
-        rule.onNode(hasSetTextAction()).performTextInput("Two lots at most")
-        rule.onNodeWithText("Save").performClick()
-        waitForText("Two lots at most")
         assertClickablesLabelled()
-        runBlocking { container.settings.setClosingLevels(null); container.settings.setMyRules(null) } // the store outlives this test
+        runBlocking { container.settings.setClosingLevels(null) } // the store outlives this test
     }
 
-    /** 1.22.0: Past has a view of its own, which says so while nothing is booked and otherwise leads on to the journal. */
-    @Test fun pastShowsWhatIsBookedAndLeadsToTheJournal() {
-        waitForText("Still to recover")
-        rule.onNodeWithText("Set your lifetime loss", substring = true).performClick()
-        waitForText("Past")
-        rule.onNodeWithText("Past").performClick()
-        waitForText("Nothing booked yet")
+    /** 1.24.0: Journal opens with your result over time once something is booked, and its rows lead on. */
+    @Test fun journalLeadsWithWhatIsBooked() {
         runBlocking {
             container.portfolio.import("date,type,expiry,strike,side,quantity,price,charges,lot_size,notes,ref\n" +
                 "2025-05-12,FUT,2025-05-29,,BUY,150,4700,0,150,Sample,p-B\n2025-05-23,FUT,2025-05-29,,SELL,150,4690,0,150,Sample,p-S")
         }
+        rule.onNodeWithText("Journal").performClick()
         waitForText("Your lowest point so far")
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("What hurt"))
         assertClickablesLabelled()
@@ -338,12 +339,11 @@ class ScreensTest {
         waitForText("2025-26")
     }
 
-    /** 1.23.0: Ahead answers for the price on the slider, from the open position. */
-    @Test fun aheadSaysWhatIsLeftAtThePriceOnTheSlider() {
-        waitForText("Still to recover")
-        rule.onNodeWithText("Set your lifetime loss", substring = true).performClick()
-        waitForText("Ahead")
-        rule.onNodeWithText("Ahead").performClick()
+    /** 1.23.0: What if HAL moves answers for the price on the slider, and the payoff chart and table are one tap further. */
+    @Test fun whatIfSaysWhatIsLeftAtThePriceOnTheSlider() {
+        rule.onNodeWithText("Position").performClick()
+        waitForText("42,480")
+        openTool("What if HAL moves")
         waitForText("If HAL is at 4,810")
         rule.onNodeWithContentDescription("HAL price").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(5000f) }
         waitForText("If HAL is at 5,000")
@@ -351,6 +351,8 @@ class ScreensTest {
         waitForText("Zero, plus ₹12,960")
         waitForText("Needs about a year of daily HAL prices")
         assertClickablesLabelled()
+        openTool("Payoff chart and table")
+        rule.waitUntil(10_000) { runCatching { rule.onAllNodes(hasScrollAction())[0].performScrollToNode(hasText("Stress test")) }.isSuccess }
     }
 
     @Test fun ideasTabIsLabelledExperimentalAndSaysWhatItNeeds() {
@@ -482,10 +484,9 @@ class ScreensTest {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Loss at your stop"))
         back()
         assertTrue(rule.onAllNodesWithText("30-day mark-to-market").fetchSemanticsNodes().isEmpty())
-        rule.onNodeWithText("Journal").performClick()
-        waitForText("Month by month")
-        openTool("Open profit, last 30 days")
-        waitForText("30-day mark-to-market")
+        openTool("Position details")
+        waitForText("Lifetime")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("30-day mark-to-market"))
     }
 
     @Test fun alertsScreenHasInboxAndPriceAlerts() {
@@ -499,10 +500,16 @@ class ScreensTest {
     @Test fun settingsGathersYourRules() {
         rule.onNodeWithContentDescription("Settings").performClick()
         waitForText("Your rules")
-        for (row in listOf("Monthly loss cap", "Recovery target month", "Exit on a closing price", "Trading capital")) rule.onNodeWithText(row).assertExists()
+        for (row in listOf("Monthly loss cap", "Recovery target month", "Exit on a closing price", "Trading capital", "Your rules in words")) rule.onNodeWithText(row).assertExists()
         // The risk value itself is not checked: the settings store is shared by tests in one run, and another test may change it.
         rule.onNodeWithText("risk per trade", substring = true).assertExists()
         assertClickablesLabelled()
+        openTool("Your rules in words")
+        waitForText("One rule per line")
+        rule.onNode(hasSetTextAction()).performTextInput("Two lots at most")
+        rule.onNodeWithText("Save").performClick()
+        waitForText("1 line")
+        runBlocking { container.settings.setMyRules(null) } // the store outlives this test
         openTool("Cost method")
         waitForText("Weighted average")
         rule.onNodeWithText("FIFO").assertExists()
