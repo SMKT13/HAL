@@ -8,7 +8,7 @@ pluginManagement {
         id("com.android.application") version "9.5.3"
         id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
         id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0"
-        id("com.google.devtools.ksp") version "2.3.15"
+        id("com.google.devtools.ksp") version "2.3.16"
         id("androidx.room") version "2.8.5"
     }
 }
