@@ -200,7 +200,7 @@ class ScreenshotTest {
     @Test fun portfolioDark() = render(ThemeMode.DARK, "portfolio-dark", "Position")
     @Test fun portfolioExpandedDark() = render(ThemeMode.DARK, "portfolio-expanded-dark", "Position",
         scrollTo = "Holdings", tap = "lots bought at")
-    @Test fun riskDark() = render(ThemeMode.DARK, "portfolio-risk-dark", "Position", scrollTo = "Greeks and exposure", tap = "Greeks and exposure")
+    @Test fun riskDark() = render(ThemeMode.DARK, "portfolio-risk-dark", "Position", scrollTo = "Position details", tap = "Position details", thenScrollTo = "Net theta")
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
     @Test fun journalDark() = render(ThemeMode.DARK, "journal-dark", "Journal", extra = ::seedJournal)
 
@@ -233,7 +233,7 @@ class ScreenshotTest {
     @Test fun sizeTradeDark() = render(ThemeMode.DARK, "size-trade-dark", "Position", scrollTo = "Size a new trade", tap = "Size a new trade",
         thenScrollTo = "Loss at your stop")
     @Test fun analysisScrolledDark() = render(ThemeMode.DARK, "analysis-scrolled-dark", "Market", scrollTo = "Indicators", tap = "Indicators", thenScrollTo = "RSI")
-    /** 1.21.0: Your HAL story with made-up levels near the sample prices, and a few made-up rules. */
+    /** Made-up exit levels near the sample prices, a few made-up rules and a target month. */
     private suspend fun seedStory(c: AppContainer) {
         val close = db.market().candles(MarketKeys.SPOT, "1d").last().close
         val day = java.time.LocalDate.now(ZoneId.of("Asia/Kolkata"))
@@ -242,31 +242,32 @@ class ScreenshotTest {
         c.settings.setMyRules("1. Two lots at most.\n2. One put for every lot.\n3. No other HAL trades.")
         c.settings.setRecoveryTarget(day.plusMonths(6).toEpochDay())
     }
-    @Test fun storyDark() = render(ThemeMode.DARK, "story-dark", tap = "Still to recover", thenScrollTo = "Your exit", extra = ::seedStory)
-    @Test fun storyLight() = render(ThemeMode.LIGHT, "story-light", tap = "Still to recover", thenScrollTo = "Your exit", extra = ::seedStory)
+    /** 1.24.0: every way out on Position, the recovery page, Journal's result line and What if HAL moves. */
+    @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
+    @Test fun exitDark() = render(ThemeMode.DARK, "exit-dark", "Position", extra = ::seedStory)
+    @Test fun exitLight() = render(ThemeMode.LIGHT, "exit-light", "Position", extra = ::seedStory)
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
-    @Test fun storyNarrowDark() = render(ThemeMode.DARK, "story-320-dark", tap = "Still to recover", thenScrollTo = "Your exit", extra = ::seedStory)
-    @Test fun storyUnsetDark() = render(ThemeMode.DARK, "story-unset-dark", tap = "Still to recover", thenScrollTo = "Your exit",
-        extra = { it.settings.setClosingLevels(null); it.settings.setMyRules(null) })
-    @Test fun storyExitDark() = render(ThemeMode.DARK, "story-exit-dark", tap = "Still to recover", thenScrollTo = "Your exit", extra = {
+    @Test fun exitNarrowDark() = render(ThemeMode.DARK, "exit-320-dark", "Position", extra = ::seedStory)
+    @Test fun exitHitDark() = render(ThemeMode.DARK, "exit-hit-dark", "Position", scrollTo = "Your exit", extra = {
         seedStory(it)
         val s = it.settings.settings.first().closingLevels!!
         it.settings.setClosingLevels(s.copy(exitBelow = Paise.ofRupees((s.exitBelow!!.rupees * 1.05).toLong()), stepUpAbove = null, exitAfterStepUp = null,
             setOn = s.setOn.minusDays(4)))
     })
-    /** 1.22.0: the Past view, from made-up trades. */
-    @Test fun storyPastDark() = render(ThemeMode.DARK, "story-past-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Past", extra = ::seedHistory)
-    @Test fun storyPastLight() = render(ThemeMode.LIGHT, "story-past-light", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Past", extra = ::seedHistory)
+    @Test fun recoveryDark() = render(ThemeMode.DARK, "recovery-dark", tap = "Still to recover", thenScrollTo = "Loss recovery", extra = ::seedAhead)
+    @Test fun recoveryLight() = render(ThemeMode.LIGHT, "recovery-light", tap = "Still to recover", thenScrollTo = "Loss recovery", extra = ::seedAhead)
     @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
-    @Test fun storyPastNarrowDark() = render(ThemeMode.DARK, "story-past-320-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Past", extra = ::seedHistory)
-    /** 1.23.0: the Ahead view, from the sample position and prices. */
-    @Test fun storyAheadDark() = render(ThemeMode.DARK, "story-ahead-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Ahead", extra = ::seedAhead)
-    @Test fun storyAheadLight() = render(ThemeMode.LIGHT, "story-ahead-light", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Ahead", extra = ::seedAhead)
+    @Test fun recoveryNarrowDark() = render(ThemeMode.DARK, "recovery-320-dark", tap = "Still to recover", thenScrollTo = "Loss recovery", extra = ::seedAhead)
+    @Test fun journalStoryDark() = render(ThemeMode.DARK, "journalStory-dark", "Journal", extra = ::seedHistory)
+    @Test fun journalStoryLight() = render(ThemeMode.LIGHT, "journalStory-light", "Journal", extra = ::seedHistory)
+    @Config(qualifiers = "w320dp-h1400dp-xxhdpi")
+    @Test fun journalStoryNarrowDark() = render(ThemeMode.DARK, "journalStory-320-dark", "Journal", extra = ::seedHistory)
+    @Test fun whatIfDark() = render(ThemeMode.DARK, "whatIf-dark", "Position", scrollTo = "What if HAL moves", tap = "What if HAL moves", thenScrollTo = "HAL", extra = ::seedAhead)
+    @Test fun whatIfLight() = render(ThemeMode.LIGHT, "whatIf-light", "Position", scrollTo = "What if HAL moves", tap = "What if HAL moves", thenScrollTo = "HAL", extra = ::seedAhead)
     @Config(qualifiers = "w320dp-h1900dp-xxhdpi")
-    @Test fun storyAheadNarrowDark() = render(ThemeMode.DARK, "story-ahead-320-dark", tap = "Still to recover", thenScrollTo = "Past", thenTap = "Ahead",
-        extra = ::seedAhead)
+    @Test fun whatIfNarrowDark() = render(ThemeMode.DARK, "whatIf-320-dark", "Position", scrollTo = "What if HAL moves", tap = "What if HAL moves", thenScrollTo = "HAL", extra = ::seedAhead)
     private suspend fun seedAhead(c: AppContainer) { seedStory(c); seedHistory(c) }
-    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", tap = "Still to recover", thenScrollTo = "Recovery details")
+    @Test fun planRecoveryDark() = render(ThemeMode.DARK, "plan-recovery-dark", tap = "Still to recover", thenScrollTo = "How you got here")
     @Test fun marketSessionLight() = render(ThemeMode.LIGHT, "market-session-light", "Market", scrollTo = "Futures, Nifty and VIX", tap = "Futures, Nifty and VIX",
         thenScrollTo = "Latest prices")
     @Test fun settingsDark() = render(ThemeMode.DARK, "settings-dark", open = "Settings")
@@ -341,7 +342,7 @@ class ScreenshotTest {
     @Test fun briefingInputsDark() = render(ThemeMode.DARK, "briefing-inputs-dark", "Ideas", scrollTo = "Your open positions", extra = ::seedPeers)
 
     @Config(qualifiers = "w320dp-h700dp-xxhdpi")
-    @Test fun portfolioRiskNarrowDark() = render(ThemeMode.DARK, "portfolio-risk-320-dark", "Position", scrollTo = "Greeks and exposure", tap = "Greeks and exposure")
+    @Test fun portfolioRiskNarrowDark() = render(ThemeMode.DARK, "portfolio-risk-320-dark", "Position", scrollTo = "Position details", tap = "Position details", thenScrollTo = "Net theta")
 
     // 1.7.0 desk look: every main screen at the narrowest supported phone width in all three themes, plus a tablet.
     // 1.8.0: the price history card on Market and the recovery pace check on Today.
@@ -475,7 +476,7 @@ class ScreenshotTest {
     @Test fun askLight() = render(ThemeMode.LIGHT, "ask-light", "Ask")
     /** 1.7.2: legs ranked by return and the 30-day mark-to-market card, narrow and light. */
     @Config(qualifiers = "w320dp-h2000dp-xxhdpi")
-    @Test fun portfolioLegsNarrowDark() = render(ThemeMode.DARK, "portfolio-legs-320-dark", "Position", scrollTo = "How each leg is doing", tap = "How each leg is doing",
+    @Test fun portfolioLegsNarrowDark() = render(ThemeMode.DARK, "portfolio-legs-320-dark", "Position", scrollTo = "Position details", tap = "Position details",
         thenScrollTo = "How your legs are doing", extra = ::seedMoreLegs)
 
     /** Two more sample option legs priced from the sample chain: a bought call now below cost and a sold put now above it. */
@@ -497,9 +498,9 @@ class ScreenshotTest {
         ))
     }
     @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
-    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Journal", scrollTo = "Open profit, last 30 days", tap = "Open profit, last 30 days", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Test fun portfolioMtmNarrowDark() = render(ThemeMode.DARK, "portfolio-mtm-320-dark", "Position", scrollTo = "Position details", tap = "Position details", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
     @Config(qualifiers = "w393dp-h1500dp-xxhdpi")
-    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Journal", scrollTo = "Open profit, last 30 days", tap = "Open profit, last 30 days", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
+    @Test fun portfolioMtmLight() = render(ThemeMode.LIGHT, "portfolio-mtm-light", "Position", scrollTo = "Position details", tap = "Position details", thenScrollTo = "30-day mark-to-market", extra = ::seedMtm)
 
     /** Sample daily snapshots (clearly sample values) so the 30-day card has a line to draw. */
     private suspend fun seedMtm(c: AppContainer) {

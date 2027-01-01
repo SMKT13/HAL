@@ -50,7 +50,7 @@ import java.util.Locale
 
 /** The open position on one page: result, price ladder, holdings, exit, and the tools one tap away (1.16.0). */
 internal fun LazyListScope.openPosition(
-    p: PortfolioState, plans: PlansState?, trend: TrendSignal?, onOpenTool: (PositionTool) -> Unit, actions: OpenActions,
+    p: PortfolioState, plans: PlansState?, trend: TrendSignal?, close: CloseExit?, onOpenTool: (PositionTool) -> Unit, actions: OpenActions,
 ) {
     item { ResultHeader(p, actions.onAdd) }
     if (p.expiredOpen.isNotEmpty()) item { ExpiredCard(p.expiredOpen, actions.onSettle) }
@@ -58,14 +58,16 @@ internal fun LazyListScope.openPosition(
     item { SectionHeader("Holdings", action = "Import CSV", onAction = actions.onImport) }
     item { HoldingsCard(p, plans?.plans.orEmpty(), actions.position) }
     item {
-        val links = exitLinks(p, plans?.plans.orEmpty(), trend, onOpenTool, actions.onSetLevel)
+        val links = exitLinks(p, plans?.plans.orEmpty(), trend, close.takeIf { p.legs.isNotEmpty() }, onOpenTool, actions.onSetLevel)
         if (links.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionHeader(if (p.legs.isEmpty()) "When to enter" else "Your exit")
             LinkRows(links)
         }
     }
-    item { SectionHeader("Tools") }
-    item { LinkRows(toolLinks(p, plans, onOpenTool)) }
+    toolGroups(p, plans, onOpenTool).forEach { (title, links) ->
+        item { SectionHeader(title) }
+        item { LinkRows(links) }
+    }
 }
 
 /** Open P&L and the last session's move, with the button to add a trade beside them, or under them on a narrow phone. */

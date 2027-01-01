@@ -76,10 +76,10 @@ fun PlanContent(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         alertsBlocked?.let { b -> item { SectionCard(ALERTS_BLOCKED_TITLE) { AlertBlockNotice(b) } } }
         item { PriceLine(market, r.session) { nav.onTab(Tab.ANALYSIS) } }
-        item { RecoveryGlance(r, portfolio?.lossRecovery, target, nav.onRecovery) }
+        item { RecoveryGlance(r, portfolio, target, nav.onRecovery) }
         portfolio?.let { p -> item { PositionGlance(p, market.trend) { nav.onTab(Tab.PORTFOLIO) } } }
         item { DoNext(r.actions, nav) }
-        market.trend?.let { s ->
+        market.trend?.takeIf(::needsYou)?.let { s ->
             item { TrendRow(s) { nav.onTool(PositionTool.TREND) } }
         }
         if (extras) item { TodayIdeaCard(market.idea) { nav.onTab(Tab.SIGNALS) } }
@@ -89,6 +89,10 @@ fun PlanContent(
         }
     }
 }
+
+/** Whether the trend rule asks for something today. "Hold" and "wait" stay on Position, where your exit is. */
+internal fun needsYou(s: TrendSignal): Boolean =
+    s.stale || s.belowWarning || s.action != TrendSignal.Action.HOLD && s.action != TrendSignal.Action.WAIT
 
 /** What the trend rule says today, in one row; tapping opens the full card. */
 @Composable

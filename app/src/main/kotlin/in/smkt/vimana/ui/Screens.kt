@@ -27,9 +27,10 @@ import `in`.smkt.vimana.ui.ask.AskScreen
 import `in`.smkt.vimana.ui.common.Motion
 import `in`.smkt.vimana.ui.common.reduceMotion
 import `in`.smkt.vimana.ui.notifications.NotificationsScreen
+import `in`.smkt.vimana.ui.plan.AheadScreen
 import `in`.smkt.vimana.ui.plan.PlanScreen
-import `in`.smkt.vimana.ui.plan.StoryNav
-import `in`.smkt.vimana.ui.plan.StoryScreen
+import `in`.smkt.vimana.ui.plan.RecoveryNav
+import `in`.smkt.vimana.ui.plan.RecoveryScreen
 import `in`.smkt.vimana.ui.plan.TodayNav
 import `in`.smkt.vimana.ui.portfolio.JournalPage
 import `in`.smkt.vimana.ui.portfolio.JournalPageScreen
@@ -98,15 +99,16 @@ internal fun Screens(
             }
         }
         composable(Tab.PORTFOLIO.route) { PortfolioScreen(factory, onOpenTool = { nav.navigate(it.route) }) }
-        PositionTool.entries.forEach { tool -> composable(tool.route) { PositionToolScreen(factory, tool) } }
+        PositionTool.entries.forEach { tool ->
+            composable(tool.route) {
+                if (tool == PositionTool.WHAT_IF) AheadScreen(factory, onPayoff = { nav.navigate(PositionTool.PAYOFF.route) })
+                else PositionToolScreen(factory, tool)
+            }
+        }
         composable(Tab.SIGNALS.route) { SignalsScreen(factory) }
         composable(Tab.PLAN.route) { PlanScreen(factory, TodayNav(goTo, { nav.navigate(it.route) }, { nav.navigate(RECOVERY) })) }
-        composable(RECOVERY) { StoryScreen(factory, StoryNav(
-            onTrend = { nav.navigate(PositionTool.TREND.route) }, onPosition = { goTo(Tab.PORTFOLIO) },
-            onYears = { nav.navigate(JournalPage.YEARS.route) }, onTrades = { nav.navigate(JournalPage.TRADES.route) })) }
-        composable(Tab.JOURNAL.route) {
-            JournalScreen(factory, onOpenPage = { nav.navigate(it.route) }, onOpenPlans = { nav.navigate(PositionTool.PLANS.route) })
-        }
+        composable(RECOVERY) { RecoveryScreen(factory, RecoveryNav({ goTo(Tab.JOURNAL) }, { nav.navigate(PositionTool.WHAT_IF.route) })) }
+        composable(Tab.JOURNAL.route) { JournalScreen(factory, onOpenPage = { nav.navigate(it.route) }) }
         JournalPage.entries.forEach { page -> composable(page.route) { JournalPageScreen(factory, page) } }
         composable(ASK) { AskScreen(viewModel(appOwner, factory = factory), askPage, onOpenSettings = { nav.navigate(SETTINGS) }) }
         composable(SETTINGS) { SettingsScreen(factory, viewModel(appOwner, factory = factory), onOpen = { nav.navigate(it.route) }) }

@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,8 +28,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import `in`.smkt.vimana.core.journal.TradeTag
 import `in`.smkt.vimana.core.money.IndianFormat
-import `in`.smkt.vimana.core.money.Paise
-import `in`.smkt.vimana.core.planning.MonthGuard
 import `in`.smkt.vimana.core.portfolio.RealisedRow
 import `in`.smkt.vimana.data.PortfolioState
 import `in`.smkt.vimana.ui.Loadable
@@ -39,49 +38,49 @@ import `in`.smkt.vimana.ui.common.LoadingSkeleton
 import `in`.smkt.vimana.ui.common.SectionHeader
 import `in`.smkt.vimana.ui.common.VimanaCard
 import `in`.smkt.vimana.ui.common.pnlColor
-import `in`.smkt.vimana.ui.plan.CapBar
-import `in`.smkt.vimana.ui.plan.CapDialog
+import `in`.smkt.vimana.ui.plan.PastCard
+import `in`.smkt.vimana.ui.plan.PastNav
 import `in`.smkt.vimana.ui.plan.PlanViewModel
+import `in`.smkt.vimana.ui.plan.StoryLineCard
+import `in`.smkt.vimana.ui.plan.StoryView
+import `in`.smkt.vimana.ui.plan.storyOf
 import `in`.smkt.vimana.ui.portfolio.PortfolioViewModel
 import `in`.smkt.vimana.ui.theme.LocalVimanaColors
 import `in`.smkt.vimana.ui.theme.NumberStyle
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The Journal tab: what has been recovered, month by month, the cap, and the latest closed trades. */
+/** The Journal tab: your result as one line, what was won back and what helped or hurt, each month, and the latest closed trades. */
 @Composable
-fun JournalScreen(factory: ViewModelProvider.Factory, onOpenPage: (JournalPage) -> Unit = {}, onOpenPlans: () -> Unit = {}) {
+fun JournalScreen(factory: ViewModelProvider.Factory, onOpenPage: (JournalPage) -> Unit = {}) {
     val vm: PortfolioViewModel = viewModel(factory = factory)
     val planVm: PlanViewModel = viewModel(factory = factory)
     val state by vm.state.collectAsStateWithLifecycle()
     val tags by vm.tags.collectAsStateWithLifecycle()
     val report by planVm.report.collectAsStateWithLifecycle()
-    val settings by planVm.settings.collectAsStateWithLifecycle()
-    var editCap by rememberSaveable { mutableStateOf(false) }
     val p = (state as? Loadable.Ready)?.value
     val r = (report as? Loadable.Ready)?.value
     if (p == null || r == null) { LoadingSkeleton(); return }
+    val story = remember(p.summary.realisedEvents, p.realised) { storyOf(p) }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { RecoveredHeader(p) }
+        if (story == null) item { RecoveredHeader(p) } else {
+            item { StoryLineCard(story, p.lossRecovery.lifetimeNet, p.today, emptyList(), StoryView.PAST) }
+            item { PastCard(story, PastNav({ onOpenPage(JournalPage.YEARS) }, { onOpenPage(JournalPage.TRADES) })) }
+        }
         item { MonthsCard(p.lossRecovery, r.gap.neededPerMonth) { onOpenPage(JournalPage.DAYS) } }
-        item { SectionHeader("This month against your cap") }
-        item { CapCard(r.guard) { editCap = true } }
         item { SectionHeader("Closed trades") }
         item { ClosedTrades(p.realised, tags, vm::setTag) }
-        item { LinkRows(journalLinks(p.realised.size, onOpenPage, onOpenPlans)) }
+        item { LinkRows(journalLinks(p.realised.size, onOpenPage)) }
     }
-    if (editCap) CapDialog(settings.monthlyLossCapPaise?.let(::Paise), onDismiss = { editCap = false }) { planVm.setMonthlyLossCap(it?.value); editCap = false }
 }
 
-internal fun journalLinks(closed: Int, onOpenPage: (JournalPage) -> Unit, onOpenPlans: () -> Unit): List<Link> = listOf(
+internal fun journalLinks(closed: Int, onOpenPage: (JournalPage) -> Unit): List<Link> = listOf(
     Link(JournalPage.YEARS.title, "Futures, options and charges for each financial year") { onOpenPage(JournalPage.YEARS) },
     Link(JournalPage.COST.title, "Mistakes you tagged, by rupees lost") { onOpenPage(JournalPage.COST) },
-    Link(JournalPage.OPEN_PNL.title, "The daily move of your open position") { onOpenPage(JournalPage.OPEN_PNL) },
-    Link("Trade plans", "How well you kept to stops and targets", onClick = onOpenPlans),
     Link(JournalPage.TRADES.title, "Edit, void, add old P&L or export", if (closed > 0) "$closed closed" else null) { onOpenPage(JournalPage.TRADES) },
 )
 
@@ -101,16 +100,6 @@ private fun RecoveredHeader(p: PortfolioState) {
             if (lr.remainingRealised.value == 0L) "Lifetime loss recovered" else "${rs(lr.remainingRealised)} still to recover",
             style = MaterialTheme.typography.labelLarge, color = muted,
         )
-    }
-}
-
-@Composable
-private fun CapCard(guard: MonthGuard, onEdit: () -> Unit) {
-    if (guard.cap == null) {
-        LinkRows(listOf(Link("No monthly loss cap", "Set one and Today tells you when to stop for the month", "Set",
-            LocalVimanaColors.current.info, onClick = onEdit)))
-    } else VimanaCard(onClick = onEdit) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) { CapBar(guard) }
     }
 }
 
