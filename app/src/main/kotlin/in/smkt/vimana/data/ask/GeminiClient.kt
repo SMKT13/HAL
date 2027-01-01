@@ -139,10 +139,14 @@ class GeminiClient(
             }
         }
 
-        fun parse(json: String): GeminiAnswer {
+        /** A reply that is not the expected JSON is a [GeminiException], so callers fall back instead of failing. */
+        fun parse(json: String): GeminiAnswer =
+            try { read(json) } catch (e: IllegalArgumentException) { throw GeminiException("Gemini sent an unreadable reply", e) }
+
+        private fun read(json: String): GeminiAnswer {
             val root = Json.parseToJsonElement(json).jsonObject
             val cand = (root["candidates"] as? JsonArray)?.firstOrNull()?.jsonObject
-                ?: throw GeminiException("Gemini returned no answer" + ((root["promptFeedback"] as? JsonObject)?.get("blockReason")?.let { " (blocked: ${(it as JsonPrimitive).content})" } ?: ""))
+                ?: throw GeminiException("Gemini returned no answer" + ((root["promptFeedback"] as? JsonObject)?.get("blockReason")?.let { " (blocked: ${it.jsonPrimitive.content})" } ?: ""))
             val text = (cand["content"] as? JsonObject)?.get("parts")?.jsonArray
                 ?.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }?.joinToString("")?.trim()
             if (text.isNullOrEmpty()) throw GeminiException("Gemini returned an empty answer")

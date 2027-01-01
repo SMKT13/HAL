@@ -7,7 +7,7 @@ Single authoritative status. Updated after each increment.
 | Item | Value |
 |---|---|
 | Package | `in.smkt.vimana` (standalone; unrelated to legacy `in.smkt.haldesk`; formerly `in.smkt.halatlas`, never released) |
-| Version | 1.24.0 (versionCode 89) |
+| Version | 1.24.1 (versionCode 90) |
 | Release signing | RSA-4096 key `CN=Vimana`, cert SHA-256 `70:5c:b0:1a:e9:2c:be:2f:73:7c:11:3d:85:c6:41:82:2d:a4:d3:f0:85:f7:bd:a1:2e:31:04:7a:81:ca:a3:55`; keystore kept outside the repo |
 | Toolchain | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.9.4, compileSdk 37.2, targetSdk 36, minSdk 24 |
 | Database | Room v12 (migrations tested from v1 to v12), SQLCipher-encrypted, key wrapped by Android Keystore; schema in `app/schemas` |
@@ -25,6 +25,7 @@ Single authoritative status. Updated after each increment.
 | 7 Release | Docs done (0.9.0): README user guide, PRIVACY.md, CHANGELOG.md. Signed APK per version in project files |
 
 ## Verified (commands actually run)
+- 2027-01-01, 1.24.1 (fixes from a full review of 1.24.0: Ask knows the exit on a closing price and the loss left, unreadable Gemini replies and wrong entries in Upstox replies no longer close the app): `:core:test` 450 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 421, all passed, 0 skipped; six of the seven new tests failed before the fixes, the seventh (the briefing's exit line) was written with its fix; `detekt` passes; lint 0 errors, 7 warnings, the same as an unchanged 1.24.0 today; release APK versionCode 90 signed with the existing key, v2 and v3 verified, zipaligned. Not checked on a phone.
 - 2027-01-01, 1.24.0 (every section reviewed and reorganised: recovery with open trades, Recovery page, all exits on Position, What if HAL moves, Position details, Journal's result line): `:core:test` 449 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 415. 414 app tests passed in the full run; the last, a new one, had a wrong expected figure and passed on its own once corrected. `detekt` passes; lint 0 errors, 7 warnings; release APK versionCode 89 signed with the existing key, v2 and v3 verified, zipaligned. Not checked on a phone.
 - 2026-12-31, 1.23.1 (fixes from a full review of 1.23.0: the exit stays moved up when a price is changed, stop-loss warning with a closing-price exit, missing data in Upstox replies, percentage questions in Ask, unfinished minutes in live ideas): `:core:test` 449 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 410, all passed, 0 skipped; six of the new tests were run on 1.23.0 first and failed there; `detekt` passes; lint 0 errors, 7 warnings, the same as an unchanged 1.23.0 today; release APK versionCode 88 signed with the existing key, v2 and v3 verified, zipaligned. Not checked on a phone.
 - 2026-12-31, 1.23.0 (Ahead view: range from past moves, price slider, dates): `:core:test` 443 and `:app:testDebugUnitTest` with `-Pscreenshots=true` 406, all passed; `detekt` passes; lint 0 errors, 6 warnings; release APK built and signature checked. The range and shares match a separate script on the same closes. Not checked on a phone.
@@ -100,6 +101,7 @@ Single authoritative status. Updated after each increment.
 - 1.2.0 Journal (P&L calendar, trade tags) and the v11→v12 upgrade on the phone (covered by an automated migration test).
 - 1.3.0 Payoff screen and what-if sliders.
 - 1.4.0 Ask suggestions and follow-ups; folding Market cards.
+- 1.24.1 on the phone: the exit question and the loss-left question in Ask.
 - 1.24.0 on the phone: the new places for everything, and the slider on What if HAL moves.
 - 1.22.0 on the phone: the Past view with a full trade history.
 - 1.21.0 on the phone: the closing-price alert, and whether the day's price from Upstox's intraday service already holds the closing auction's price at 15:50 (hours taken from published reports of the NSE change).

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.24.1 (2027-01-01): fixes from a full review
+- Ask: "Should I exit or re-enter HAL now?" starts with your own exit on a closing price and where HAL's last close stands against it. Before, it gave only the 20/50-day trend rule, which could say "Hold the long" after HAL had closed below your exit. The AI briefing gets the same line (extra tools only), and only if you agree to share your positions.
+- Ask: "How much loss is left to recover?" gives the loss left, booked and with open trades counted. Before, it gave only the HAL price needed, and "not available" when no future was open.
+- An unreadable reply from Gemini falls back to the answer from your phone. It could close the app.
+- An entry Upstox sends in the wrong form is skipped. It could close the app on a refresh.
+- No change to stored data or the database version.
+
 ## 1.24.0 (2027-01-01): every section reviewed, one home for each thing
 - Today: "Still to recover" now also says what is left with your open trades counted. When a price is missing it says so instead of guessing. The trend rule shows here only when it asks for something, or when its prices are old; otherwise it stays on Position.
 - "Your HAL story" is gone as a page of its own. Its parts moved to where you would look for them:

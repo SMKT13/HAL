@@ -16,12 +16,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 import `in`.smkt.vimana.core.analysis.ChartRange
 import `in`.smkt.vimana.core.ask.AskMode
 import `in`.smkt.vimana.core.ask.Topic
+import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.ask.AskContext
+import `in`.smkt.vimana.data.closingStatus
 import `in`.smkt.vimana.data.ask.AskOutcome
 import `in`.smkt.vimana.data.ask.ShareChoice
 import `in`.smkt.vimana.data.db.ChatMessageEntity
 import `in`.smkt.vimana.data.db.PastChat
 import `in`.smkt.vimana.ui.analysis.analysisStateFlow
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -97,7 +100,8 @@ class AskViewModel(private val c: AppContainer) : ViewModel() {
                 val sections = kotlinx.coroutines.withContext(Dispatchers.Default) {
                     // A question sent as Ask opens used to be answered "no transactions recorded" before the data had loaded.
                     withTimeoutOrNull(LOAD_MS) { combine(analysis, portfolio, plans) { a, p, pl -> a != null && p != null && pl != null }.first { it } }
-                    AskContext.build(analysis.value, portfolio.value, plans.value)
+                    val levels = c.settings.settings.first().closingLevels
+                    AskContext.build(analysis.value, portfolio.value, plans.value, levels, closingStatus(c.database, levels, LocalDate.now(IST)))
                 }
                 when (val o = c.ask.ask(cid, q, m, settings.value, sections, choice)) {
                     is AskOutcome.NeedsConsent -> pending.value = Pending(q, m, o.privateTopics)

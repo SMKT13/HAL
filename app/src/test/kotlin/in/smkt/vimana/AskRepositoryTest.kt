@@ -33,6 +33,7 @@ class AskRepositoryTest {
     private val bodies = CopyOnWriteArrayList<String>()
     private val keys = CopyOnWriteArrayList<String?>()
     @Volatile private var status = 200
+    @Volatile private var reply: String? = null
     private val queued = java.util.concurrent.ConcurrentLinkedQueue<Int>()
 
     private val sections = mapOf(
@@ -59,7 +60,7 @@ class AskRepositoryTest {
             }
             val status = queued.poll() ?: status
             bodies += ex.requestBody.readBytes().decodeToString(); keys += ex.requestHeaders.getFirst("x-goog-api-key")
-            val b = (if (status == 200) """{"candidates":[{"content":{"parts":[{"text":"Gemini says hi"}],"role":"model"},"finishReason":"STOP",
+            val b = (if (status == 200 && reply != null) reply!! else if (status == 200) """{"candidates":[{"content":{"parts":[{"text":"Gemini says hi"}],"role":"model"},"finishReason":"STOP",
                 "groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://example.com/a","title":"Example"}}]}}]}"""
                 else """{"error":{"code":$status,"message":"boom"}}""").toByteArray()
             ex.sendResponseHeaders(status, b.size.toLong()); ex.responseBody.use { it.write(b) }
@@ -80,6 +81,18 @@ class AskRepositoryTest {
         assertEquals(2, m.size)
         assertEquals("LOCAL", m[1].provider)
         assertTrue(m[1].text.contains("-₹42,480.00"))
+    }
+
+    /** Review 2027-01-01: a reply that was not the expected JSON closed the app instead of falling back. */
+    @Test fun anUnreadableReplyFallsBackToTheDevice() = runTest {
+        for (bad in listOf("<html>busy</html>", "[]", """{"candidates":["x"]}""", """{"promptFeedback":{"blockReason":{}}}""",
+            """{"candidates":[{"content":{"parts":{}}}]}""", """{"candidates":[{"content":{"parts":[{"text":{}}]}}]}""")) {
+            reply = bad
+            repo().ask(1, "What is the price?", AskMode.STANDARD, gemOn, sections, ShareChoice.ASK)
+            val a = msgs().last()
+            assertEquals(bad, "LOCAL", a.provider)
+            assertTrue(a.text, "Gemini was unavailable" in a.text)
+        }
     }
 
     @Test fun asksConsentBeforeSendingPortfolio() = runTest {

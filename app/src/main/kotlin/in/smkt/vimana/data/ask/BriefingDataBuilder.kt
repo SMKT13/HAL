@@ -6,6 +6,8 @@ import `in`.smkt.vimana.core.ask.Topic
 import `in`.smkt.vimana.core.market.MarketKeys
 import `in`.smkt.vimana.core.money.Paise
 import `in`.smkt.vimana.core.signals.BriefingInputs
+import `in`.smkt.vimana.core.strategy.ClosingLevels
+import `in`.smkt.vimana.core.strategy.ClosingStatus
 import `in`.smkt.vimana.data.IST
 import `in`.smkt.vimana.data.PlansState
 import `in`.smkt.vimana.data.PortfolioState
@@ -14,8 +16,12 @@ import java.time.LocalDate
 
 /** Builds what an AI briefing may use, from the same stored data the screens show. */
 object BriefingDataBuilder {
-    fun build(a: AnalysisState?, p: PortfolioState?, plans: PlansState?, inputs: BriefingInputs?, today: LocalDate = LocalDate.now(IST)): BriefingData {
-        val sections = AskContext.build(a, p, plans).toMutableMap()
+    @Suppress("LongParameterList")
+    fun build(
+        a: AnalysisState?, p: PortfolioState?, plans: PlansState?, inputs: BriefingInputs?, today: LocalDate = LocalDate.now(IST),
+        levels: ClosingLevels? = null, closing: ClosingStatus? = null,
+    ): BriefingData {
+        val sections = AskContext.build(a, p, plans, levels, closing).toMutableMap()
         // Private inputs (your open positions) go only into the portfolio section, which is sent only with consent.
         val (mine, market) = inputs?.items.orEmpty().filter { it.value != null }.partition { it.private }
         fun append(topic: Topic, items: List<InputItem>) {

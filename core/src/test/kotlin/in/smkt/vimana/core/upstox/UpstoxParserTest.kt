@@ -40,6 +40,22 @@ class UpstoxParserTest {
         assertEquals(0, UpstoxParser.news(ok("""{"NSE_EQ|X":null}""")).size)
     }
 
+    /** Review 2027-01-01: an entry that is not an object or list is skipped; before, it could close the app on a refresh. */
+    @Test fun entriesOfTheWrongKindAreSkipped() {
+        fun ok(data: String) = """{"status":"success","data":$data}"""
+        assertEquals(listOf("K"), UpstoxParser.search(ok("""[null,"x",{"instrument_key":"K"}]""")).map { it.instrumentKey })
+        assertEquals(0, UpstoxParser.quotes(ok("""{"A":null,"B":"x"}""")).size)
+        assertEquals(1, UpstoxParser.candles(ok("""{"candles":[null,"x",[{},1,1,1,1,1],["2026-12-10T00:00:00+05:30",1,{},1,1,1],
+            ["2026-12-10T00:00:00+05:30",1,1,1,1,1,null]]}""")).size)
+        assertNull(UpstoxParser.optionChain(ok("[null]"), "HAL", 150, Instant.EPOCH))
+        assertEquals(0, UpstoxParser.keyRatios(ok("[null]")).size)
+        assertEquals(0, UpstoxParser.incomeStatement(ok("""{"income_statement":[null,{"category":"revenue","history":[null]}]}""")).size)
+        assertEquals(0, UpstoxParser.fullStatement(ok("""{"full_statement":[null,{"particular":"EPS","history":["x"]}]}""")).size)
+        assertEquals(0, UpstoxParser.shareHoldings(ok("[null]")).size)
+        assertEquals(0, UpstoxParser.news(ok("""{"NSE_EQ|X":[null]}""")).size)
+        assertFailsWith<UpstoxException> { UpstoxParser.quotes("""{"status":"error","errors":["x"]}""") }
+    }
+
     @Test fun anOptionChainWithoutAnExpirySaysSo() {
         val body = """{"status":"success","data":[{"strike_price":4400,"underlying_spot_price":4805.2}]}"""
         assertFailsWith<UpstoxException> { UpstoxParser.optionChain(body, "HAL", 150, java.time.Instant.EPOCH) }

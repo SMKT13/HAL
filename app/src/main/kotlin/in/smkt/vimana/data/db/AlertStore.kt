@@ -43,7 +43,7 @@ data class PriceAlertEntity(
 data class NotificationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val atMillis: Long,
-    /** PLAN_EXIT, PRICE_ALERT, TREND_ALERT or NEWS. */
+    /** PLAN_EXIT, PRICE_ALERT, TREND_ALERT, CLOSE_ALERT or NEWS. */
     val kind: String,
     val title: String,
     val body: String,
